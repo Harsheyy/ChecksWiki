@@ -22,12 +22,6 @@ const TOOLS: Tool[] = [
     status: 'live',
   },
   {
-    name: 'Migration Predictor',
-    description: 'Preview possible composite outcomes before migrating a Check.',
-    href: null,
-    status: 'coming-soon',
-  },
-  {
     name: 'Black Check Accelerator',
     description: 'Pool funds on a single Check and hold $BLKCHK for your share of the Black Check.',
     href: null,
