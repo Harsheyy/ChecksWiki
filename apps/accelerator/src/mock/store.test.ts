@@ -84,31 +84,31 @@ describe('mock store', () => {
     expect(p.ethSpentWei + p.feePaidWei).toBeLessThanOrEqual(p.maxCostWei)
   })
 
-  it('opens the next pool only after the live one distributes', () => {
+  it('does not auto-open a pool: execute leaves nothing live and the pool count unchanged', () => {
     const id = livePool().id
     const countBefore = store.getSnapshot().pools.length
     store.setFillLevel(id, 100)
     store.execute(id)
-    expect(store.getSnapshot().pools.length).toBe(countBefore + 1)
-    expect(livePool().id).toBe(id + 1)
+    const live = store.getSnapshot().pools.filter(p => p.state === 'Open' || p.state === 'Filled')
+    expect(live).toHaveLength(0)
+    expect(store.getSnapshot().pools.length).toBe(countBefore)
   })
 
   it('refuses to create a pool while one is live', () => {
     expect(() => store.createPool(7n * ETH, 'BuySingle')).toThrow(/already live/i)
   })
 
+  it('createPool is reachable once a sweep has settled the live pool', () => {
+    const id = livePool().id
+    store.setFillLevel(id, 100)
+    store.execute(id)
+    expect(() => store.createPool(7n * ETH, 'BuySingle')).not.toThrow()
+  })
+
   it('creates the pool at the quote and route it was given, not a hardcoded one', () => {
     const id = livePool().id
     store.setFillLevel(id, 100)
-    store.execute(id)          // settles #id and auto-opens #id+1
-    const opened = livePool().id
-    store.setPoolState(opened, 'Filled')
-    store.execute(opened)      // settle that one too, so nothing is live
-    // execute() opened another; expire it so createPool has a clear field.
-    const stray = livePool()
-    store.advanceClock(stray.executeDeadline + 1 - store.getSnapshot().nowSeconds)
-    store.setFillLevel(stray.id, 40)
-    store.expire(stray.id)
+    store.execute(id)          // settles #id; nothing auto-opens
 
     const quoteWei = 9n * ETH + 250_000_000_000_000_000n
     store.createPool(quoteWei, 'CompositeLadder')

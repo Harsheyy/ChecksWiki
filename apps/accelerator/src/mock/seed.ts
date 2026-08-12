@@ -186,19 +186,17 @@ export function seedPools(): Pool[] {
   return [p1, p2, p3, p4, p5, p6, live]
 }
 
-/** Quote a pool opens at when nothing chose one for it (the post-sweep cadence). */
-export const DEFAULT_QUOTE_WEI = 6n * ETH + 950_000_000_000_000_000n
-
 /**
  * Template for each newly opened pool, so the cadence continues past #7. The
- * quote and route are passed in so that a pool created from the operator screen
- * is the pool that screen quoted.
+ * quote and route are always passed in — a pool is only ever created via
+ * store.createPool(), so it is always the pool the operator screen quoted;
+ * there is no other caller left to default for.
  */
 export function nextPool(
   id: number,
   nowSeconds: number,
-  quoteWei: bigint = DEFAULT_QUOTE_WEI,
-  route: AcquisitionRoute = 'BuySingle',
+  quoteWei: bigint,
+  route: AcquisitionRoute,
 ): Pool {
   const plan = planForQuote(route, quoteWei, 4400 + id)
   return {

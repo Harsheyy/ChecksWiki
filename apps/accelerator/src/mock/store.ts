@@ -128,7 +128,12 @@ export const store = {
 
   // ── operator actions ──────────────────────────────────────────────
 
-  /** Sweep a filled pool: spend under the ceiling, mint the target, open the next. */
+  /**
+   * Sweep a filled pool: spend under the ceiling, mint the target. Opening the
+   * next pool is a separate, operator-initiated step (see createPool) so the
+   * pool that opens always carries the quote the operator was shown, rather
+   * than a default this function would otherwise have to invent.
+   */
   execute(id: number) {
     const p = find(id)
     if (p.state !== 'Filled') throw new Error('Pool is not filled')
@@ -155,11 +160,6 @@ export const store = {
         closedAt: state.nowSeconds,
       }),
     })
-
-    // One pool at a time: the next only opens once this one has settled.
-    if (hasHeadroom(state.totalSupplyWei)) {
-      set({ pools: [...state.pools, nextPool(id + 1, state.nowSeconds)] })
-    }
   },
 
   /**
