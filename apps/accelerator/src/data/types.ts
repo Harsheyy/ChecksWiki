@@ -65,7 +65,7 @@ export interface Position {
   poolId: number
   tickets: number
   ethInWei: bigint
-  /** Expected while Open/Filled, actual once Distributed. */
+  /** Expected while Open/Filled, actual once Distributed, zero if Refunding (nothing was ever minted). */
   unitsWei: bigint
   claimableEthWei: bigint
   claimed: boolean

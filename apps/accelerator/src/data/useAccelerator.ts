@@ -33,7 +33,9 @@ export function useAccelerator() {
       ethInWei: ticketPriceWei(pool) * BigInt(holder.tickets),
       unitsWei: settled
         ? claimableUnits(pool, holder.tickets)
-        : expectedUnits(pool, holder.tickets),
+        : pool.state === 'Refunding'
+          ? 0n
+          : expectedUnits(pool, holder.tickets),
       claimableEthWei: claimableEthWei(pool, holder.tickets),
       claimed,
       claimable: !claimed && (pool.state === 'Distributed' || pool.state === 'Refunding'),

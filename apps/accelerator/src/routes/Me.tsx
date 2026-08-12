@@ -74,10 +74,12 @@ export function Me() {
 
             <dl className="rowset">
               <div className="row"><dt>ETH in</dt><dd>{formatEth(pos.ethInWei, 4)} Ξ</dd></div>
-              <div className="row">
-                <dt>{pool.state === 'Distributed' ? '$BLKCHK' : 'Expected $BLKCHK'}</dt>
-                <dd>{formatUnits(pos.unitsWei)} ◆</dd>
-              </div>
+              {pool.state !== 'Refunding' && (
+                <div className="row">
+                  <dt>{pool.state === 'Distributed' ? '$BLKCHK' : 'Expected $BLKCHK'}</dt>
+                  <dd>{formatUnits(pos.unitsWei)} ◆</dd>
+                </div>
+              )}
               {pos.claimableEthWei > 0n && (
                 <div className="row">
                   <dt>{pool.state === 'Refunding' ? 'Refund due' : 'ETH refund due'}</dt>
@@ -85,6 +87,10 @@ export function Me() {
                 </div>
               )}
             </dl>
+
+            {pool.state === 'Refunding' && (
+              <p className="note">This pool never swept, so nothing was minted.</p>
+            )}
 
             {pos.claimable && (
               <button className="btn btn-primary position-claim" onClick={() => onClaim(pool.id)}>
