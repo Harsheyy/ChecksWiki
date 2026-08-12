@@ -263,7 +263,7 @@ a.row:hover .row-status { color: var(--accent); }
 .art-fulcrum { fill: #1e1e1e; stroke: #333; stroke-width: 0.8; }
 .art-line, .art-post, .art-cord { stroke: #2a2a2a; }
 .art-line { stroke: #333; }
-.art-beam { stroke: #4a4a4a; stroke-width: 1.6; fill: #4a4a4a; }
+.art-beam { stroke: #4a4a4a; stroke-width: 1.6; fill: #4a4a4a; transform-origin: 70px 26px; }
 .art-beam circle { stroke: none; }
 
 /* Which way the beam tips is decided by the live prices, not by the stylesheet:
@@ -287,7 +287,6 @@ a.row:hover .row-status { color: var(--accent); }
   fill: #8a8a8a;
 }
 
-.art-beam { transform-origin: 70px 26px; }
 .art-quarter { animation: converge 6s var(--ease-out) infinite; }
 .art-calc .art-merged { opacity: 0; animation: emerge 6s var(--ease-out) infinite; }
 
@@ -414,8 +413,9 @@ a.row:hover .row-status { color: var(--accent); }
 /* ─── motion ───────────────────────────────────────────────── */
 
 /* Every loop above is decorative. At rest each figure still reads: the balance
- * sits level with both prices shown, the permutation grid keeps its four
- * colours, the pool sits empty with the glyph visible. */
+ * sits level with both pans labelled, the permutation grid keeps its four
+ * colours, the pool sits part-filled with the glyph visible. The verdict is
+ * carried in words by the row itself, so nothing is lost by holding still. */
 @media (prefers-reduced-motion: reduce) {
   .art-calc .art-beam, .art-calc .art-pan-buy, .art-calc .art-pan-build,
   .art-calc--build-wins .art-merged use, .art-calc--buy-wins .art-pan-buy use,
