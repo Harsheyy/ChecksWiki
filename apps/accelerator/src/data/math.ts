@@ -82,11 +82,15 @@ export interface LedgerTotals {
  *  recomputing from ticketsSold, so the totals row proves the rows add up. */
 export function ledgerTotals(p: Pool): LedgerTotals {
   const price = ticketPriceWei(p)
-  const distributed = p.state === 'Distributed'
+  // Refunding pools never swept, so they belong with Distributed here too:
+  // claimableUnits is 0n for anything but Distributed, so this yields an
+  // honest zero instead of a pro-rata "expected" total for units that will
+  // never be minted.
+  const settled = p.state === 'Distributed' || p.state === 'Refunding'
   return p.holders.reduce<LedgerTotals>(
     (acc, h) => ({
       tickets: acc.tickets + h.tickets,
-      units: acc.units + (distributed ? claimableUnits(p, h.tickets) : expectedUnits(p, h.tickets)),
+      units: acc.units + (settled ? claimableUnits(p, h.tickets) : expectedUnits(p, h.tickets)),
       ethIn: acc.ethIn + price * BigInt(h.tickets),
     }),
     { tickets: 0, units: 0n, ethIn: 0n },

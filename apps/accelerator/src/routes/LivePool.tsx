@@ -35,8 +35,9 @@ export function LivePool() {
           Pool #{livePool.id} · {livePool.state.toUpperCase()}
         </h1>
         <span className="note">
-          {livePool.state === 'Open' ? 'Sale closes in ' : 'Sweep deadline in '}
-          {formatCountdown(secondsLeft)}
+          {expirable
+            ? (livePool.state === 'Open' ? 'Sale closed' : 'Sweep deadline passed')
+            : `${livePool.state === 'Open' ? 'Sale closes in ' : 'Sweep deadline in '}${formatCountdown(secondsLeft)}`}
         </span>
       </header>
 

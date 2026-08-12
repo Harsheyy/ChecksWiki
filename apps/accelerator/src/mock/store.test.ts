@@ -203,6 +203,19 @@ describe('mock store', () => {
     expect(s.totalSupplyWei).toBeGreaterThan(1_000_000_000_000_000_000n - SINGLE_CHECK_UNITS)
   })
 
+  it('setFillLevel to zero leaves no holder rows, even when the connected account already holds tickets', () => {
+    const id = livePool().id
+    store.setFillLevel(id, 0)
+    store.buyTickets(id, 9)
+    expect(store.getSnapshot().pools.find(x => x.id === id)!.holders
+      .find(h => h.address === ALICE)!.tickets).toBe(9)
+
+    store.setFillLevel(id, 0)
+    const p = store.getSnapshot().pools.find(x => x.id === id)!
+    expect(p.holders).toEqual([])
+    expect(p.ticketsSold).toBe(0)
+  })
+
   it('reset restores the seed', () => {
     const id = livePool().id
     store.setFillLevel(id, 100)

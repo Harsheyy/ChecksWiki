@@ -10,7 +10,12 @@ import type { Pool } from '../data/types'
  */
 export function HolderLedger({ pool }: { pool: Pool }) {
   const { account } = useAccelerator()
-  const settled = pool.state === 'Distributed'
+  // A refunding pool never swept, so it minted nothing — same bucket as
+  // Distributed for display purposes: claimableUnits already resolves to 0n
+  // for any state other than Distributed, so "settled" pools show real
+  // (possibly zero) units instead of a pro-rata "expected" figure they will
+  // never receive.
+  const settled = pool.state === 'Distributed' || pool.state === 'Refunding'
   const price = ticketPriceWei(pool)
   const totals = ledgerTotals(pool)
   const rows = [...pool.holders].sort((a, b) => b.tickets - a.tickets)

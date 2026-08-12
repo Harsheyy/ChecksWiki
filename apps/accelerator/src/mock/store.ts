@@ -170,8 +170,9 @@ export const store = {
     const account = state.account
     const mine = account ? (p.holders.find(h => h.address === account)?.tickets ?? 0) : 0
     const filler = Math.max(0, n - mine)
+    const mineTickets = Math.min(mine, n)
     const holders = [
-      ...(mine > 0 && account ? [{ address: account, ens: null, tickets: Math.min(mine, n) }] : []),
+      ...(mineTickets > 0 && account ? [{ address: account, ens: null, tickets: mineTickets }] : []),
       ...(filler > 0
         ? [{ address: '0xf111e40000000000000000000000000000000000', ens: 'pool.eth', tickets: filler }]
         : []),
