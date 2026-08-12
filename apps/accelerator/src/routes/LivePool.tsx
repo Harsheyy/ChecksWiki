@@ -3,6 +3,8 @@ import { formatCountdown, formatUnits } from '../data/format'
 import { ProgressBar } from '../components/ProgressBar'
 import { AcquisitionPlanPanel } from '../components/AcquisitionPlan'
 import { BuyTickets } from '../components/BuyTickets'
+import { HolderLedger } from '../components/HolderLedger'
+import { Explainer } from '../components/Explainer'
 
 export function LivePool() {
   const { livePool, now, headroomWei, poolsRemaining, expire } = useAccelerator()
@@ -70,11 +72,15 @@ export function LivePool() {
 
       <AcquisitionPlanPanel pool={livePool} />
 
+      <HolderLedger pool={livePool} />
+
       {livePool.state === 'Open' && <BuyTickets pool={livePool} />}
 
       <p className="note supply-line">
         {formatUnits(headroomWei)} ◆ $BLKCHK remains unminted — {poolsRemaining} pools left, ever.
       </p>
+
+      <Explainer />
     </>
   )
 }
