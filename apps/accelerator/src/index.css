@@ -1,0 +1,153 @@
+@import '@checks-wiki/shared/theme.css';
+
+/* The accelerator is a ledger. Courier from theme.css carries every number and
+ * label; the system sans is reserved for prose in the explainer, matching the
+ * two-voice split established in apps/landing. */
+:root {
+  --sans: system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;
+  --ok: #63c23c;
+}
+
+.navbar {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  height: 48px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0 28px;
+  z-index: 10;
+}
+
+.nav-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  letter-spacing: 0.08em;
+  color: #ccc;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.nav-brand-icon { display: inline-block; flex-shrink: 0; }
+
+.nav-collection {
+  display: flex;
+  align-items: baseline;
+  gap: 0.85rem;
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+}
+.nav-collection a {
+  color: var(--text-dim);
+  text-decoration: none;
+  transition: color 0.15s var(--ease-out);
+}
+.nav-collection a:hover { color: var(--accent); }
+.nav-collection a.is-active { color: var(--text); }
+
+.page {
+  max-width: 980px;
+  margin: 0 auto;
+  /* 48px navbar, 60px dev strip + footer */
+  padding: calc(48px + 2.5rem) 1.5rem 6rem;
+}
+
+.screen-title {
+  font-size: 0.75rem;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  margin-bottom: 1rem;
+}
+
+.panel {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: 1.25rem 1.5rem;
+  margin-bottom: 1.25rem;
+}
+
+.rowset { display: flex; flex-direction: column; gap: 0.4rem; }
+.row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  font-size: 0.8rem;
+}
+.row dt, .row .label {
+  color: var(--text-dim);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-size: 0.7rem;
+}
+.row dd, .row .value { color: var(--text); font-variant-numeric: tabular-nums; }
+
+.btn {
+  font: inherit;
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--border-interactive);
+  border-radius: var(--radius);
+  padding: 0.55rem 1.1rem;
+  cursor: pointer;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-size: 0.72rem;
+  transition: border-color 0.15s var(--ease-out), color 0.15s var(--ease-out);
+}
+.btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.btn-primary { border-color: var(--accent); color: var(--accent); }
+
+.note {
+  font-size: 0.72rem;
+  line-height: 1.5;
+  color: var(--text-faint);
+}
+.note-warn { color: var(--stale); }
+
+/* Fixed above the footer. Deliberately ugly — it must never be mistaken for UI. */
+.devstrip {
+  position: fixed;
+  bottom: 32px; left: 0; right: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 1rem;
+  padding: 6px 12px;
+  background: #1c1408;
+  border-top: 1px dashed var(--stale);
+  font-size: 0.65rem;
+  z-index: 11;
+}
+.devstrip-tag {
+  color: var(--stale);
+  letter-spacing: 0.16em;
+  font-weight: bold;
+}
+.devstrip-group { display: flex; align-items: center; gap: 0.3rem; }
+.devstrip-label {
+  color: var(--text-faint);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  margin-right: 0.15rem;
+}
+.devstrip-btn {
+  font: inherit;
+  background: transparent;
+  color: var(--text-dim);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  padding: 2px 6px;
+  cursor: pointer;
+}
+.devstrip-btn:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); }
+.devstrip-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+.devstrip-btn.is-on { color: var(--stale); border-color: var(--stale); }
