@@ -21,7 +21,10 @@ export function LivePool() {
 
   const deadline = livePool.state === 'Open' ? livePool.saleDeadline : livePool.executeDeadline
   const secondsLeft = deadline - now
-  const expirable = secondsLeft <= 0
+  // Matches the store's expire() guard exactly: it throws unless
+  // nowSeconds > deadline, i.e. strictly past the deadline second.
+  const expirable = secondsLeft < 0
+  const saleExpired = livePool.state === 'Open' && expirable
 
   return (
     <>
@@ -50,6 +53,18 @@ export function LivePool() {
               Expire pool and refund
             </button>
           )}
+        </section>
+      )}
+
+      {saleExpired && (
+        <section className="panel">
+          <p className="note">
+            The sale did not fill before its deadline. The pool can now be moved to refunding
+            by anyone, and every ticket is returned in full.
+          </p>
+          <button className="btn" onClick={() => expire(livePool.id)}>
+            Expire pool and refund
+          </button>
         </section>
       )}
 
