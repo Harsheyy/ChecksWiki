@@ -1,857 +1,594 @@
 # Checks Wiki — Codebase Reference
 
-## Project Overview
+Last rewritten 2026-08-12 against the tree at `3ae8dcb`.
 
-Checks Wiki is a tool for exploring composite permutations of [Checks VV](https://checks.art) NFTs. Given a set of Checks tokens, it computes every valid 2-level composite tree (A+B → L1a, C+D → L1b, L1a+L1b → ABCD) and displays the results in an infinite scrollable grid. The app supports two modes:
-
-- **Chain mode** — user enters token IDs; data is fetched live from Ethereum via Alchemy
-- **DB mode** — permutations are precomputed and stored in Supabase; the frontend queries and renders client-side SVGs
-
-The inventory source is the **TokenStrategy wallet** (`0x2090Dc81F42f6ddD8dEaCE0D3C3339017417b0Dc`), which holds all listed Checks NFTs. Transfers into/out of this wallet are synced in real-time via an Alchemy webhook.
+`README.md` is the setup guide. This document is the internal reference: what each
+piece does, why it is shaped that way, and which parts have bitten us before.
 
 ---
 
-## Directory Structure
+## 1. What this is
+
+A workbench for the [Checks VV](https://checks.art) NFT collection, shipped as four
+apps from one npm-workspace monorepo, backed by Supabase and one deployed mainnet
+contract.
+
+The collection's mechanic: merge two tokens of equal check-count and one burns while
+the survivor keeps half its checks — 80 → 40 → 20 → 10 → 5 → 4 → 1. Sacrifice 64
+single checks to form the Black Check. Every app here is built around pricing,
+previewing, or chasing that ladder.
+
+The central object is a **two-level composite tree** built from four tokens:
 
 ```
-ChecksWiki/
-├── frontend/          React app (Vite + TypeScript + wagmi)
-│   └── src/
-│       ├── App.tsx                     Root component, mode switching
-│       ├── main.tsx                    React entry point (WagmiProvider + QueryClientProvider)
-│       ├── index.css                   All styles
-│       ├── wagmiConfig.ts              wagmi config (mainnet, injected connector, Alchemy RPC)
-│       ├── tokenStrategyAbi.ts         ABI for TokenStrategy contract (nftForSale, sellTargetNFT)
-│       ├── client.ts                   Viem Ethereum RPC client
-│       ├── checksAbi.ts                Checks contract ABI fragments
-│       ├── checksArtJS.ts              JS port of ChecksArt.sol (rendering engine)
-│       ├── utils.ts                    Types, attribute helpers, parseTokenURI, isValidAddress
-│       ├── supabaseClient.ts           Supabase JS client (DB mode)
-│       ├── useAllPermutations.ts       Chain mode hook (fetch + compute on client)
-│       ├── usePermutationsDB.ts        DB mode hook (query Supabase, price bounds)
-│       ├── useMyChecks.ts              Fetches Checks tokens owned by connected wallet
-│       ├── useMyCheckPermutations.ts   Generates all permutations from owned checks
-│       ├── useExplorePermutations.ts   Explore mode hook (arbitrary token ID search)
-│       ├── useCuratedOutputs.ts        Curated mode hook (load liked outputs from Supabase)
-│       ├── useMyLikedKeys.ts           Tracks which outputs the wallet has liked (set + RPC)
-│       ├── useWalletTracking.ts        Logs wallet connects to connected_wallets via RPC
-│       ├── permutationsCache.ts        sessionStorage cache for the random permutations load
-│       ├── test-utils.tsx              WagmiWrapper helper for tests
-│       └── components/
-│           ├── Navbar.tsx              Top bar: token input (chain) or view toggle (DB) + wallet connect
-│           ├── FilterBar.tsx           Filter dropdowns + price slider + Community/Mine toggle
-│           ├── InfiniteGrid.tsx        Torus infinite scroll grid of PermutationCards
-│           ├── PermutationCard.tsx     Single card: ABCD composite SVG + heart button
-│           ├── CheckCard.tsx           Reusable card: SVG + attribute list
-│           └── TreePanel.tsx           Full composite tree side panel + like button + Buy All 4
-│
-├── backend/           Node.js scripts (tsx, no bundler)
-│   ├── .env.example                   Required env vars template
-│   ├── package.json                   Scripts: backfill, compute-permutations, populate-ranked
-│   ├── tsconfig.json
-│   ├── lib/
-│   │   └── engine.ts                  Backend port of checksArtJS + utils (Buffer-safe)
-│   └── scripts/
-│       ├── backfill.ts                Fetch checks from TokenStrategy wallet → tokenstr_checks table
-│       ├── backfill-prices.ts         Fetch eth_price from contract → tokenstr_checks; backfill total_cost in permutations
-│       ├── compute-permutations.ts    Compute P(n,4) attributes → permutations table (general, kept for reference)
-│       └── populate-ranked-permutations.ts  Nightly populate: eligible-only, ranked, 500K cap, total_cost inline
-│
-├── supabase/
-│   ├── functions/
-│   │   ├── checks-webhook/
-│   │   │   └── index.ts               Deno edge function: Alchemy Transfer events → tokenstr_checks sync
-│   │   └── tokenstr-webhook/
-│   │       └── index.ts               Deno edge function: TokenStrategy wallet activity → tokenstr_checks
-│   └── migrations/
-│       ├── 001_checks_backend.sql     Base schema: tokenstr_checks, permutations, sync_log
-│       ├── 002_permutations_nullable_svgs.sql
-│       ├── 003_drop_abcd_svg.sql      Drop SVG columns from permutations; switch to client-side render
-│       ├── 004_public_read_policies.sql  RLS read policies
-│       ├── 005_rename_checks_table.sql   ALTER TABLE checks RENAME TO tokenstr_checks
-│       ├── 006_drop_listed_checks_view.sql
-│       ├── 007_fix_permutations_rls.sql
-│       ├── 008_prices.sql             ADD eth_price to tokenstr_checks; total_cost + backfill RPC on permutations
-│       ├── 009_rank_score.sql         ADD COLUMN rank_score smallint + index
-│       ├── 010_truncate_permutations_fn.sql
-│       ├── 011_curated_outputs.sql    curated_outputs + curated_likes tables + toggle_like / get_curated_outputs RPCs
-│       └── 012_wallet_like_count.sql  ADD COLUMN total_likes to connected_wallets; update toggle_like to maintain it
-│
-├── Source/            Solidity source files (reference only, not compiled here)
-│   └── *.sol          checks.sol, ChecksArt.sol, ChecksMetadata.sol, etc.
-│
-└── docs/
-    ├── plans/         Implementation plan markdown files
-    └── codebase.md    This file
+A + B → L1a      C + D → L1b
+         L1a + L1b → ABCD
 ```
 
----
+Tuples are **ordered**: `(keeper1, burner1, keeper2, burner2)`. Swapping keeper and
+burner produces different art, so the permutation space is P(n,4), not C(n,4).
 
-## Frontend
+### The crux: the rendering engine
 
-### `src/main.tsx`
-Entry point. Wraps `<App>` in `WagmiProvider` (with `wagmiConfig`) and `QueryClientProvider` (for wagmi's internal React Query usage), inside React `StrictMode`.
+`apps/works/src/checksArtJS.ts` is a faithful JS port of `Source/ChecksArt.sol` and
+`Source/Utilities.sol`. It renders SVGs client-side that are pixel-identical to the
+contract's own output. `backend/lib/engine.ts` is the Node twin (uses `Buffer`
+instead of `atob`, and adds jsonb serialisation helpers).
 
----
+This one decision drives most of the architecture. Because SVGs can be recomputed
+from a `check_struct` in about a millisecond, the database stores structs instead of
+images — migration 003 dropped the SVG columns after the arithmetic came out at
+~10KB × 657k rows ≈ 6.5GB.
 
-### `src/wagmiConfig.ts`
-Creates the wagmi config for Ethereum mainnet with the injected connector (MetaMask / browser wallet).
+**The port deviates from Solidity in exactly one place**, deliberately:
 
-```typescript
-export const wagmiConfig  // wagmi Config: mainnet, injected(), Alchemy HTTP transport
+```ts
+// Solidity's minGt0(0, x) returns 0; this returns x, the non-zero value.
+export function minGt0(a: number, b: number): number {
+  if (a === 0) return b
+  if (b === 0) return a
+  return a < b ? a : b
+}
 ```
 
-Uses `VITE_ALCHEMY_API_KEY` for the RPC transport. Falls back to the public RPC if no key is set.
+Everything else mirrors the contract exactly, including integer truncation. If you
+change one engine, change the other — there are three copies in the tree
+(`apps/works`, `backend/lib`, and the local-only `apps/reroll`).
+
+**Key engine exports**
+
+| Function | Purpose |
+|---|---|
+| `simulateCompositeJS(keeper, burner, burnerVirtualId)` | The composite. `burnerVirtualId` becomes `composites[divisorIndex]` — the burner's real token ID at L1, `CD_VIRTUAL_ID` (65535) at L2 |
+| `computeL2(l1a, l1b)` | Wires l1a's composite pointer to `CD_VIRTUAL_ID`, then composites |
+| `buildL2RenderMap(l1a, l1b, burner1, burner2)` | The `virtualMap` `generateSVGJS` needs to resolve ABCD colours recursively |
+| `colorIndexes(divisorIndex, check, virtualMap)` | Recursive colour resolution up the parent tree |
+| `generateSVGJS(check, virtualMap)` | Full animated SVG string |
 
 ---
 
-### `src/tokenStrategyAbi.ts`
-ABI fragments and contract address for the TokenStrategy contract.
+## 2. Repository layout
 
-```typescript
-export const TOKEN_STRATEGY_ADDRESS  // '0x2090Dc81F42f6ddD8dEaCE0D3C3339017417b0Dc'
-
-export const tokenStrategyAbi = [
-  // nftForSale(tokenId) → uint256 — returns listed price in wei
-  // sellTargetNFT(payableAmount, tokenId) — payable, buys the NFT at the listed price
-]
+```
+apps/
+  works/         explore.checks.wiki  — permutation browser (the big one)
+  checkmath/     calc.checks.wiki     — buy-vs-compose calculator
+  landing/       checks.wiki          — landing page
+  accelerator/   unshipped            — Black Check Accelerator, fully mocked
+  reroll/        LOCAL ONLY           — gitignored, never deployed (see §9)
+packages/
+  shared/        Supabase client, Footer, design tokens
+backend/         Node data pipeline (tsx + viem)
+supabase/
+  functions/     9 Deno edge functions
+  migrations/    001–057
+contracts/       Foundry — ChecksRecipeMinter (deployed)
+Source/          Checks VV Solidity, reference only (gitignored, not compiled here)
+docs/
+  plans/         design + impl plans, shipped/ and upcoming/ (gitignored)
+  codebase.md    this file
 ```
 
-Used by `TreePanel` to read prices and execute buys.
+Vercel deploys each app as its own project from `main`.
 
 ---
 
-### `src/App.tsx`
-Root component. Detects mode via `hasSupabase()` and renders the right data source.
+## 3. `packages/shared`
 
-**DB mode behaviour:**
-- On mount → `loadRandom()` (random 2500 from permutations pool via `rand_key` index)
-- On filter change → client-side `matchesFilters()` against the loaded 2500
-- Shuffle button → `shuffleDB()` (re-fetches a fresh random 2500)
-- `Navbar` shows view toggle when wallet connected
+Three exports, and the import path matters:
 
-**Chain mode behaviour:**
-- User types token IDs → `handlePreview()` validates and calls `preview(ids)`
-- Filters applied client-side via `matchesFilters()`
+```ts
+import { supabase, hasSupabase } from '@checks-wiki/shared'   // barrel
+import { Footer } from '@checks-wiki/shared/Footer'           // subpath
+import '@checks-wiki/shared/theme.css'
+```
 
-**Key state:**
-| Variable | Type | Purpose |
+**Import `Footer` by subpath, never from the barrel.** The barrel constructs a
+Supabase client at module scope, which drags the whole SDK into any bundle that
+touches it — it took the landing page from 200KB to 418KB for a component that
+never calls it.
+
+`theme.css` holds the design tokens. Two contrast decisions are load-bearing:
+`--border` (#333) is for decorative edges, `--border-interactive` (#5e5e5e ≈ 3.1:1)
+is for anything operable, which is what WCAG 1.4.11 actually asks for. The accent
+`#b5f13b` is taken from the collection's own palette (`EightyColors.sol`) rather
+than invented.
+
+---
+
+## 4. `apps/works` — the permutation browser
+
+React 19 + Vite + wagmi v3 + Reown AppKit. Routing is `react-router`; `vercel.json`
+carries the SPA rewrite.
+
+| Path | View |
+|---|---|
+| `/` | Explore, Token Works feed |
+| `/opensea` | Explore, OpenSea feed |
+| `/curated` | Community-liked outputs |
+| `/search` | Token IDs / Wallet / Patterns |
+| `/tokenworks` | legacy → redirects to `/` |
+
+`viewMode` is derived from `pathname`, not held in state. Filters mirror into query
+params (`checks`, `band`, `gradient`, `speed`, `shift`, `ids`, `pmin`, `pmax`,
+`mine`) with `replace: true` so filter tweaks don't pile up history. `?recipe=k1,b1,k2,b2`
+deep-links a specific tree panel open.
+
+### Data hooks
+
+| Hook | Source | Notes |
 |---|---|---|
-| `idsRaw` | `string` | Raw comma-separated token ID input |
-| `filters` | `Filters` | Active filter values for all dropdowns + price range |
-| `viewMode` | `'token-works' \| 'my-checks' \| 'explore' \| 'curated' \| 'search-wallet'` | Active view in DB mode |
-| `walletOnly` | `boolean` | Curated mode: show only the wallet's own likes |
-| `searchWalletAddress` | `string` | Raw 0x address entered in Search Wallet mode |
-| `chainState` | `AllPermutationsState` | All permutation results from chain hook |
-| `dbState` | `DBPermutationsState` | Results from DB hook |
-| `likedKeys` | `Set<string>` | Keys of outputs the wallet has liked (`k1-b1-k2-b2`) |
-| `likeCounts` | `Map<string, number>` | Per-key like counts (populated from curated outputs) |
-| `dbMode` | `boolean` | `true` when Supabase env vars are present |
-| `priceBoundsEnabled` | `boolean` | `dbMode && viewMode === 'token-works'` — drives price slider |
+| `usePermutationsDB` | `permutations` table | Token Works feed. Counts rows, picks a random offset, takes 900 ordered by `rand_key` |
+| `useAllChecksPermutations` | `all_permutations` where `is_all_listed` | OpenSea feed, 900/page |
+| `useCuratedOutputs` | `get_curated_outputs` RPC | Pages until a short page — no fixed cap |
+| `useExplorePermutations` | `all_checks` + on-chain fallback | Up to 10 arbitrary IDs |
+| `useMyChecks` | Alchemy `getNFTsForOwner` → `all_checks` → chain | 48h localStorage cache |
+| `useMyCheckPermutations` | in-memory | Generates P(n,4), capped 2500, chunked 80/frame |
+| `useGlobalTraitSearch` | `permutations` | Server-side trait filter, capped 500 |
+| `usePatternLayouts` | `search_pattern_layouts` RPC | 180ms debounce, keyed on bitmask |
+| `useAllPermutations` | live RPC only | Chain mode, used when Supabase is unconfigured |
 
-**Like flow (`handleToggleLike`):**
-1. Optimistic UI update (immediate) before any async work
-2. Gather `CheckStructJSON` for all 4 tokens:
-   - `my-checks` / `search-wallet` → `serializeCheckStruct` from in-memory checks map
-   - `token-works` → `fetchCheckStructMap` from `tokenstr_checks`
-   - `curated` → pass null (row already has stored structs)
-3. Call `toggle_like` RPC with structs; revert optimistic state on error
+**Struct caching.** `fetchCheckStructMap` caches `check_struct` forever (immutable
+on-chain) but **always refetches `eth_price`** — prices are updated hourly by cron,
+so freezing them at first sight would leave sold or delisted tokens showing stale
+prices for the rest of the session.
 
-**Search Wallet gate:** `SEARCH_WALLET_GATE = '0x6ab9b2ae58bc7eb5c401deae86fc095467c6d3e4'` — the Search Wallet toggle only appears when this address is connected.
+**Lazy SVGs.** Composite structs are computed eagerly (cheap); SVG strings are
+getters that only run `generateSVGJS` when a card first scrolls into view.
 
-`dbMode` is passed down the tree: `App → InfiniteGrid → TreePanel`.
+**Session cache.** `permutationsCache.ts` — sessionStorage, 10-minute TTL, separate
+keys per feed.
+
+### Components
+
+- **`InfiniteGrid`** — under 25 items, a plain CSS grid. At 25+, a 3×3 tiled torus
+  with virtual rendering: only cards within viewport + 2 rows/cols of overscan are
+  mounted (~55 DOM nodes for a 2500-item grid), and scroll teleports by one tile at
+  the edges. Selection is keyed on a **stable `permKey`**, not an array index,
+  because an `onBeforeSelect` credit charge can take seconds and `visible` may be
+  recomputed underneath it.
+- **`TreePanel`** — the merge tree, per-token prices, and the mint button. Minting
+  is offered only for Token Works recipes; everywhere else it degrades to an
+  informational cost badge or an `n/4 tokens listed` readout.
+- **`FilterBar`** — inline row on desktop, slide-in panel under 1280px. Option
+  counts come from the loaded set, and any active filter whose value disappears
+  from the data resets itself.
+- **`PatternsBrowse` / `PatternComposer` / `PatternPaintGrid`** — paint a 20-cell
+  minority pattern, match it against the library, open a layout to see real recipes.
+
+### Monetization
+
+SIWE (`siweConfig.ts`) → `wallet_sessions` → `charge_credits`. Prices are read live
+from `pricing_config`, never hardcoded: `search_query` 0.5, `recipe_view` 0.25,
+`pattern_query` 0.5 credits. Credits are bought in fixed packages ($10/$25/$50 →
+10/25/50 credits) by sending ETH to the receiving address; `credits-webhook` prices
+the transfer via Chainlink and credits the wallet.
+
+Free by exemption: browsing Explore and Curated grids, and searching or opening
+recipes for **your own connected wallet**.
+
+Two safety patterns appear at every charge site and both are deliberate:
+
+1. **A synchronous `useRef` re-entrancy guard.** `isLoading` doesn't flip until
+   after an `await` resolves, so a rapid double-click would otherwise charge twice
+   for one perceived click. It must be a ref, not state — it has to block within
+   the same tick, before any `await` yields.
+2. **A per-invocation `crypto.randomUUID()` idempotency key.** Protects against a
+   *lost response* for that attempt; a deliberate re-click is a new attempt and
+   correctly gets a new key.
+
+`siweConfig` sets `required: false` so wagmi's silent reconnect on page load does
+not trigger a signature prompt before the user has clicked anything.
 
 ---
 
-### `src/client.ts`
-Creates the viem `PublicClient` for Ethereum mainnet.
+## 5. `apps/checkmath` — the calculator
 
-```typescript
-export const checksClient   // viem PublicClient with multicall batching enabled
-export const CHECKS_CONTRACT  // '0x036721e5a769cc48b3189efbb9cce4471e8a48b1'
-export function hasAlchemyKey(): boolean
-```
+Answers one question: is it cheaper to buy a single Check outright, or to compose
+one from smaller pieces? Verdict first, in a sentence; everything below it is
+evidence. Deliberately text-only — no data-viz chrome — with the single exception
+of the price-history chart, which earns it by showing a crossover that cannot be
+said in a sentence.
 
-Uses `VITE_ALCHEMY_API_KEY` from `.env`. Multicall batching is on by default — all `readContract` calls in the same tick are batched into a single `eth_call` to Multicall3.
+- `useCheckmathSnapshot` — latest row from `checkmath_snapshots`
+- `useCheckmathHistory` — `get_checkmath_daily_history(90)`
+- `useTokenImages` — a follow-up query, kept out of the snapshot so hourly rows stay small
+
+**Two aggregation rules that must not be "simplified"** (they live in
+`rollup_checkmath_day`, migration 053):
+
+1. **Daily MIN, not average or last-of-day.** The page answers "what was the best
+   price available that day"; a last-of-day sample would swing on whatever happened
+   to be listed at 23:30.
+2. **The premium ratio is computed per snapshot row, then aggregated.** Never
+   `MIN(compose)/MIN(buy)` — that pairs numbers from two different hours and
+   describes a gap that never existed at any single moment.
+
+The chart's rightmost point is the **live** price, not a settled daily low, so it is
+drawn hollow with a faded leg and the tooltip reports today's running low
+separately. Sale and composite markers annotate days where something actually
+happened.
 
 ---
 
-### `src/checksAbi.ts`
-ABI fragments for 4 contract functions used by the app:
+## 6. `apps/landing`
 
-| Function | Signature | Used for |
+Static, and the fastest-painting page, so it is deliberately dependency-light:
+`useLivePrices.ts` talks to **PostgREST directly** rather than importing
+`@supabase/supabase-js`. Everything degrades to `null` — a stale cron or missing env
+var renders no numbers rather than a number someone might act on, and the verdict is
+derived from the pair rather than assumed.
+
+`CheckGlyph.tsx` holds `CHECKS_PATH` and the clip-transform maths. Three things
+about that path are easy to get wrong and all three are load-bearing:
+`fill-rule="evenodd"` is mandatory (without it the tick vanishes into a solid blob),
+the glyph occupies 8→28 inside a 36px frame, and a `clipPath` can't reference a
+`<symbol>` so it carries its own positioned copy.
+
+---
+
+## 7. `apps/accelerator` — mocked, unshipped
+
+A complete frontend for the Black Check Accelerator with **no chain, no wallet, no
+database**. It exists so the interactions can be judged before the contract is
+written.
+
+Routes: `/` live pool · `/history` · `/history/:id` · `/me` · `/operator`.
+
+- **`src/data/useAccelerator.ts` is the only data seam.** Every route and component
+  reads the app through it. Going live means reimplementing that one file against
+  wagmi and deleting `src/mock/`.
+- Actions are already `async` with a fake 200ms latency, so every call site already
+  awaits and shows a pending state — a promise-returning `writeContract` drops in
+  without touching a component.
+- **`src/data/math.ts` mirrors the contract's arithmetic exactly**, including
+  integer truncation, and stays as-is after the swap. `math.test.ts` is what catches
+  divergence.
+- The orange **dev strip** reaches every reviewable state in one click and obeys the
+  same guards the product does. It disappears with the mock; nothing else may depend
+  on it.
+
+Tests run under vitest (`npm test -w accelerator`) — this is the only app with a
+test runner configured.
+
+> The contract design (`docs/plans/upcoming/2026-08-11-…-design.md`) carries five
+> amendments the mock forced, not yet folded into its impl plan. Read the amendment
+> block before starting the contract.
+
+---
+
+## 8. `backend/` — the data pipeline
+
+Node 20+, `tsx`, viem. No bundler. Every script logs to `sync_log`.
+
+| Script | Cadence | Purpose |
 |---|---|---|
-| `tokenURI(uint256)` | → `string` | Base64-encoded JSON with SVG + attributes |
-| `getCheck(uint256)` | → `CheckStruct` | Full stored check state for JS engine |
-| `simulateComposite(uint256, uint256)` | → `CheckStruct` | On-chain L1 composite simulation (chain mode) |
-| `simulateCompositeSVG(uint256, uint256)` | → `string` | Not currently used |
+| `backfill.ts` | manual / `--incremental` | TokenStrategy wallet holdings → `all_checks` |
+| `backfill-market-checks.ts` | manual | All market Checks → `all_checks` |
+| `backfill-market-prices.ts` | one-time | Seed OpenSea prices |
+| `backfill-market-svg.ts` | one-time | Fill missing SVGs |
+| `backfill-editions.ts` | one-time | Seed `editions_checks` |
+| `backfill-prices.ts` | one-time | On-chain prices + permutation costs |
+| `backfill-check-structs.ts` | repair | Re-decode broken `check_struct` rows |
+| `backfill-check-sales.ts` | one-time | Seed `checkmath_events` from OpenSea history |
+| `populate-ranked-permutations.ts` | **nightly, 2AM UTC (GitHub Actions)** | Token Works feed, cap 100k |
+| `populate-market-permutations.ts` | manual | OpenSea feed, cap 250k |
+| `hunt-diversity.ts` | offline, long-running | Unbiased pattern census; resumable |
+| `build-pattern-library.ts` | after hunts | Merge every hunt into `pattern_layouts` / `pattern_variations` |
+
+**`tokenURI` is never multicalled.** Each call renders an SVG on-chain at ~2M gas;
+500 of them would be 1B gas against a 550M limit. `backfill.ts` keeps two viem
+clients for this reason — a multicall client for `ownerOf`/`getCheck`, and a direct
+one running 20 concurrent `eth_call`s for `tokenURI`.
+
+**The nightly refresh is staging-and-swap, and this is not optional.** It writes to
+`permutations_staging` and calls `swap_permutations()` only after a complete run.
+The swap is one transaction and **refuses to publish empty staging**. Before
+migration 054 the script truncated first and computed second; on 2026-08-06 it
+crashed in between and left the Explore feed blank. It also fails loudly rather than
+swapping when the eligible-token set comes back empty, since that means an upstream
+fault, not a legitimately empty day.
+
+Weighted sampling biases both populate scripts toward rare bands and gradients
+(`One`→12, `Five`→9, … plus +5 for any gradient) using an exponential-race shuffle:
+`key = -log(random()) / weight`, sorted ascending.
 
 ---
 
-### `src/utils.ts`
-Pure utility functions and shared types.
+## 9. `apps/reroll` — local only
 
-**Types:**
-```typescript
-interface Attribute { trait_type: string; value: string }
-interface ParsedTokenURI { name: string; svg: string; attributes: Attribute[] }
-interface CheckStruct { stored: { composites, colorBands, gradients, divisorIndex, epoch, seed, day }, isRevealed, seed: bigint, checksCount, hasManyChecks, composite, isRoot, colorBand, gradient, direction, speed }
-interface CardState { name: string; svg: string; attributes: Attribute[]; loading: boolean; error: string }
-```
+Gitignored, bound to `127.0.0.1:5199` with `strictPort`, no `vercel.json`, no Vercel
+project. **Must never be deployed.**
 
-**Functions:**
-```typescript
-parseTokenURI(dataUri: string): ParsedTokenURI
-// Decodes a data:application/json;base64,... URI → { name, svg, attributes }
-// Uses atob() — browser only. Backend uses Buffer.from() version in engine.ts.
+It drives the Checks migration reveal against an Anvil mainnet fork to demonstrate
+that a migrant can reroll their art: the reveal mixes in `block.difficulty`
+(PREVRANDAO of the *executing* block) and `resolveEpochIfNecessary()` is public and
+atomically abortable, so a guard contract can reveal, inspect, and revert until it
+likes the result. `REROLL-ANALYSIS.md` is a write-up addressed to the Checks
+maintainers, including a minimal fix diff.
 
-mapCheckAttributes(check: CheckStruct): Attribute[]
-// Converts CheckStruct fields to display attributes array.
-// Only includes Color Band / Gradient if hasManyChecks; Speed/Shift if checksCount > 0.
-
-colorBandName(index: number): string   // 0–6 → 'Eighty'…'One'
-gradientName(index: number): string    // 0–6 → 'None'…'Linear Z'
-formatSpeed(speed: number): string     // 4→'2x', 2→'1x', 1→'0.5x'
-formatShift(direction: number): string // 0→'IR', 1→'UV'
-parseIds(raw: string): string[]        // "1,2, 3" → ["1","2","3"]
-validateIds(ids, hasKey): string       // returns error string or ''
-isValidAddress(addr: string): boolean  // true if valid 0x Ethereum address
-```
+This is security research on a third-party contract, kept private deliberately.
+Treat it as sensitive: it is off the public repo on purpose.
 
 ---
 
-### `src/checksArtJS.ts`
-**The rendering engine** — a faithful JS port of `ChecksArt.sol` and `Utilities.sol`. Every function mirrors its Solidity counterpart exactly (except `minGt0` which fixes an on-chain bug).
+## 10. Supabase
 
-**Constants:**
-```typescript
-DIVISORS   // [80, 40, 20, 10, 5, 4, 1, 0] — checks count at each divisorIndex
-COLOR_BANDS // [80, 60, 40, 20, 10, 5, 1] — palette sizes
-GRADIENTS_TABLE // [0, 1, 2, 5, 8, 9, 10] — gradient step sizes
-EIGHTY_COLORS   // 80 hex color strings — the full checks palette
-CD_VIRTUAL_ID = 65535  // virtual composite pointer used for L2 rendering
-```
+### Core tables
 
-**Core functions:**
-```typescript
-random(input: bigint, max: bigint): bigint
-// keccak256(abi.encodePacked(uint256)) % max
+**`all_checks`** — one row per Checks VV token (renamed from `tokenstr_checks` in
+migration 015).
 
-randomSalted(input: bigint, salt: string, max: bigint): bigint
-// keccak256(abi.encodePacked(uint256, string)) % max
-
-simulateCompositeJS(keeper: CheckStruct, burner: CheckStruct, burnerVirtualId: number): CheckStruct
-// Produces the CheckStruct that results from compositing keeper+burner.
-// burnerVirtualId: the virtual map key to store in composites[divisorIndex].
-//   → For L1: use the burner's actual token ID
-//   → For L2: use CD_VIRTUAL_ID (65535)
-
-colorIndexes(divisorIndex, check, virtualMap): number[]
-// Resolves each check's color index array by recursively traversing the composite tree.
-// virtualMap maps composite pointer values → their CheckStructs.
-
-generateSVGJS(check: CheckStruct, virtualMap: Map<number, CheckStruct>): string
-// Produces the full animated SVG string for a check.
-// Mirrors ChecksArt.generateSVG exactly.
-
-colorBandIndex(check, divisorIndex): number
-computeGenesJS(keeper, burner): { gradient, colorBand }
-gradientIndex(check, divisorIndex): number
-
-// L2 helpers:
-computeL2(l1a, l1b): CheckStruct
-// Wires l1a's composite pointer to CD_VIRTUAL_ID, then simulateCompositeJS(l1a, l1b, CD_VIRTUAL_ID)
-
-buildL2RenderMap(l1a, l1b, burner1, burner2): Map<number, CheckStruct>
-// Returns the virtualMap needed by generateSVGJS for the ABCD composite:
-// { CD_VIRTUAL_ID → l1b, l1a.composite → burner1, l1b.composite → burner2 }
-```
-
----
-
-### `src/supabaseClient.ts`
-```typescript
-export const supabase  // SupabaseClient | null (null if env vars not set)
-export function hasSupabase(): boolean
-```
-Reads `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` from `.env`. When either is missing, `supabase` is `null` and the app falls back to chain mode.
-
----
-
-### `src/useAllPermutations.ts`
-**Chain mode hook.** All data comes from Ethereum RPC.
-
-**Types:**
-```typescript
-interface PermutationDef {
-  indices: [number, number, number, number]  // indexes into the global ids[] array
-  label: string                              // "#A▸#B, #C▸#D"
-  tokenIds?: [string, string, string, string] // DB mode: embedded token IDs
-}
-
-interface PermutationResult {
-  def: PermutationDef
-  nodeA, nodeB, nodeC, nodeD: CardState  // leaf tokens
-  nodeL1a, nodeL1b: CardState            // L1 composites
-  nodeAbcd: CardState                    // final ABCD composite
-  total_cost?: number | null             // sum of 4 leaf eth_price values (DB mode only)
-}
-```
-
-**`preview(ids: string[])` — two-phase fetch:**
-
-Phase 1 (parallel multicall):
-- `tokenURI × n` → leaf card SVGs + attributes
-- `getCheck × n` → CheckStructs for JS computation
-- Updates UI with leaf cards immediately
-
-Phase 2 (parallel multicall):
-- `simulateComposite × n(n-1)` ordered pairs → all L1 CheckStructs
-- Builds L1 SVGs via `generateSVGJS` (no additional RPC needed)
-- Computes ABCD via `computeL2` + `generateSVGJS` (JS only)
-- Updates all permutation results
-
-**`generatePermDefs(ids)`** — generates all P(n,4) ordered 4-tuples as `PermutationDef[]`.
-
----
-
-### `src/usePermutationsDB.ts`
-**DB mode hook.** Queries the Supabase `permutations` table.
-
-**`loadRandom(force?)`** — loads a random 2500 permutations:
-- Counts total rows, picks a random offset, fetches 2500 rows ordered by `rand_key` (fast index scan)
-- Selects `total_cost` alongside attribute columns
-- Results cached in sessionStorage (`checks-wiki-perms-v3`)
-- `force=true` bypasses cache
-
-**`shuffle()`** — calls `loadRandom(true)`: fetches a brand new random 2500 from the pool.
-
-**`rowToPermutationResult(row)`** — converts a Supabase row to `PermutationResult`:
-- Sets `total_cost: row.total_cost` on the result (used by price filter)
-- Lazy SVG getters: SVGs only computed when the card first scrolls into view
-- Calls `computeAllNodes(row)` for L1a, L1b, ABCD
-
-**`computeAllNodes(row)`** — client-side computation:
-```
-k1, b1 = fromJSON(keeper_1.check_struct), fromJSON(burner_1.check_struct)
-k2, b2 = fromJSON(keeper_2.check_struct), fromJSON(burner_2.check_struct)
-l1a = simulateCompositeJS(k1, b1, burner_1_id)
-l1b = simulateCompositeJS(k2, b2, burner_2_id)
-abcd = computeL2(l1a, l1b)
-→ generateSVGJS for each (lazy getter)
-```
-
-**`fromJSON(CheckStructJSON)`** — deserializes from Supabase: converts `seed` string → `BigInt`.
-
-**`serializeCheckStruct(cs: CheckStruct): CheckStructJSON`** — serializes for Supabase storage: converts `bigint seed` → string, spreads typed arrays to plain arrays. Used by `App.tsx` before calling `toggle_like`.
-
-**`fetchCheckStructMap(ids: number[]): Promise<Map<number, CheckStructJSON>>`** — batch-fetches `check_struct` from `tokenstr_checks` (500 IDs/batch). Used for Token Works likes.
-
-**`usePriceBounds(enabled: boolean)`** — fetches min/max `eth_price` from `tokenstr_checks` and returns bounds scaled ×4 (since `total_cost` = sum of 4 tokens). Only fires when `enabled=true`. Used by Token Works price slider.
-
----
-
-### `src/useExplorePermutations.ts`
-**Explore mode hook.** Takes up to 10 arbitrary token IDs entered by the user, fetches their `check_struct` from `tokenstr_checks`, and computes all valid P(n,4) permutations client-side (same JS engine as DB mode). Results capped at 2500 (shuffled). No DB writes.
-
----
-
-### `src/useCuratedOutputs.ts`
-**Curated mode hook.** Calls the `get_curated_outputs` RPC and converts rows to `CuratedPermutationResult`.
-
-```typescript
-export interface CuratedPermutationResult extends PermutationResult {
-  outputId: number
-  likeCount: number
-  userLiked: boolean
-}
-```
-
-**`load(filters, walletOnly, wallet)`** — fetches curated outputs with optional filters and wallet-only flag. Results include stored `k1/b1/k2/b2_struct` JSONB columns — no secondary fetch to `tokenstr_checks` is needed. `buildCuratedResult` calls `fromJSON` on each struct and uses lazy SVG getters identical to Token Works.
-
-Outputs from any source (Token Works, My Checks, Search Wallet) appear here because structs are stored at like time.
-
----
-
-### `src/useMyLikedKeys.ts`
-Calls the `get_my_liked_keys` RPC on mount (when wallet is connected) and returns a set of `"k1-b1-k2-b2"` string keys for all outputs the wallet has liked.
-
-```typescript
-export function likedKey(k1, b1, k2, b2): string  // "k1-b1-k2-b2"
-export function useMyLikedKeys(wallet: string | undefined): { likedKeys: Set<string>, setLikedKeys }
-```
-
-`setLikedKeys` is exposed so `App.tsx` can apply optimistic updates and sync from curated output loads.
-
----
-
-### `src/useMyChecks.ts`
-Fetches Checks VV tokens owned by a wallet address.
-
-**Flow:**
-1. Try localStorage cache (`ci:myChecks:<address>`, 48h TTL)
-2. Call Alchemy `getNFTsForOwner` to get token IDs
-3. `getCheck(tokenId)` via viem for each token (multicall batched)
-4. Returns `{ tokenIds, checks: Record<string, CheckStruct>, loading, error }`
-
-The resulting `checks` map is used by `App.tsx` to serialize structs for `toggle_like`.
-
----
-
-### `src/useWalletTracking.ts`
-Calls `log_wallet_connect` RPC once per session per address (guarded by a ref). Records address, ENS name, and bumps `visit_count` / `last_seen` in `connected_wallets`.
-
----
-
-## Components
-
-### `Navbar.tsx`
-Fixed top bar (48px height).
-- **Chain mode:** Token ID text input + "Preview →" submit button
-- **DB mode:** View toggle `[Token Works | My Checks | Explore | Curated Checks]` (or `[... | Search Wallet]` when gated wallet connected)
-  - **Search Wallet active:** inline address input appears to the right of the toggle
-  - Input shows red border on invalid address; fetch only fires on valid 42-char `0x` address
-- Wallet connect button (right side) — uses wagmi `useAccount` / `useConnect` / `useDisconnect`
-  - Disconnected: shows "Connect Wallet"
-  - Connected: shows ENS name if resolved, otherwise abbreviated address (`0x1234…abcd`)
-
-### `FilterBar.tsx`
-5 `<select>` dropdowns: Checks, Color Band, Gradient, Speed, Shift. Plus:
-- **Price range slider** — dual-handle range input, visible in Token Works DB mode only. Bounds come from `usePriceBounds` (min/max `eth_price` × 4). Filters by `total_cost` on each `PermutationResult`.
-- **ID multi-select** — pick specific token IDs to filter by (Token Works / My Checks)
-- **Shuffle button** — re-fetches a random 2500 (DB mode)
-- **Visible count** — shows how many permutations match current filters
-
-**Curated mode extras:**
-- **Community / Mine toggle** — two-button pill (matches navbar toggle style)
-- Community: shows all liked outputs; Mine: shows only this wallet's likes
-- Toggle fires `onWalletOnlyChange` which re-triggers the curated load in `App.tsx`
-
-**Explore mode extras:**
-- Token ID input (up to 10 IDs) + Search button replaces the ID multi-select
-- Search triggers `useExplorePermutations.search(ids)`
-
-**Responsive:** inline row on desktop, collapsible side panel on mobile (slide-in overlay with Escape key dismiss).
-
-```typescript
-export function matchesFilters(
-  attributes: Attribute[],
-  filters: Filters,
-  tokenIds?: string[],
-  totalCost?: number | null,
-): boolean
-// AND logic: all active filters must match. Missing attributes pass all filters.
-// totalCost checked against filters.minCost / filters.maxCost when set.
-```
-
-### `InfiniteGrid.tsx`
-**Torus infinite scroll** with virtual rendering. Maintains a 3×3 grid of tile copies for the illusion of infinite content. On scroll, teleports by one tile dimension when the edge is crossed.
-
-- `N < 25` → plain CSS grid (no looping), renders all cards directly
-- `N ≥ 25` → virtual torus: only cards in viewport + overscan are mounted (`~55 DOM nodes` for a 2500-item grid)
-- Click on a card → `setSelected(i)` → renders `<TreePanel>`
-- Passes `getLikeInfo` prop down to both `PermutationCard` and `TreePanel`
-
-### `PermutationCard.tsx`
-Single card in the grid. Shows the ABCD composite SVG and an optional heart button.
-
-- `visible=false` → renders a transparent spacer div (preserves grid layout, no rendering cost)
-- `IntersectionObserver` → lazy-loads SVG only when card enters viewport (+ 200px margin)
-- Heart button: always visible when liked (`perm-card-heart--liked`), visible on hover otherwise
-- `LikeInfo.alwaysShow=true` (curated mode) → heart always shown even when not hovered
-
-### `CheckCard.tsx`
-Reusable display card with optional label. Shows:
-- Loading state text
-- Error text
-- Name (`<h2>`), SVG (`dangerouslySetInnerHTML`), attributes (`<dl>`)
-
-### `TreePanel.tsx`
-Side panel showing the complete composite tree for a selected permutation.
-
-Layout:
-```
-Header: Recipe  #id0 #id1 + #id2 #id3    [♥ like]  [✕ close]
-Body:
-  [Keeper A] [Burn B]     [Keeper C] [Burn D]
-      [L1a composite]         [L1b composite]
-            [ABCD final composite]
-Footer (DB mode, not hideBuy):
-      [Buy All 4 (X ETH)]
-```
-
-- **Like button** in header: heart icon, shows like count in curated mode. Calls `likeInfo.onLike`.
-- Labels come from `def.tokenIds` (DB mode) or `ids[def.indices[i]]` (chain mode).
-- In **DB mode**, lazy-loads individual check SVGs + attributes from `tokenstr_checks`.
-
-**Buy button (DB mode only):**
-- Uses `useReadContracts` to call `nftForSale(tokenId)` for all 4 tokens → gets price in wei
-- Shows total price formatted as ETH
-- On click: calls `sellTargetNFT(price, tokenId)` with `value: price` for each token sequentially (4 wallet prompts)
-- States: fetching prices → ready (shows total ETH) → buying N/4 → done / error
-- Disabled if wallet not connected or prices not yet loaded
-
-Close: click overlay, click ✕ button, or press Escape.
-
----
-
-## Backend Scripts
-
-### `backend/lib/engine.ts`
-Node.js port of `checksArtJS.ts` + `utils.ts`. Identical logic, two differences:
-1. `parseTokenURI` uses `Buffer.from(base64, 'base64')` instead of `atob()`
-2. Exports `CheckStructJSON` type + serialization helpers for Supabase
-
-```typescript
-checkStructToJSON(c: CheckStruct): CheckStructJSON
-// Converts bigint seed → string for safe JSON/jsonb storage
-
-checkStructFromJSON(j: CheckStructJSON): CheckStruct
-// Converts string seed → BigInt; restores full CheckStruct
-```
-
-### `backend/scripts/backfill.ts`
-Populates `tokenstr_checks` from the TokenStrategy wallet holdings.
-
-**Flow:**
-1. Call Alchemy `getNFTsForOwner(TOKEN_STRATEGY_ADDRESS, { contractAddresses: [CHECKS_CONTRACT] })` → get all token IDs held by the wallet
-2. In `--incremental` mode: skip tokens with `last_synced_at > 24h ago`
-3. For each batch of 500:
-   - **Phase A (multicall client):** `ownerOf` + `getCheck` — cheap, aggregate fine
-   - **Phase B (direct client, 20 concurrent):** `tokenURI` — expensive SVG gen on-chain, must NOT use multicall (gas limit: 550M; each tokenURI ~2M gas)
-4. Build row objects, upsert to `tokenstr_checks` table
-
-**Two viem clients:**
-- `viemClient` — `batch: { multicall: true }` — for cheap calls
-- `viemClientDirect` — no multicall — for `tokenURI`
-
-**Run:**
-```bash
-cd backend
-node --env-file=.env node_modules/.bin/tsx scripts/backfill.ts
-node --env-file=.env node_modules/.bin/tsx scripts/backfill.ts --incremental
-```
-
-### `backend/scripts/backfill-prices.ts`
-Fetches current ETH listing price for each token in `tokenstr_checks` from the TokenStrategy contract (`nftForSale(tokenId)`) and writes it to `eth_price`. After updating prices, calls the `backfill_permutation_costs()` RPC to recompute `total_cost` for all existing permutation rows.
-
-Run after `backfill.ts` and any time prices need refreshing:
-```bash
-cd backend && npx tsx scripts/backfill-prices.ts
-```
-
-### `backend/scripts/compute-permutations.ts`
-General-purpose permutation compute script. Kept for reference/incremental use.
-
-### `backend/scripts/populate-ranked-permutations.ts`
-**Nightly populate script** — the primary data pipeline for Token Works mode.
-
-**Flow:**
-1. Delete all existing rows from `permutations`
-2. Load all non-burned checks from `tokenstr_checks` including `eth_price`
-3. Filter to eligible only: `color_band IN ('Twenty','Ten','Five','One') OR gradient != 'None'`
-4. Group by `checks_count`
-5. Fisher-Yates shuffle tokens within each group (different sample each night)
-6. Generate P(n,4) 4-tuples in shuffled order, stop at `MAX_PERMS_PER_GROUP = 500_000`
-7. For each 4-tuple: compute L1a, L1b, ABCD attributes + `rank_score` + `rand_key = Math.random()` + `total_cost = sum of 4 eth_prices` (null if any price is null)
-8. Batch-insert to `permutations` (500 rows/batch)
-
-**`rank_score`** = `(gradient_count × 4) + rarity_score`
-- `gradient_count`: number of checks with `gradient > 0` (0–4)
-- `rarity_score`: `sum(max(0, colorBand - 2))` per check — Twenty=1, Ten=2, Five=3, One=4
-- Range: 0 (four Twenty-band, no gradients) → 32 (four One-band, all gradients)
-
-**`rand_key`**: random float `[0,1)` assigned per row at insert time. Indexed. Used by the frontend for fast random window sampling without `ORDER BY random()`.
-
-**`total_cost`**: sum of `eth_price` for the 4 leaf tokens (in ETH). `null` if any token lacks a price. Written inline — no separate backfill call needed.
-
-**Run:**
-```bash
-cd backend && npm run populate-ranked
-```
-
-**Automated:** `.github/workflows/nightly-permutations.yml` runs this at 2 AM UTC via GitHub Actions. Requires `SUPABASE_URL` and `SUPABASE_SERVICE_KEY` repository secrets.
-
----
-
-## Supabase
-
-### Schema
-
-**`tokenstr_checks` table** — one row per Checks NFT held by the TokenStrategy wallet
 ```sql
-token_id        bigint PRIMARY KEY
-owner           text
-is_burned       boolean DEFAULT false
-checks_count    smallint          -- 1|5|10|20|40|80
-color_band      text              -- 'Eighty'…'One'
-gradient        text              -- 'None'…'Linear Z'
-speed           text              -- '0.5x'|'1x'|'2x'
-shift           text              -- 'IR'|'UV'|null
-svg             text              -- pre-rendered SVG from tokenURI
-check_struct    jsonb             -- full CheckStruct (seed as string)
-eth_price       float             -- current listing price in ETH (from nftForSale)
-last_synced_at  timestamptz
-created_at      timestamptz
+token_id bigint PRIMARY KEY, owner text, is_burned boolean,
+is_tokenstr boolean,          -- held by the TokenStrategy wallet
+is_listed boolean,
+price_source text,            -- 'contract' | 'opensea'
+eth_price float,              -- null when unlisted
+checks_count smallint, color_band text, gradient text, speed text, shift text,
+svg text,                     -- null for market tokens (computed client-side)
+check_struct jsonb,           -- seed stored as a STRING; see below
+last_synced_at timestamptz
 ```
 
-**`permutations` table** — one row per ordered (keeper1, burner1, keeper2, burner2) 4-tuple
-```sql
-id              bigserial PRIMARY KEY
-keeper_1_id     bigint REFERENCES tokenstr_checks
-burner_1_id     bigint REFERENCES tokenstr_checks
-keeper_2_id     bigint REFERENCES tokenstr_checks
-burner_2_id     bigint REFERENCES tokenstr_checks
-abcd_checks     smallint
-abcd_color_band text
-abcd_gradient   text
-abcd_speed      text
-abcd_shift      text
-rank_score      smallint NOT NULL DEFAULT 0  -- (gradient_count × 4) + rarity_score, range 0–32
-rand_key        float NOT NULL DEFAULT random() -- random [0,1) for fast random window queries
-total_cost      float             -- sum of 4 leaf eth_price values; null if any price missing
-computed_at     timestamptz
-UNIQUE(keeper_1_id, burner_1_id, keeper_2_id, burner_2_id)
-```
-No SVG columns — all SVGs computed client-side from `check_struct` data.
-Indexes: `idx_perm_rank_score (rank_score DESC)`, `idx_perm_rand_key (rand_key)`, `permutations_total_cost_idx (total_cost)`.
+`check_struct.seed` is a `uint256`. It is stored as a decimal **string** because
+`JSON.stringify` silently destroys precision above `Number.MAX_SAFE_INTEGER`.
 
-**`curated_outputs` table** — one row per liked 4-tuple recipe
-```sql
-id              bigserial PRIMARY KEY
-keeper_1_id     bigint NOT NULL
-burner_1_id     bigint NOT NULL
-keeper_2_id     bigint NOT NULL
-burner_2_id     bigint NOT NULL
-abcd_checks     smallint NOT NULL
-abcd_color_band text NOT NULL
-abcd_gradient   text NOT NULL
-abcd_speed      text NOT NULL
-abcd_shift      text
-k1_struct       jsonb   -- CheckStructJSON for keeper 1 (stored at like time)
-b1_struct       jsonb   -- CheckStructJSON for burner 1
-k2_struct       jsonb   -- CheckStructJSON for keeper 2
-b2_struct       jsonb   -- CheckStructJSON for burner 2
-first_liked_at  timestamptz NOT NULL DEFAULT now()
-UNIQUE(keeper_1_id, burner_1_id, keeper_2_id, burner_2_id)
-```
-No FK references to `tokenstr_checks` — supports My Checks tokens not in that table. Struct columns are filled at like time via `toggle_like`; `ON CONFLICT DO UPDATE SET k_struct = COALESCE(existing, excluded)` fills in any nulls without overwriting existing data. Row is auto-deleted when `like_count` reaches 0.
+**`permutations`** — Token Works feed. Ordered 4-tuple + ABCD attributes +
+`rank_score`, `rand_key`, `total_cost`. `rand_key` is a random float indexed for
+fast window sampling without `ORDER BY random()`.
 
-**`curated_likes` table** — one row per (output, wallet) like
-```sql
-id             bigserial PRIMARY KEY
-output_id      bigint NOT NULL REFERENCES curated_outputs(id) ON DELETE CASCADE
-wallet_address text NOT NULL
-source         text NOT NULL CHECK (source IN ('token-works', 'my-checks', 'search-wallet'))
-created_at     timestamptz NOT NULL DEFAULT now()
-UNIQUE(output_id, wallet_address)
-```
-Indexes: `curated_likes_output_id_idx`, `curated_likes_wallet_address_idx`.
+**`all_permutations`** — market feed. Same shape plus `color_family` and
+`is_all_listed`.
 
-**`connected_wallets` table** — one row per wallet that has connected
-```sql
-address         text PRIMARY KEY
-first_seen      timestamptz NOT NULL DEFAULT now()
-last_seen       timestamptz NOT NULL DEFAULT now()
-visit_count     integer NOT NULL DEFAULT 0
-total_spent_eth numeric NOT NULL DEFAULT 0
-checks_purchased integer NOT NULL DEFAULT 0
-ens_name        text
-total_likes     integer NOT NULL DEFAULT 0  -- maintained by toggle_like
-```
+**`curated_outputs` / `curated_likes`** — liked recipes. `curated_outputs` stores the
+four `check_struct` blobs inline, so a curated card renders without a second fetch
+and works for tokens that aren't in `all_checks` at all. No FK constraints on token
+IDs, for that same reason. A row is deleted when its like count reaches zero.
 
-**`sync_log` table** — audit trail for script runs
-```sql
-id, job ('backfill'|'permutations'|'tokenstr-webhook'|'checks-webhook'),
-status ('running'|'done'|'error'),
-tokens_processed, perms_computed, error_message, started_at, finished_at
-```
+**Others:** `editions_checks`, `checkmath_snapshots`, `checkmath_daily`,
+`checkmath_events`, `checkmath_singles`, `pattern_layouts`, `pattern_variations`
+(+ `_staging` twins), `connected_wallets`, `wallet_credits`, `credit_charges`,
+`credited_transfers`, `pricing_config`, `pricing_packages`, `wallet_sessions`,
+`siwe_nonces`, `sync_log`.
 
-### RPCs (SECURITY DEFINER)
+### RPCs
 
-**`toggle_like(...)`** — insert or remove a like for a 4-tuple
-- Upserts `curated_outputs` row (fills missing struct columns via COALESCE on conflict)
-- Delete-first toggle with `GET DIAGNOSTICS ROW_COUNT` — race-condition safe
-- Inserts `curated_likes`; if `like_count` drops to 0, deletes the `curated_outputs` row
-- Upserts `connected_wallets(address, total_likes)` — increments or decrements by 1
-- Returns `(output_id, like_count, user_liked)`
+*Public (anon-callable):* `get_curated_outputs`, `get_my_liked_keys`, `toggle_like`,
+`log_wallet_connect`, `log_explore_query`, `get_checkmath_daily_history`,
+`get_wallet_balance`, `charge_credits`, `search_pattern_layouts`,
+`get_pattern_layout_recipes`.
 
-**`get_curated_outputs(...)`** — paginated feed of liked outputs
-- Filters by `p_checks`, `p_color_band`, `p_gradient`, `p_speed`, `p_shift`
-- `p_wallet_only=true` → `HAVING BOOL_OR(wallet_address = p_wallet)` for Mine view
-- Returns struct columns directly — no join to `tokenstr_checks`
-- Ordered by `like_count DESC, first_liked_at DESC`
+*Service-role only:* `swap_permutations`, `truncate_permutations_staging`,
+`swap_pattern_library`, `truncate_pattern_staging`, `bulk_update_check_prices`,
+`bulk_update_editions_prices`, `bulk_update_check_svg`,
+`sync_all_listed_permutations`, `backfill_permutation_costs`,
+`update_permutation_costs`, `credit_wallet_from_transfer`, `rollup_checkmath_day`,
+`checkmath_nightly_maintenance`.
 
-**`get_my_liked_keys(p_wallet)`** — returns all 4-tuples a wallet has liked (for heart state init)
+Supabase grants `EXECUTE` to `PUBLIC` on every new function by default and exposes
+it at `/rest/v1/rpc/<name>`. **Every new SECURITY DEFINER function needs an explicit
+`REVOKE`** — migrations 024 and 052 exist because that was missed.
 
-**`log_wallet_connect(p_address, p_ens_name)`** — upserts `connected_wallets`, bumps `visit_count`
+Two concurrency patterns worth copying:
 
-**`log_wallet_purchase(p_address, p_spent_eth, p_checks_count)`** — adds to `total_spent_eth` + `checks_purchased`
+- **`toggle_like`** deletes first and reads `GET DIAGNOSTICS ROW_COUNT`, which is
+  atomic — avoiding the TOCTOU race of `SELECT … IF EXISTS … INSERT` under rapid
+  double-clicks.
+- **`charge_credits`** debits with `UPDATE … WHERE balance >= price RETURNING`, so a
+  concurrent double-spend cannot pass the balance check twice.
 
-**`backfill_permutation_costs()`** — recomputes `total_cost` for all existing permutation rows by joining to `tokenstr_checks.eth_price`. Used by `backfill-prices.ts` after updating prices.
+### Edge functions
 
-**`truncate_permutations()`** — truncates the `permutations` table. Called by the populate script at the start of each nightly run.
+| Function | Trigger | Job |
+|---|---|---|
+| `sync-tokenstr` | cron :05 | Reconcile the TokenStrategy wallet, refresh unpriced tokens |
+| `sync-market-prices` | cron :15 | OpenSea listings → `all_checks` |
+| `sync-editions-prices` | cron :20 | OpenSea listings → `editions_checks` |
+| `sync-checkmath` | cron :30 | Recompute the snapshot, record events, roll up today |
+| `checkmath-nightly` | cron 00:35 | Re-roll yesterday, trim old jsonb baskets |
+| `tokenstr-webhook` | Alchemy | TokenStrategy wallet transfers |
+| `checks-webhook` | Alchemy | Burns and transfers across the collection |
+| `credits-webhook` | Alchemy | Inbound ETH → credits |
+| `siwe-nonce` / `siwe-verify` | browser | Sign-In With Ethereum |
 
-### Edge Function: `tokenstr-webhook`
-Deno function deployed to Supabase. Receives Alchemy "Address Activity" webhooks watching the **TokenStrategy wallet** (`0x2090Dc81F42f6ddD8dEaCE0D3C3339017417b0Dc`) for Checks ERC-721 transfers.
+The stagger is intentional: prices land at :15 and :20 so checkmath at :30 always
+computes on fresh data.
 
-**Trigger:** Any ERC-721 transfer where `from` or `to` is the TokenStrategy wallet
+**All of these run with `verify_jwt = false`** (`supabase/config.toml`), because
+pg_net can't sign JWTs and Alchemy doesn't send one. They authenticate themselves:
+cron functions compare an `x-cron-secret` header (from Vault) using a timing-safe
+comparison; webhooks verify an HMAC-SHA256 Alchemy signature. All of them **fail
+closed** if the secret is unset.
 
-**Logic:**
-- Token received (to = TokenStrategy) → `refetchAndUpsert` into `tokenstr_checks` via Alchemy NFT API + `tokenURI` + `getCheck`
-- Token sent (from = TokenStrategy) → delete from `tokenstr_checks` + clean up related `permutations` rows
-- Logs to `sync_log` with job `'tokenstr-webhook'`
+`sync-checkmath` is the most substantial. It runs an **exact bounded-knapsack DP**
+over weight-units 0–64, where a tier's weight is `2^divisorIndex` — not
+`80/checksCount`, which was the original Checkmath's bug and which also made
+single checks unselectable. Editions are pooled into the weight-1 tier as an
+economic equivalent but keep a `collection` tag so the UI never implies they can be
+composited with Checks VV. The DP deliberately excludes existing single checks from
+its own candidate pool: if "compose" were allowed to answer "just buy one", the
+buy-vs-compose comparison would stop being a comparison.
 
-**Important:** JWT verification must be **disabled** in Supabase dashboard (Edge Functions → tokenstr-webhook → disable JWT verification). Alchemy sends unsigned requests.
+### Migration history worth knowing
 
-**Deploy:**
-```bash
-supabase functions deploy tokenstr-webhook
-```
+The 57 migrations read as an incident log. The ones that will bite you if unknown:
 
-**Required secrets:**
-```
-SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, ALCHEMY_API_KEY
-```
-
-### Edge Function: `checks-webhook`
-Deno function watching the Checks contract (`0x036721e5a769cc48b3189efbb9cce4471e8a48b1`) for Transfer events. Still active for catching burns and general token movement. Writes to `tokenstr_checks`.
+- **003** — dropped SVG columns; rendering moved client-side.
+- **015** — `tokenstr_checks` → `all_checks`. Postgres does **not** rewrite stored
+  function bodies on rename, so functions referencing the old name had to be
+  recreated by hand.
+- **032** — `sync_all_listed_permutations()` had been hitting a statement timeout on
+  *every* hourly run since 2026-07-21 while `sync_log` reported "done", because the
+  edge function only `console.warn`ed the error. Fixed with a per-function
+  `statement_timeout`. **A green `sync_log` is not proof a job worked.**
+- **051 / 052** — a drift audit that found `connected_wallets` and
+  `log_wallet_connect` existed in production but in no migration. Migrations are not
+  a complete record of prod; diff before trusting them.
+- **054 / 055** — staging-and-swap for the nightly refresh, plus the raised timeout
+  the larger result set then needed.
+- **056** — the pattern library moved out of a 38.9MB downloaded blob into Postgres,
+  recovering the 68% of colour variations and 72% of recipes the build-time cap had
+  been discarding. Cards had been advertising "30 colour pairs" while only 4 could
+  be opened.
 
 ---
 
-## Data Flow
+## 11. Contracts
 
-### Chain Mode (live, no Supabase)
+| Contract | Address |
+|---|---|
+| Checks VV | `0x036721e5a769cc48b3189efbb9cce4471e8a48b1` |
+| Checks Editions | `0x34eebee6942d8def3c125458d1a86e0a897fd6f9` |
+| TokenStrategy (proxy) | `0x2090Dc81F42f6ddD8dEaCE0D3C3339017417b0Dc` |
+| TokenStrategy (impl) | `0x4839e62bceb19b38938f15e2edeb8cdc98bfbb74` |
+| ChecksRecipeMinter | `0x68D4E9ce1e23274e1Cfb1574D2dBA4Ca84e709aF` |
+| Black Check | `0x718477c471b335ee0ca29b9f4b95edd26d2ede54` |
+
+### ChecksRecipeMinter
+
+Buys four TokenStrategy checks and composites them to a single ABCD in one
+transaction. `quote()` returns `(totalCost, tokenCost, fee)`; `mintRecipe()` buys,
+runs three composites, transfers the survivor (`k1`) to the caller, forwards the fee
+and refunds any excess. Service fee 0.005 ETH, owner-settable, hard-capped at
+`MAX_FEE = 0.05 ETH`. Foundry fork tests in `contracts/test/`.
+
+### TokenStrategy — the `sellTargetNFT` trap
+
+**`sellTargetNFT(uint256 tokenId)` takes ONE argument.** The ETH goes in the
+transaction's `value`, not in a parameter.
+
+`apps/works/src/tokenStrategyAbi.ts` declared a leading `payableAmount` parameter
+until 2026-08-12. That parameter does not exist — Etherscan's write tab renders a
+synthetic `payableAmount (ether)` field above the real inputs of any payable
+function, and it was transcribed as though it were one. The resulting two-arg
+selector `0x7d7e5e66` is absent from the deployed implementation, so the original
+"Buy All 4" flow (commit `8ad63c3`) could never have succeeded. It went unnoticed
+because that flow was replaced by `mintRecipe`, leaving the bad entry as unexercised
+dead code.
+
+Verified against the live chain: the implementation contains `0x24abf962` =
+`sellTargetNFT(uint256)` and `0x90ba7a32` = `nftForSale(uint256)`, and does not
+contain the two-arg form. **TokenStrategy is a proxy — check the implementation at
+the EIP-1967 slot, not the proxy, when looking for selectors.**
+
+---
+
+## 12. Data flows
+
+**Explore (Token Works)**
 ```
-User enters IDs
-  → useAllPermutations.preview(ids)
-      Phase 1: tokenURI × n + getCheck × n (multicall)
-      → leaf CardStates rendered
-      Phase 2: simulateComposite × n(n-1) (multicall)
-      → L1 SVGs via generateSVGJS (JS, no RPC)
-      → ABCD SVGs via computeL2 + generateSVGJS (JS, no RPC)
-  → InfiniteGrid renders all PermutationResults
-```
-
-### DB Mode (Supabase-backed)
-```
-App loads → usePermutationsDB.loadRandom()
-  → COUNT permutations → random offset → SELECT 2500 rows ORDER BY rand_key (index scan)
-  → fetchCheckStructMap: batch-fetch check_structs for all unique token IDs
-  → rowToPermutationResult × 2500
-      computeAllNodes: simulateCompositeJS × 2 + computeL2 (JS, lazy SVG getters)
-      total_cost passed through from DB row
-  → InfiniteGrid renders results
-
-Shuffle → loadRandom(force=true) → fresh random 2500 from pool
-
-Price slider → matchesFilters checks total_cost against filters.minCost / filters.maxCost
-  → showFlags updated; no DB re-fetch (filter is client-side over the loaded 2500)
-
-TreePanel opened → loads individual SVGs for the 4 leaf tokens
-  → useReadContracts: nftForSale(tokenId) × 4 → prices in wei
-  → Buy All 4 button shows total ETH price
-  → Click → sellTargetNFT(price, tokenId) × 4 (sequential wallet prompts)
-```
-
-### Explore Mode
-```
-User enters up to 10 token IDs → useExplorePermutations.search(ids)
-  → fetchCheckStructMap: fetch check_structs from tokenstr_checks
-  → compute all P(n,4) permutations client-side (JS engine, no RPC)
-  → shuffle + cap at 2500 results
-  → InfiniteGrid renders (no DB writes, no price data)
-```
-
-### Curated Mode
-```
-viewMode → 'curated' → loadCurated(filters, walletOnly, wallet)
-  → supabase.rpc('get_curated_outputs', params)
-      returns rows with k1/b1/k2/b2_struct stored inline
-  → buildCuratedResult per row (no secondary fetch needed)
-      fromJSON(struct) → simulateCompositeJS × 2 → computeL2 → lazy SVG getters
-  → CuratedPermutationResult[] rendered in InfiniteGrid
-
-Heart click → handleToggleLike(result, source)
-  Optimistic update → gather structs (in-memory for My Checks, DB fetch for Token Works)
-  → supabase.rpc('toggle_like', { ...params, p_k1_struct, ... })
-      toggle_like upserts curated_outputs (struct stored / COALESCE filled)
-      deletes or inserts curated_likes row
-      deletes curated_outputs if like_count = 0
-      updates connected_wallets.total_likes
-  → likedKeys / likeCounts state updated; revert on error
+loadRandom() → COUNT permutations → random offset → 900 rows ORDER BY rand_key
+  → attachChecks: batch-fetch check_struct (cached) + eth_price (always fresh)
+  → rowToPermutationResult: simulateCompositeJS ×2 → computeL2 → lazy SVG getters
+  → InfiniteGrid
 ```
 
-### Sync Pipeline (real-time + backfill)
+**Nightly refresh**
 ```
-NFT transferred into/out of TokenStrategy wallet
-  → Alchemy Address Activity webhook
-  → tokenstr-webhook edge function
-  → tokenstr_checks: upsert (received) or delete + cleanup permutations (sent)
+GitHub Actions 2AM UTC → populate-ranked-permutations.ts
+  → truncate_permutations_staging()
+  → load eligible tokenstr checks (low band OR gradient, usable struct)
+  → P(n,4) per checks_count group, weighted, cap 100k → insert to staging
+  → swap_permutations()   ← the only moment the live table changes
+```
 
-One-time / periodic backfill:
-  → backfill.ts
-      Alchemy getNFTsForOwner(TOKEN_STRATEGY_ADDRESS)
-      tokenURI + getCheck per token (concurrent eth_call, no multicall)
-  → tokenstr_checks table
+**Price sync**
+```
+:05 sync-tokenstr        Alchemy wallet holdings → add/remove, price unpriced tokens
+:15 sync-market-prices   OpenSea listings → all_checks → sync_all_listed_permutations()
+:20 sync-editions-prices OpenSea listings → editions_checks
+:30 sync-checkmath       knapsack DP + sweeps → checkmath_snapshots
+                         → record sales/composites → rollup_checkmath_day(today)
+```
 
-Price refresh:
-  → backfill-prices.ts
-      nftForSale(tokenId) per token → eth_price in tokenstr_checks
-      backfill_permutation_costs() RPC → total_cost in permutations
-
-Nightly permutation refresh:
-  → populate-ranked-permutations.ts (GitHub Actions, 2 AM UTC)
-      truncate permutations
-      load eligible checks + eth_price from tokenstr_checks
-      compute P(n,4) per group, rank_score, rand_key, total_cost
-      batch-insert to permutations
+**A credited charge**
+```
+connect → SIWE nonce → sign → siwe-verify → wallet_sessions (24h)
+action → ref guard → ensureSignedIn() → charge_credits(wallet, action, token, idemKey)
+       → insufficient_balance? → FundingPrompt → ETH transfer
+       → credits-webhook → Chainlink ETH/USD → match package → credit_wallet_from_transfer
 ```
 
 ---
 
-## Environment Variables
+## 13. Environment
 
-**`frontend/.env`**
-```
-VITE_ALCHEMY_API_KEY=    # RPC key (chain mode + wagmi transport)
-VITE_SUPABASE_URL=       # Supabase project URL (DB mode, optional)
-VITE_SUPABASE_ANON_KEY=  # Supabase anon key (DB mode, optional)
-```
+**`apps/works/.env`** — `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`,
+`VITE_ALCHEMY_API_KEY`, `VITE_WALLETCONNECT_PROJECT_ID`,
+`VITE_CHECKS_RECIPE_MINTER_ADDRESS`, `VITE_CREDITS_RECEIVING_ADDRESS`,
+`VITE_ENABLE_TESTNET`.
 
-**`backend/.env`** (copy from `.env.example`)
-```
-SUPABASE_URL=            # Same Supabase project URL
-SUPABASE_SERVICE_KEY=    # Secret API key (full DB access — NOT the legacy JWT service_role)
-ALCHEMY_API_KEY=         # RPC key + NFT API key for backfill script
-```
+**`apps/checkmath/.env`, `apps/landing/.env`** — Supabase URL + anon key only.
 
-> **Note:** Supabase now uses a new API key system. The `SUPABASE_SERVICE_KEY` should be the **secret key** from Settings → API, not the legacy JWT `service_role` token. The frontend `VITE_SUPABASE_ANON_KEY` should be the **publishable key**.
+**`backend/.env`** — `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `ALCHEMY_API_KEY`,
+`OPENSEA_API_KEY`.
 
-**Supabase edge function secrets** (set via `supabase secrets set`)
-```
-SUPABASE_URL
-SUPABASE_SERVICE_ROLE_KEY
-ALCHEMY_API_KEY
-```
+**Edge function secrets** — `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`,
+`ALCHEMY_API_KEY`, `OPENSEA_API_KEY`, `CRON_SECRET`,
+`TOKENSTR_WEBHOOK_SIGNING_KEY`, `WEBHOOK_SIGNING_KEY`,
+`CREDITS_WEBHOOK_SIGNING_KEY`, `CREDITS_RECEIVING_ADDRESS`. `CRON_SECRET` must also
+exist in Vault as `cron_secret` for pg_cron to read.
+
+**GitHub Actions** — `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`.
+
+Vite inlines `VITE_*` at build time, so adding one to a deployed project does
+nothing until the next build.
 
 ---
 
-## Key Design Decisions
+## 14. Design decisions
 
 | Decision | Rationale |
 |---|---|
-| SVGs not stored in `permutations` | ~10KB/row × 657k rows = ~6.5GB. Computed client-side in ~1ms/SVG using the JS engine |
-| `tokenURI` NOT multicalled | Each call generates SVG on-chain (~2M gas). 500 × 2M = 1B gas > 550M limit. Uses concurrent direct `eth_call` instead |
-| `seed` stored as string in jsonb | `CheckStruct.seed` is `uint256` (bigint in JS). JSON.stringify loses precision on large ints. String survives the round-trip |
-| `tokenstr_checks` not `listed_checks` view | Data source is now the TokenStrategy wallet directly — `backfill.ts` uses Alchemy `getNFTsForOwner` and the webhook watches wallet activity. No external listings table needed |
-| Webhook JWT verification disabled | Alchemy webhook requests have no Supabase JWT. The function is not sensitive (it re-fetches data from the chain before upserting), so disabling JWT is safe |
-| `burnerVirtualId` parameter | The on-chain composite stores the burner's token ID in `composites[divisorIndex]`. The JS engine needs this to build the recursive color resolution map |
-| Price filter is client-side | Token Works loads 2500 rows; price filtering is a local pass over that array. No index or extra query needed |
-| `total_cost` written inline at populate time | The populate script already has all 4 eth_prices in memory. Computing the sum inline is free; calling a separate RPC after-the-fact would require a second pass over 500K rows |
-| `total_cost = null` when any price is null | A partial cost would be misleading. Rows with null cost are excluded by the price filter when a bound is set, which is the expected behaviour |
-| No FK on `curated_outputs` token IDs | My Checks tokens are not in `tokenstr_checks`. FKs would block liking from My Checks mode. Token identity is validated implicitly via the stored struct data |
-| Structs stored in `curated_outputs` | Enables SVG rendering for any token source (Token Works, My Checks, Search Wallet) without a secondary DB fetch. Filled via COALESCE so re-liking after unlike doesn't lose existing data |
-| Delete-first toggle in `toggle_like` | `DELETE … GET DIAGNOSTICS ROW_COUNT` is atomic. Avoids the TOCTOU race of `SELECT … IF EXISTS … INSERT` under rapid double-clicks |
-| `total_likes` in `connected_wallets` | Maintained by `toggle_like` for analytics. Uses `INSERT … ON CONFLICT DO UPDATE` to handle wallets that liked before formally connecting |
-| `isValidAddress` in `utils.ts` | Single source of truth for Ethereum address validation, shared by `App.tsx` (search wallet gate) and `Navbar.tsx` (address input validation) |
+| SVGs computed, not stored | ~6.5GB avoided; the JS engine renders in ~1ms |
+| `seed` as a string in jsonb | `uint256` loses precision through `JSON.stringify` |
+| `tokenURI` never multicalled | ~2M gas each; 500 would exceed the 550M block limit |
+| `rand_key` column | Fast random windows without `ORDER BY random()` |
+| No FKs on `curated_outputs` | Must accept tokens that aren't in `all_checks` |
+| Structs stored on curated rows | Renders any source with no second fetch |
+| Delete-first toggle | Atomic; survives double-clicks |
+| Staging + swap | A crashed refresh leaves yesterday's data serving |
+| Refuse to publish empty staging | An empty result is how the 2026-08-06 outage presented |
+| Client-side price filter | The feed is already loaded; no extra query |
+| Ref guards on charges | State updates too late to block a same-tick second click |
+| Idempotency keys per invocation | Protects against lost responses, not against deliberate retries |
+| Prices in a table, read live | Retunable by SQL without a redeploy |
+| PostgREST direct on landing | Avoids a 218KB SDK on the page that must paint fastest |
+| Weighted shuffle | Surfaces rare bands and gradients without sorting the whole space |
+
+---
+
+## 15. Operational gotchas
+
+1. **A green `sync_log` is not proof a job worked.** Several edge functions
+   `console.warn` RPC failures and continue. Migration 032 exists because that hid a
+   three-week outage.
+2. **Deployed edge functions drift from git.** Compare Supabase deploy timestamps
+   against `git log` when data looks stale.
+3. **Migrations are not a complete schema record.** Objects were created by hand in
+   the dashboard; 051 and 052 captured two of them. Diff prod before trusting.
+4. **TokenStrategy is a proxy.** Selector lookups must target the implementation.
+5. **Three copies of the rendering engine.** Change one, change the others.
+6. **`apps/reroll` must never be deployed**, and its findings are unpublished.
+7. **Never auto-push.** Push only when explicitly asked.
