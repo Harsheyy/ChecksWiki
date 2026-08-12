@@ -222,33 +222,7 @@ a.row:hover {
   box-shadow: -0.75rem 0 0 rgba(255, 255, 255, 0.022), 0.75rem 0 0 rgba(255, 255, 255, 0.022);
 }
 a.row:hover .row-name { color: #fff; }
-a.row:hover /* The snapshot, in the row rather than inside the figure. Mono because these
- * are numbers, and the winner is named in a word as well as coloured — colour
- * alone would leave the verdict invisible to anyone who can't see the accent. */
-.row-live {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.15rem 0.9rem;
-  margin-top: 0.4rem;
-  font-size: 0.7rem;
-  letter-spacing: 0.06em;
-  color: var(--text-faint);
-}
-
-.row-live .is-cheaper { color: var(--accent); }
-
-.row-live em {
-  font-style: normal;
-  margin-left: 0.4rem;
-  padding: 0.05rem 0.3rem;
-  border: 1px solid currentColor;
-  border-radius: 2px;
-  font-size: 0.86em;
-  letter-spacing: 0.08em;
-  opacity: 0.8;
-}
-
-.row-status { color: var(--accent); }
+a.row:hover .row-status { color: var(--accent); }
 
 /* An unreleased tool names itself but won't say what it does: the description
  * goes out of focus while the name and status stay sharp. */
@@ -262,33 +236,7 @@ a.row:hover /* The snapshot, in the row rather than inside the figure. Mono beca
   user-select: none;
 }
 
-.row-soon /* The snapshot, in the row rather than inside the figure. Mono because these
- * are numbers, and the winner is named in a word as well as coloured — colour
- * alone would leave the verdict invisible to anyone who can't see the accent. */
-.row-live {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.15rem 0.9rem;
-  margin-top: 0.4rem;
-  font-size: 0.7rem;
-  letter-spacing: 0.06em;
-  color: var(--text-faint);
-}
-
-.row-live .is-cheaper { color: var(--accent); }
-
-.row-live em {
-  font-style: normal;
-  margin-left: 0.4rem;
-  padding: 0.05rem 0.3rem;
-  border: 1px solid currentColor;
-  border-radius: 2px;
-  font-size: 0.86em;
-  letter-spacing: 0.08em;
-  opacity: 0.8;
-}
-
-.row-status {
+.row-soon .row-status {
   color: #a0a0a0;
 }
 
