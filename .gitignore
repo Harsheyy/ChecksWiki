@@ -40,3 +40,9 @@ Source/
 .superpowers/
 contracts/lib/forge-std/
 contracts/cache/
+
+# Reroll research — local-only, kept off the public repo
+apps/reroll/
+contracts/src/RerollHunter.sol
+backend/scripts/_tmp-*.ts
+backend/.epochs-cache.json
