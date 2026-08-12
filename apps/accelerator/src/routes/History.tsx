@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import { useAccelerator } from '../data/useAccelerator'
-import { refundPerTicketWei } from '../data/math'
+import { refundPerTicketWei, ticketPriceWei } from '../data/math'
 import { formatDate, formatEth, formatUnits } from '../data/format'
 
 export function History() {
@@ -48,7 +48,7 @@ export function History() {
                     </td>
                     <td className="num">
                       {refunded
-                        ? `${formatEth(p.maxCostWei / 100n, 4)} Ξ`
+                        ? `${formatEth(ticketPriceWei(p), 4)} Ξ`
                         : `${formatEth(refundPerTicketWei(p), 4)} Ξ`}
                     </td>
                     <td className="num">{formatUnits(p.blkchkMinted)}</td>

@@ -13,6 +13,7 @@ export function BuyTickets({ pool }: { pool: Pool }) {
   const { isConnected, buyTickets, now } = useAccelerator()
   const [count, setCount] = useState(1)
   const [error, setError] = useState<string | null>(null)
+  const [pending, setPending] = useState(false)
 
   const remaining = ticketsRemaining(pool)
   const price = ticketPriceWei(pool)
@@ -27,12 +28,15 @@ export function BuyTickets({ pool }: { pool: Pool }) {
 
   const clamped = Math.max(1, Math.min(count, Math.max(1, remaining)))
 
-  function onBuy() {
+  async function onBuy() {
     setError(null)
+    setPending(true)
     try {
-      buyTickets(pool.id, clamped)
+      await buyTickets(pool.id, clamped)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Purchase failed')
+    } finally {
+      setPending(false)
     }
   }
 
@@ -73,8 +77,12 @@ export function BuyTickets({ pool }: { pool: Pool }) {
         </div>
       </dl>
 
-      <button className="btn btn-primary buy-action" onClick={onBuy} disabled={reason !== null}>
-        Buy tickets
+      <button
+        className="btn btn-primary buy-action"
+        onClick={() => { void onBuy() }}
+        disabled={reason !== null || pending}
+      >
+        {pending ? 'Confirming…' : 'Buy tickets'}
       </button>
 
       {reason && <p className="note">{reason}</p>}

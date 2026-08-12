@@ -4,6 +4,11 @@ import { maxCostFromQuote } from '../data/math'
 import type { AcquisitionPlan, AcquisitionRoute, Pool, PoolState } from '../data/types'
 import { SEED_NOW, SEED_TOTAL_SUPPLY, nextPool, seedPools } from './seed'
 
+/** Whether another pool's worth of $BLKCHK can still be minted. */
+function hasHeadroom(totalSupplyWei: bigint): boolean {
+  return BLKCHK_MAX_SUPPLY - totalSupplyWei >= SINGLE_CHECK_UNITS
+}
+
 export interface StoreState {
   pools: Pool[]
   /** Mock clock. Deadlines are compared against this, never Date.now(). */
@@ -51,8 +56,13 @@ function liveId(): number | null {
   return p ? p.id : null
 }
 
+/**
+ * A representative plan for a route, taken from the most recent seeded pool that
+ * used it — the newest quote is the one worth comparing a live pool against.
+ */
 function planFor(route: AcquisitionRoute, base: AcquisitionPlan): AcquisitionPlan {
-  const seedPool = seedPools().find(p => p.plan.route === route)
+  const seeded = seedPools().filter(p => p.plan.route === route)
+  const seedPool = seeded[seeded.length - 1]
   if (!seedPool) return base
   return { ...seedPool.plan }
 }
@@ -123,6 +133,10 @@ export const store = {
     const p = find(id)
     if (p.state !== 'Filled') throw new Error('Pool is not filled')
     if (state.nowSeconds > p.executeDeadline) throw new Error('Execute deadline passed')
+    // Minting past MAX_SUPPLY reverts on chain, so the sweep cannot land here
+    // either. Without this the headroom goes negative and every "remains
+    // unminted" line renders a negative balance.
+    if (!hasHeadroom(state.totalSupplyWei)) throw new Error('No supply headroom remains')
 
     // Land a little under the quote so there is always a visible surplus to refund.
     const ethSpentWei = (p.plan.quoteWei * 9_900n) / 10_000n
@@ -143,26 +157,36 @@ export const store = {
     })
 
     // One pool at a time: the next only opens once this one has settled.
-    if (BLKCHK_MAX_SUPPLY - state.totalSupplyWei >= SINGLE_CHECK_UNITS) {
+    if (hasHeadroom(state.totalSupplyWei)) {
       set({ pools: [...state.pools, nextPool(id + 1, state.nowSeconds)] })
     }
   },
 
-  createPool() {
+  /**
+   * Open the pool the operator was quoted. The quote and route are passed in
+   * rather than assumed, so the created pool's ceiling and ticket price are the
+   * ones the operator screen showed a click earlier.
+   */
+  createPool(quoteWei: bigint, route: AcquisitionRoute) {
     if (liveId() !== null) throw new Error('A pool is already live')
-    if (BLKCHK_MAX_SUPPLY - state.totalSupplyWei < SINGLE_CHECK_UNITS) {
-      throw new Error('No supply headroom remains')
-    }
+    if (!hasHeadroom(state.totalSupplyWei)) throw new Error('No supply headroom remains')
     const id = Math.max(...state.pools.map(p => p.id)) + 1
-    set({ pools: [...state.pools, nextPool(id, state.nowSeconds)] })
+    set({ pools: [...state.pools, nextPool(id, state.nowSeconds, quoteWei, route)] })
   },
 
   // ── dev controls ──────────────────────────────────────────────────
 
   connect() { set({ account: DEFAULT_ACCOUNT }) },
   disconnect() { set({ account: null, isOperator: false }) },
-  setAccount(address: string | null) { set({ account: address }) },
-  setOperatorMode(on: boolean) { set({ isOperator: on }) },
+  setAccount(address: string | null) {
+    set({ account: address, isOperator: address === null ? false : state.isOperator })
+  },
+  /** Operator actions are wallet-signed on chain, so there is no operator
+   *  without an account. */
+  setOperatorMode(on: boolean) {
+    if (on && !state.account) throw new Error('Connect a wallet first')
+    set({ isOperator: on })
+  },
 
   /** Fill a pool to exactly n tickets, padding with a filler wallet. */
   setFillLevel(id: number, n: number) {
@@ -196,9 +220,9 @@ export const store = {
   /** Jump straight to a state, filling and settling as that state requires. */
   setPoolState(id: number, target: PoolState) {
     if (target === 'Open') { store.setFillLevel(id, 40); return }
-    if (target === 'Filled') { store.setFillLevel(id, 100); return }
+    if (target === 'Filled') { store.setFillLevel(id, Number(TICKETS)); return }
     if (target === 'Distributed') {
-      store.setFillLevel(id, 100)
+      store.setFillLevel(id, Number(TICKETS))
       store.execute(id)
       return
     }
@@ -216,7 +240,18 @@ export const store = {
       route,
       bufferBps: route === 'CompositeLadder' ? BUFFER_BPS_COMPOSITE : BUFFER_BPS_SINGLE,
     }
-    patch(id, () => ({ ...p, plan, maxCostWei: maxCostFromQuote(plan.quoteWei, plan.bufferBps) }))
+    // The ceiling is fixed before the first ticket sells and can never be
+    // raised, so a route swap cannot restate what existing holders already paid.
+    // Reset the fill instead: the dev control opens a fresh pool on the new
+    // route rather than producing a state the product forbids.
+    patch(id, () => ({
+      ...p,
+      plan,
+      maxCostWei: maxCostFromQuote(plan.quoteWei, plan.bufferBps),
+      state: 'Open' as PoolState,
+      holders: [],
+      ticketsSold: 0,
+    }))
   },
 
   setSupplyExhausted(on: boolean) {

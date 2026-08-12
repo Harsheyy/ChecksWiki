@@ -1,5 +1,6 @@
 import { bufferWei, raisedWei, ticketsRemaining } from '../data/math'
 import { formatBps, formatEth } from '../data/format'
+import { TICKETS } from '../data/constants'
 import type { Pool } from '../data/types'
 
 /**
@@ -38,7 +39,7 @@ export function ProgressBar({ pool }: { pool: Pool }) {
         <span className="note">
           {formatEth(bufferWei(pool))} Ξ buffer ({formatBps(pool.plan.bufferBps)}) — refunded
         </span>
-        <span className="note">{ticketsRemaining(pool)} of 100 tickets left</span>
+        <span className="note">{ticketsRemaining(pool)} of {Number(TICKETS)} tickets left</span>
       </div>
     </div>
   )

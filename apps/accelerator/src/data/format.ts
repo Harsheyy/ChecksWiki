@@ -5,10 +5,17 @@ const WEI = 1_000_000_000_000_000_000n
  * actually withdraw is a bug report waiting to happen.
  */
 function fixed(value: bigint, decimals: number): string {
-  const whole = value / WEI
-  const frac = value % WEI
+  // Sign is handled before the split: bigint division truncates toward zero, so
+  // a negative value would otherwise leave the minus on the fraction and print
+  // things like "0.0-781250". No balance should ever be negative, but a display
+  // that garbles one hides the bug instead of showing it.
+  const negative = value < 0n
+  const abs = negative ? -value : value
+  const sign = negative ? '-' : ''
+  const whole = abs / WEI
+  const frac = abs % WEI
   const padded = frac.toString().padStart(18, '0').slice(0, decimals)
-  return decimals === 0 ? whole.toString() : `${whole}.${padded}`
+  return decimals === 0 ? `${sign}${whole}` : `${sign}${whole}.${padded}`
 }
 
 /** ETH, three decimals by default — enough to distinguish ticket prices. */

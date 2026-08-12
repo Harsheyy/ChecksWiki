@@ -151,6 +151,8 @@
 .devstrip-btn:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); }
 .devstrip-btn:disabled { opacity: 0.35; cursor: not-allowed; }
 .devstrip-btn.is-on { color: var(--stale); border-color: var(--stale); }
+/* A store guard refused the jump — shown, not swallowed. */
+.devstrip-error { color: var(--stale); text-transform: none; letter-spacing: 0; }
 
 .pool-head {
   display: flex;

@@ -67,7 +67,10 @@ export interface Position {
   ethInWei: bigint
   /** Expected while Open/Filled, actual once Distributed, zero if Refunding (nothing was ever minted). */
   unitsWei: bigint
+  /** Still withdrawable. Zero once claimed, exactly as the contract would report. */
   claimableEthWei: bigint
+  /** What this position already withdrew. Zero until claimed. */
+  claimedEthWei: bigint
   claimed: boolean
   claimable: boolean
 }

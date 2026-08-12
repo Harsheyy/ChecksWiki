@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useAccelerator } from '../data/useAccelerator'
 import { formatCountdown, formatUnits } from '../data/format'
 import { ProgressBar } from '../components/ProgressBar'
@@ -8,6 +9,20 @@ import { Explainer } from '../components/Explainer'
 
 export function LivePool() {
   const { livePool, now, headroomWei, poolsRemaining, expire } = useAccelerator()
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function onExpire(id: number) {
+    setError(null)
+    setPending(true)
+    try {
+      await expire(id)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Expire failed')
+    } finally {
+      setPending(false)
+    }
+  }
 
   if (!livePool) {
     return (
@@ -52,8 +67,12 @@ export function LivePool() {
             deadline, anyone can move it to refunding and every ticket is returned in full.
           </p>
           {expirable && (
-            <button className="btn" onClick={() => expire(livePool.id)}>
-              Expire pool and refund
+            <button
+              className="btn"
+              disabled={pending}
+              onClick={() => { void onExpire(livePool.id) }}
+            >
+              {pending ? 'Expiring…' : 'Expire pool and refund'}
             </button>
           )}
         </section>
@@ -65,11 +84,17 @@ export function LivePool() {
             The sale did not fill before its deadline. The pool can now be moved to refunding
             by anyone, and every ticket is returned in full.
           </p>
-          <button className="btn" onClick={() => expire(livePool.id)}>
-            Expire pool and refund
+          <button
+            className="btn"
+            disabled={pending}
+            onClick={() => { void onExpire(livePool.id) }}
+          >
+            {pending ? 'Expiring…' : 'Expire pool and refund'}
           </button>
         </section>
       )}
+
+      {error && <p className="note note-warn">{error}</p>}
 
       <AcquisitionPlanPanel pool={livePool} />
 

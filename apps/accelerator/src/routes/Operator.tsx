@@ -3,8 +3,9 @@ import { useAccelerator } from '../data/useAccelerator'
 import { bufferWei, maxCostFromQuote, ticketPriceWei } from '../data/math'
 import { formatBps, formatEth, formatUnits } from '../data/format'
 import {
-  BUFFER_BPS_COMPOSITE, BUFFER_BPS_SINGLE, SINGLE_CHECK_UNITS,
+  BUFFER_BPS_COMPOSITE, BUFFER_BPS_SINGLE, SINGLE_CHECK_UNITS, TICKETS,
 } from '../data/constants'
+import type { AcquisitionRoute } from '../data/types'
 
 const ETH = 1_000_000_000_000_000_000n
 
@@ -14,14 +15,25 @@ const ETH = 1_000_000_000_000_000_000n
  * routes here are the whole route space.
  */
 const QUOTE = {
-  single: { costWei: 6n * ETH + 980_000_000_000_000_000n, bufferBps: BUFFER_BPS_SINGLE },
-  composite: { costWei: 18n * ETH + 140_000_000_000_000_000n, bufferBps: BUFFER_BPS_COMPOSITE },
+  single: {
+    costWei: 6n * ETH + 980_000_000_000_000_000n,
+    bufferBps: BUFFER_BPS_SINGLE,
+    route: 'BuySingle' as AcquisitionRoute,
+    label: 'Buy single',
+  },
+  composite: {
+    costWei: 18n * ETH + 140_000_000_000_000_000n,
+    bufferBps: BUFFER_BPS_COMPOSITE,
+    route: 'CompositeLadder' as AcquisitionRoute,
+    label: 'Composite ladder',
+  },
 }
 
 export function Operator() {
   const { isOperator, livePool, createPool, execute, headroomWei, poolsRemaining, now } =
     useAccelerator()
   const [error, setError] = useState<string | null>(null)
+  const [pending, setPending] = useState<'create' | 'execute' | null>(null)
 
   if (!isOperator) {
     return (
@@ -38,11 +50,15 @@ export function Operator() {
   // Cost per unit of $BLKCHK is the only number that decides the route.
   const perUnit = (costWei: bigint) => (costWei * ETH) / SINGLE_CHECK_UNITS
   const cheaper = QUOTE.single.costWei <= QUOTE.composite.costWei ? 'single' : 'composite'
+  const chosen = QUOTE[cheaper]
 
-  function act(fn: () => void) {
+  async function act(kind: 'create' | 'execute', fn: () => Promise<void>) {
     setError(null)
-    try { fn() } catch (e) {
+    setPending(kind)
+    try { await fn() } catch (e) {
       setError(e instanceof Error ? e.message : 'Action failed')
+    } finally {
+      setPending(null)
     }
   }
 
@@ -71,14 +87,14 @@ export function Operator() {
                 return (
                   <tr key={key} className={key === cheaper ? 'is-you' : undefined}>
                     <th scope="row">
-                      {key === 'single' ? 'Buy single' : 'Composite ladder'}
+                      {q.label}
                       {key === cheaper && <span className="you-tag">cheaper</span>}
                     </th>
                     <td className="num">{formatEth(q.costWei)} Ξ</td>
                     <td className="num">{formatEth(perUnit(q.costWei))} Ξ</td>
                     <td className="num">{formatBps(q.bufferBps)}</td>
                     <td className="num">{formatEth(ceiling)} Ξ</td>
-                    <td className="num">{formatEth(ceiling / 100n, 4)} Ξ</td>
+                    <td className="num">{formatEth(ceiling / TICKETS, 4)} Ξ</td>
                   </tr>
                 )
               })}
@@ -106,10 +122,17 @@ export function Operator() {
         ) : (
           <>
             <p className="note">
-              Opens at the cheaper route above, {poolsRemaining} pools still possible.
+              Opens at {formatEth(chosen.costWei)} Ξ on the {chosen.label.toLowerCase()} route —
+              ceiling {formatEth(maxCostFromQuote(chosen.costWei, chosen.bufferBps))} Ξ, ticket{' '}
+              {formatEth(maxCostFromQuote(chosen.costWei, chosen.bufferBps) / TICKETS, 4)} Ξ.{' '}
+              {poolsRemaining} pools still possible.
             </p>
-            <button className="btn btn-primary" onClick={() => act(createPool)}>
-              Create pool
+            <button
+              className="btn btn-primary"
+              disabled={pending === 'create'}
+              onClick={() => { void act('create', () => createPool(chosen.costWei, chosen.route)) }}
+            >
+              {pending === 'create' ? 'Opening…' : 'Create pool'}
             </button>
           </>
         )}
@@ -120,7 +143,7 @@ export function Operator() {
         {!livePool || livePool.state !== 'Filled' ? (
           <p className="note">
             {livePool
-              ? `Pool #${livePool.id} is ${livePool.ticketsSold}/100. Execute unlocks when it fills.`
+              ? `Pool #${livePool.id} is ${livePool.ticketsSold}/${Number(TICKETS)}. Execute unlocks when it fills.`
               : 'No pool is waiting on a sweep.'}
           </p>
         ) : (
@@ -157,10 +180,10 @@ export function Operator() {
             </p>
             <button
               className="btn btn-primary"
-              disabled={now > livePool.executeDeadline}
-              onClick={() => act(() => execute(livePool.id))}
+              disabled={now > livePool.executeDeadline || pending === 'execute'}
+              onClick={() => { void act('execute', () => execute(livePool.id)) }}
             >
-              Execute sweep
+              {pending === 'execute' ? 'Sweeping…' : 'Execute sweep'}
             </button>
           </>
         )}

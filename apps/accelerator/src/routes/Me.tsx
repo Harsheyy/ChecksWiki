@@ -6,6 +6,7 @@ import { formatEth, formatUnits } from '../data/format'
 export function Me() {
   const { myPositions, poolById, claim, isConnected } = useAccelerator()
   const [error, setError] = useState<string | null>(null)
+  const [pendingPoolId, setPendingPoolId] = useState<number | null>(null)
 
   if (!isConnected) {
     return (
@@ -32,19 +33,24 @@ export function Me() {
       const pool = poolById(p.poolId)!
       return {
         units: acc.units + (pool.state === 'Distributed' ? p.unitsWei : 0n),
-        refunded: acc.refunded + (p.claimed ? p.claimableEthWei : 0n),
+        // claimedEthWei, not claimableEthWei: the latter is zero once claimed,
+        // because the contract has nothing further to pay out.
+        refunded: acc.refunded + p.claimedEthWei,
         pools: acc.pools + 1,
       }
     },
     { units: 0n, refunded: 0n, pools: 0 },
   )
 
-  function onClaim(poolId: number) {
+  async function onClaim(poolId: number) {
     setError(null)
+    setPendingPoolId(poolId)
     try {
-      claim(poolId)
+      await claim(poolId)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Claim failed')
+    } finally {
+      setPendingPoolId(null)
     }
   }
 
@@ -86,6 +92,12 @@ export function Me() {
                   <dd>{formatEth(pos.claimableEthWei, 4)} Ξ</dd>
                 </div>
               )}
+              {pos.claimedEthWei > 0n && (
+                <div className="row">
+                  <dt>ETH refunded</dt>
+                  <dd>{formatEth(pos.claimedEthWei, 4)} Ξ</dd>
+                </div>
+              )}
             </dl>
 
             {pool.state === 'Refunding' && (
@@ -93,10 +105,16 @@ export function Me() {
             )}
 
             {pos.claimable && (
-              <button className="btn btn-primary position-claim" onClick={() => onClaim(pool.id)}>
-                {pool.state === 'Refunding'
-                  ? 'Claim refund'
-                  : 'Claim $BLKCHK and refund'}
+              <button
+                className="btn btn-primary position-claim"
+                onClick={() => { void onClaim(pool.id) }}
+                disabled={pendingPoolId === pool.id}
+              >
+                {pendingPoolId === pool.id
+                  ? 'Claiming…'
+                  : pool.state === 'Refunding'
+                    ? 'Claim refund'
+                    : 'Claim $BLKCHK and refund'}
               </button>
             )}
             {pos.claimed && <p className="note">Claimed.</p>}

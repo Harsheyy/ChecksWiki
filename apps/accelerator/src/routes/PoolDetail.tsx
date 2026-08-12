@@ -1,6 +1,6 @@
-import { Link, useParams } from 'react-router'
+import { Link, Navigate, useParams } from 'react-router'
 import { useAccelerator } from '../data/useAccelerator'
-import { refundPerTicketWei, surplusWei } from '../data/math'
+import { refundPerTicketWei, surplusWei, ticketPriceWei } from '../data/math'
 import { formatBps, formatDate, formatEth, formatUnits } from '../data/format'
 import { HolderLedger } from '../components/HolderLedger'
 import { AcquisitionPlanPanel } from '../components/AcquisitionPlan'
@@ -18,6 +18,11 @@ export function PoolDetail() {
       </section>
     )
   }
+
+  // This screen is a settlement report: spend, fee, refunds, final ledger. A
+  // pool still in flight has none of those, so a hand-typed /history/:id for the
+  // live pool belongs on the live screen rather than on a page of zeros.
+  if (pool.closedAt === null) return <Navigate to="/" replace />
 
   const refunded = pool.state === 'Refunding'
 
@@ -46,7 +51,7 @@ export function PoolDetail() {
               <div className="row"><dt>Fee charged</dt><dd>None</dd></div>
               <div className="row">
                 <dt>Returned per ticket</dt>
-                <dd>{formatEth(pool.maxCostWei / 100n, 4)} Ξ</dd>
+                <dd>{formatEth(ticketPriceWei(pool), 4)} Ξ</dd>
               </div>
             </>
           ) : (

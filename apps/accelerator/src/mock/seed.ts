@@ -1,6 +1,10 @@
-import { SINGLE_CHECK_UNITS, BUFFER_BPS_COMPOSITE, BUFFER_BPS_SINGLE } from '../data/constants'
+import {
+  SINGLE_CHECK_UNITS, BUFFER_BPS_COMPOSITE, BUFFER_BPS_SINGLE, TICKETS,
+} from '../data/constants'
 import { maxCostFromQuote } from '../data/math'
-import type { AcquisitionPlan, Holder, Pool } from '../data/types'
+import type {
+  AcquisitionItem, AcquisitionPlan, AcquisitionRoute, Holder, Pool,
+} from '../data/types'
 
 const ETH = 1_000_000_000_000_000_000n
 const DAY = 86_400
@@ -37,19 +41,54 @@ function singlePlan(quoteWei: bigint, tokenId: number): AcquisitionPlan {
   }
 }
 
-function compositePlan(quoteWei: bigint): AcquisitionPlan {
+/**
+ * The shape of a composite ladder: which tiers get bought and in what
+ * proportion. Only the ratios matter — `compositeItems` rescales the subtotals
+ * to whatever a pool's quote is.
+ */
+const LADDER_TEMPLATE: AcquisitionItem[] = [
+  { tier: 80, tokenIds: [323, 428, 458, 536], subtotalWei: 2_004_000_000_000_000_000n },
+  { tier: 40, tokenIds: [1102, 887], subtotalWei: 1_930_000_000_000_000_000n },
+  { tier: 20, tokenIds: [66], subtotalWei: 1_740_000_000_000_000_000n },
+  { tier: 10, tokenIds: [2044], subtotalWei: 1_306_000_000_000_000_000n },
+]
+
+/**
+ * Scale the ladder to a target spend. The last rung absorbs the division
+ * remainder, so the subtotals sum to exactly `quoteWei` — that is what lets
+ * `compositePlan` derive the quote from the items rather than be handed one
+ * that can disagree with them.
+ */
+export function compositeItems(quoteWei: bigint): AcquisitionItem[] {
+  const templateTotal = LADDER_TEMPLATE.reduce((a, i) => a + i.subtotalWei, 0n)
+  let assigned = 0n
+  return LADDER_TEMPLATE.map((item, i) => {
+    const subtotalWei = i === LADDER_TEMPLATE.length - 1
+      ? quoteWei - assigned
+      : (quoteWei * item.subtotalWei) / templateTotal
+    assigned += subtotalWei
+    return { ...item, subtotalWei }
+  })
+}
+
+/** The quote *is* the sum of the shopping list, so the two cannot disagree. */
+function compositePlan(items: AcquisitionItem[]): AcquisitionPlan {
   return {
     route: 'CompositeLadder',
-    quoteWei,
+    quoteWei: items.reduce((a, i) => a + i.subtotalWei, 0n),
     bufferBps: BUFFER_BPS_COMPOSITE,
-    items: [
-      { tier: 80, tokenIds: [323, 428, 458, 536], subtotalWei: 2_004_000_000_000_000_000n },
-      { tier: 40, tokenIds: [1102, 887], subtotalWei: 1_930_000_000_000_000_000n },
-      { tier: 20, tokenIds: [66], subtotalWei: 1_740_000_000_000_000_000n },
-      { tier: 10, tokenIds: [2044], subtotalWei: 1_306_000_000_000_000_000n },
-    ],
+    items,
     resultingUnits: SINGLE_CHECK_UNITS,
   }
+}
+
+/** Build the plan a route implies for a given spend. */
+export function planForQuote(
+  route: AcquisitionRoute, quoteWei: bigint, tokenId: number,
+): AcquisitionPlan {
+  return route === 'CompositeLadder'
+    ? compositePlan(compositeItems(quoteWei))
+    : singlePlan(quoteWei, tokenId)
 }
 
 /** A pool that already settled. Spend and fee are recorded; the surplus refunds. */
@@ -67,7 +106,7 @@ function settled(
     serviceFeeBps,
     saleDeadline: closedAt - 2 * DAY,
     executeDeadline: closedAt,
-    ticketsSold: 100,
+    ticketsSold: Number(TICKETS),
     holders: hs,
     plan,
     ethSpentWei: spentWei,
@@ -91,7 +130,7 @@ export function seedPools(): Pool[] {
   const p2 = settled(2, singlePlan(7n * ETH + 40_000_000_000_000_000n, 3311),
     6_990_000_000_000_000_000n, holders(40, 20, 15, 15, 10), SEED_NOW - 48 * DAY)
 
-  const p3 = settled(3, compositePlan(17n * ETH + 900_000_000_000_000_000n),
+  const p3 = settled(3, compositePlan(compositeItems(17n * ETH + 900_000_000_000_000_000n)),
     17_640_000_000_000_000_000n, holders(22, 22, 18, 18, 12, 8), SEED_NOW - 35 * DAY)
 
   const p4Plan = singlePlan(6n * ETH + 800_000_000_000_000_000n, 5501)
@@ -103,7 +142,7 @@ export function seedPools(): Pool[] {
     serviceFeeBps: 250,
     saleDeadline: SEED_NOW - 28 * DAY,
     executeDeadline: SEED_NOW - 26 * DAY,
-    ticketsSold: 100,
+    ticketsSold: Number(TICKETS),
     holders: holders(35, 25, 20, 12, 8),
     plan: p4Plan,
     ethSpentWei: 0n,
@@ -123,7 +162,7 @@ export function seedPools(): Pool[] {
   const p6 = settled(6, singlePlan(6n * ETH + 810_000_000_000_000_000n, 1204),
     6_760_000_000_000_000_000n, holders(26, 22, 19, 15, 10, 8), SEED_NOW - 6 * DAY)
 
-  const livePlan = compositePlan(6n * ETH + 980_000_000_000_000_000n)
+  const livePlan = compositePlan(compositeItems(6n * ETH + 980_000_000_000_000_000n))
   const live: Pool = {
     id: 7,
     state: 'Open',
@@ -147,9 +186,21 @@ export function seedPools(): Pool[] {
   return [p1, p2, p3, p4, p5, p6, live]
 }
 
-/** Template for each newly opened pool, so the cadence continues past #7. */
-export function nextPool(id: number, nowSeconds: number): Pool {
-  const plan = singlePlan(6n * ETH + 950_000_000_000_000_000n, 4400 + id)
+/** Quote a pool opens at when nothing chose one for it (the post-sweep cadence). */
+export const DEFAULT_QUOTE_WEI = 6n * ETH + 950_000_000_000_000_000n
+
+/**
+ * Template for each newly opened pool, so the cadence continues past #7. The
+ * quote and route are passed in so that a pool created from the operator screen
+ * is the pool that screen quoted.
+ */
+export function nextPool(
+  id: number,
+  nowSeconds: number,
+  quoteWei: bigint = DEFAULT_QUOTE_WEI,
+  route: AcquisitionRoute = 'BuySingle',
+): Pool {
+  const plan = planForQuote(route, quoteWei, 4400 + id)
   return {
     id,
     state: 'Open',

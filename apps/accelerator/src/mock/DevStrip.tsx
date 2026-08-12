@@ -1,9 +1,10 @@
-import { useSyncExternalStore } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { store } from './store'
+import { TICKETS } from '../data/constants'
 import type { PoolState } from '../data/types'
 
 const STATES: PoolState[] = ['Open', 'Filled', 'Distributed', 'Refunding']
-const FILLS = [0, 40, 99, 100]
+const FILLS = [0, 40, Number(TICKETS) - 1, Number(TICKETS)]
 
 /**
  * Every reviewable state of the app in one click. This bar is the reason the
@@ -12,6 +13,17 @@ const FILLS = [0, 40, 99, 100]
 export function DevStrip() {
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   const live = state.pools.find(p => p.state === 'Open' || p.state === 'Filled')
+  const [error, setError] = useState<string | null>(null)
+
+  // Store guards throw. Catching here keeps a refused dev jump — "Distributed"
+  // with no supply headroom, say — a readable message instead of an uncaught
+  // error in the console.
+  function run(fn: () => void) {
+    setError(null)
+    try { fn() } catch (e) {
+      setError(e instanceof Error ? e.message : 'Refused')
+    }
+  }
 
   return (
     <div className="devstrip">
@@ -24,7 +36,7 @@ export function DevStrip() {
             key={s}
             className="devstrip-btn"
             disabled={!live}
-            onClick={() => live && store.setPoolState(live.id, s)}
+            onClick={() => live && run(() => store.setPoolState(live.id, s))}
           >
             {s}
           </button>
@@ -38,7 +50,7 @@ export function DevStrip() {
             key={n}
             className="devstrip-btn"
             disabled={!live}
-            onClick={() => live && store.setFillLevel(live.id, n)}
+            onClick={() => live && run(() => store.setFillLevel(live.id, n))}
           >
             {n}
           </button>
@@ -50,14 +62,14 @@ export function DevStrip() {
         <button
           className="devstrip-btn"
           disabled={!live}
-          onClick={() => live && store.setRoute(live.id, 'BuySingle')}
+          onClick={() => live && run(() => store.setRoute(live.id, 'BuySingle'))}
         >
           single
         </button>
         <button
           className="devstrip-btn"
           disabled={!live}
-          onClick={() => live && store.setRoute(live.id, 'CompositeLadder')}
+          onClick={() => live && run(() => store.setRoute(live.id, 'CompositeLadder'))}
         >
           composite
         </button>
@@ -68,14 +80,14 @@ export function DevStrip() {
         <button
           className="devstrip-btn"
           disabled={!live}
-          onClick={() => live && store.advanceClock(live.saleDeadline + 1 - state.nowSeconds)}
+          onClick={() => live && run(() => store.advanceClock(live.saleDeadline + 1 - state.nowSeconds))}
         >
           past sale
         </button>
         <button
           className="devstrip-btn"
           disabled={!live}
-          onClick={() => live && store.advanceClock(live.executeDeadline + 1 - state.nowSeconds)}
+          onClick={() => live && run(() => store.advanceClock(live.executeDeadline + 1 - state.nowSeconds))}
         >
           past exec
         </button>
@@ -85,24 +97,28 @@ export function DevStrip() {
         <span className="devstrip-label">wallet</span>
         <button
           className="devstrip-btn"
-          onClick={() => (state.account ? store.disconnect() : store.connect())}
+          onClick={() => run(() => (state.account ? store.disconnect() : store.connect()))}
         >
           {state.account ? 'disconnect' : 'connect'}
         </button>
         <button
           className={state.isOperator ? 'devstrip-btn is-on' : 'devstrip-btn'}
-          onClick={() => store.setOperatorMode(!state.isOperator)}
+          disabled={!state.account}
+          title={state.account ? undefined : 'Connect a wallet first'}
+          onClick={() => run(() => store.setOperatorMode(!state.isOperator))}
         >
           operator
         </button>
       </div>
 
       <div className="devstrip-group">
-        <button className="devstrip-btn" onClick={() => store.setSupplyExhausted(true)}>
+        <button className="devstrip-btn" onClick={() => run(() => store.setSupplyExhausted(true))}>
           exhaust supply
         </button>
-        <button className="devstrip-btn" onClick={() => store.reset()}>reset</button>
+        <button className="devstrip-btn" onClick={() => run(() => store.reset())}>reset</button>
       </div>
+
+      {error && <span className="devstrip-label devstrip-error">{error}</span>}
     </div>
   )
 }

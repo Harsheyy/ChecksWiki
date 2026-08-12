@@ -1,9 +1,11 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { store } from './store'
-import { ticketPriceWei, claimableEthWei } from '../data/math'
-import { SINGLE_CHECK_UNITS } from '../data/constants'
+import { ticketPriceWei, claimableEthWei, maxCostFromQuote } from '../data/math'
+import { SINGLE_CHECK_UNITS, TICKETS } from '../data/constants'
+import { seedPools } from './seed'
 
 const ALICE = '0x00000000000000000000000000000000000a11ce'
+const ETH = 1_000_000_000_000_000_000n
 
 function livePool() {
   const s = store.getSnapshot()
@@ -92,7 +94,95 @@ describe('mock store', () => {
   })
 
   it('refuses to create a pool while one is live', () => {
-    expect(() => store.createPool()).toThrow(/already live/i)
+    expect(() => store.createPool(7n * ETH, 'BuySingle')).toThrow(/already live/i)
+  })
+
+  it('creates the pool at the quote and route it was given, not a hardcoded one', () => {
+    const id = livePool().id
+    store.setFillLevel(id, 100)
+    store.execute(id)          // settles #id and auto-opens #id+1
+    const opened = livePool().id
+    store.setPoolState(opened, 'Filled')
+    store.execute(opened)      // settle that one too, so nothing is live
+    // execute() opened another; expire it so createPool has a clear field.
+    const stray = livePool()
+    store.advanceClock(stray.executeDeadline + 1 - store.getSnapshot().nowSeconds)
+    store.setFillLevel(stray.id, 40)
+    store.expire(stray.id)
+
+    const quoteWei = 9n * ETH + 250_000_000_000_000_000n
+    store.createPool(quoteWei, 'CompositeLadder')
+    const created = livePool()
+    expect(created.plan.route).toBe('CompositeLadder')
+    expect(created.plan.quoteWei).toBe(quoteWei)
+    expect(created.maxCostWei).toBe(maxCostFromQuote(quoteWei, created.plan.bufferBps))
+  })
+
+  it('refuses to execute without supply headroom, rather than minting past the max', () => {
+    const id = livePool().id
+    store.setFillLevel(id, 100)
+    store.setSupplyExhausted(true)
+    expect(() => store.execute(id)).toThrow(/headroom/i)
+    // The pool is untouched, so nothing half-settled.
+    const p = store.getSnapshot().pools.find(x => x.id === id)!
+    expect(p.state).toBe('Filled')
+    expect(p.blkchkMinted).toBe(0n)
+  })
+
+  it('never lets the supply headroom go negative', () => {
+    const id = livePool().id
+    store.setSupplyExhausted(true)
+    store.setFillLevel(id, 100)
+    try { store.execute(id) } catch { /* expected */ }
+    const s = store.getSnapshot()
+    expect(1_000_000_000_000_000_000n - s.totalSupplyWei).toBeGreaterThanOrEqual(0n)
+  })
+
+  it('setRoute resets the fill, because a sold ceiling can never be restated', () => {
+    const id = livePool().id
+    store.setFillLevel(id, 69)
+    const before = store.getSnapshot().pools.find(x => x.id === id)!
+    store.setRoute(id, 'BuySingle')
+    const after = store.getSnapshot().pools.find(x => x.id === id)!
+    expect(after.maxCostWei).not.toBe(before.maxCostWei)
+    expect(after.ticketsSold).toBe(0)
+    expect(after.holders).toEqual([])
+    expect(after.state).toBe('Open')
+  })
+
+  it('refuses operator mode without a connected account', () => {
+    store.disconnect()
+    expect(() => store.setOperatorMode(true)).toThrow(/wallet/i)
+    expect(store.getSnapshot().isOperator).toBe(false)
+  })
+
+  it('drops operator mode when the account goes away', () => {
+    store.setOperatorMode(true)
+    expect(store.getSnapshot().isOperator).toBe(true)
+    store.setAccount(null)
+    expect(store.getSnapshot().isOperator).toBe(false)
+  })
+
+  it('every seeded pool plan sums to its own quote', () => {
+    for (const p of seedPools()) {
+      const total = p.plan.items.reduce((a, i) => a + i.subtotalWei, 0n)
+      expect(total).toBe(p.plan.quoteWei)
+    }
+  })
+
+  it('a created composite pool plan also sums to its quote', () => {
+    const id = livePool().id
+    store.setFillLevel(id, 40)
+    store.advanceClock(livePool().saleDeadline + 1 - store.getSnapshot().nowSeconds)
+    store.expire(id)
+    const quoteWei = 11n * ETH + 111_111_111_111_111_111n // deliberately indivisible
+    store.createPool(quoteWei, 'CompositeLadder')
+    const created = livePool()
+    expect(created.plan.items.reduce((a, i) => a + i.subtotalWei, 0n)).toBe(quoteWei)
+  })
+
+  it('every seeded ceiling divides evenly into tickets', () => {
+    for (const p of seedPools()) expect(p.maxCostWei % TICKETS).toBe(0n)
   })
 
   it('expire moves an open pool past its sale deadline to Refunding', () => {

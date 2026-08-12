@@ -14,6 +14,20 @@ describe('formatEth', () => {
   it('renders zero', () => {
     expect(formatEth(0n)).toBe('0.000')
   })
+
+  // No balance should ever be negative; if one is, the display must say so
+  // legibly rather than leaking the minus sign into the fraction.
+  it('renders a negative whole value with a leading sign', () => {
+    expect(formatEth(-7_680_000_000_000_000_000n)).toBe('-7.680')
+  })
+
+  it('renders a negative sub-unit value without misplacing the sign', () => {
+    expect(formatEth(-781_250_000_000_000n, 8)).toBe('-0.00078125')
+  })
+
+  it('truncates negatives toward zero, like the positive path', () => {
+    expect(formatEth(-7_689_999_999_999_999_999n)).toBe('-7.689')
+  })
 })
 
 describe('formatUnits', () => {
@@ -22,6 +36,12 @@ describe('formatUnits', () => {
   })
   it('renders a small holder share', () => {
     expect(formatUnits(1_406_250_000_000_000n)).toBe('0.00140625')
+  })
+  // The exact regression: a negative headroom used to print "0.0-781250".
+  it('renders negative headroom as a signed number, not a garbled one', () => {
+    const s = formatUnits(-7_812_500_000_000_000n)
+    expect(s).toBe('-0.00781250')
+    expect(s.indexOf('-')).toBe(0)
   })
 })
 
