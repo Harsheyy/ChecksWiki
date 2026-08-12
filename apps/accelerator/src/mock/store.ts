@@ -54,7 +54,7 @@ function liveId(): number | null {
 function planFor(route: AcquisitionRoute, base: AcquisitionPlan): AcquisitionPlan {
   const seedPool = seedPools().find(p => p.plan.route === route)
   if (!seedPool) return base
-  return { ...seedPool.plan, quoteWei: seedPool.plan.quoteWei }
+  return { ...seedPool.plan }
 }
 
 export const store = {
@@ -181,6 +181,14 @@ export const store = {
       holders,
       ticketsSold: n,
       state: n === Number(TICKETS) ? 'Filled' : 'Open',
+      // A dev jump into Open/Filled must not carry settlement figures forward
+      // from a prior Distributed pass — only execute() may set these.
+      ethSpentWei: 0n,
+      feePaidWei: 0n,
+      blkchkMinted: 0n,
+      acquiredTokenIds: [],
+      claimedBy: [],
+      closedAt: null,
     }))
   },
 

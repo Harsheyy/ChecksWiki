@@ -166,6 +166,37 @@ describe('mock store', () => {
     expect(composite.maxCostWei).toBeGreaterThan(single.maxCostWei)
   })
 
+  it('setPoolState clears settlement fields when jumping Distributed -> Open without a reset', () => {
+    const id = livePool().id
+    store.setPoolState(id, 'Distributed')
+    const distributed = store.getSnapshot().pools.find(x => x.id === id)!
+    expect(distributed.ethSpentWei).toBeGreaterThan(0n)
+    expect(distributed.blkchkMinted).toBe(SINGLE_CHECK_UNITS)
+
+    store.setPoolState(id, 'Open')
+    const reopened = store.getSnapshot().pools.find(x => x.id === id)!
+    expect(reopened.ethSpentWei).toBe(0n)
+    expect(reopened.feePaidWei).toBe(0n)
+    expect(reopened.blkchkMinted).toBe(0n)
+    expect(reopened.acquiredTokenIds).toEqual([])
+    expect(reopened.claimedBy).toEqual([])
+    expect(reopened.closedAt).toBeNull()
+  })
+
+  it('setPoolState clears settlement fields when jumping Distributed -> Refunding without a reset', () => {
+    const id = livePool().id
+    store.setPoolState(id, 'Distributed')
+    store.setPoolState(id, 'Refunding')
+    const refunding = store.getSnapshot().pools.find(x => x.id === id)!
+    expect(refunding.state).toBe('Refunding')
+    expect(refunding.ethSpentWei).toBe(0n)
+    expect(refunding.feePaidWei).toBe(0n)
+    expect(refunding.blkchkMinted).toBe(0n)
+    expect(refunding.acquiredTokenIds).toEqual([])
+    expect(refunding.claimedBy).toEqual([])
+    expect(refunding.closedAt).not.toBeNull()
+  })
+
   it('setSupplyExhausted leaves no headroom for another pool', () => {
     store.setSupplyExhausted(true)
     const s = store.getSnapshot()
