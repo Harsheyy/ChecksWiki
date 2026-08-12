@@ -95,7 +95,7 @@ export default function App() {
           </div>
           <div className="fact">
             <dt>HOW</dt>
-            <dd>Merge two tokens: one burns, the survivor keeps half until there is only 1.</dd>
+            <dd>Merge two tokens: one burns, the survivor keeps half its checks until only 1 is left.</dd>
           </div>
           <div className="fact">
             <dt>WHY</dt>
