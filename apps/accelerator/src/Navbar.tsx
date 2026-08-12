@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router'
-import { CHECKS_PATH } from './CheckGlyph'
+import { CHECKS_PATH } from './checksPath'
 
 const LINKS = [
   { label: 'Pool', to: '/' },
