@@ -144,11 +144,34 @@ describe('maxCostFromQuote', () => {
 })
 
 describe('ledgerTotals', () => {
-  it('sums tickets, units and eth across holders', () => {
+  it('sums tickets, units and eth across holders (Open: expected units)', () => {
     const t = ledgerTotals(pool())
-    expect(t.tickets).toBe(69)
-    expect(t.units).toBe(10_781_250_000_000_000n) // 0.01078125
-    expect(t.ethIn).toBe(76_800_000_000_000_000n * 69n)
+    expect(t).toEqual({
+      tickets: 69,
+      units: 10_781_250_000_000_000n, // 0.01078125 — pro rata of targetUnits
+      ethIn: 76_800_000_000_000_000n * 69n,
+    })
+  })
+
+  it('uses actual minted units, not the target, once Distributed', () => {
+    // blkchkMinted deliberately differs from targetUnits (SINGLE_CHECK_UNITS) so
+    // this fails if the code falls back to expectedUnits instead of actual.
+    const t = ledgerTotals(pool({ state: 'Distributed', blkchkMinted: 20_000_000_000_000_000n }))
+    expect(t).toEqual({
+      tickets: 69,
+      units: 13_800_000_000_000_000n, // sum of (20e15/100)*[20,14,9,26]
+      ethIn: 76_800_000_000_000_000n * 69n,
+    })
+  })
+
+  it('zeroes the units total for a Refunding pool, which minted nothing', () => {
+    // blkchkMinted is 0n by default — nothing was ever swept for this pool.
+    const t = ledgerTotals(pool({ state: 'Refunding', refundReason: 'sale-deadline' }))
+    expect(t).toEqual({
+      tickets: 69,
+      units: 0n,
+      ethIn: 76_800_000_000_000_000n * 69n,
+    })
   })
 })
 
