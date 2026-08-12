@@ -76,7 +76,7 @@
 
 .landing-page {
   width: 100%;
-  max-width: 680px;
+  max-width: 860px;
 }
 
 .check-defs {
@@ -117,12 +117,17 @@
   color: var(--text-dim);
 }
 
+/* Capped independently of the page width. The table wants the extra room — it
+ * spreads art, name and destination further apart — but prose doesn't: at the
+ * full 860px these lines would run past 100 characters, well beyond the 45-75
+ * that stays comfortable to read. */
 .fact dd {
   font-family: var(--sans);
   font-size: 0.87rem;
   line-height: 1.6;
   letter-spacing: -0.005em;
   color: #c4c4c4;
+  max-width: 62ch;
 }
 
 .fact dd b {
