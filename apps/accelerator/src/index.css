@@ -151,3 +151,93 @@
 .devstrip-btn:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); }
 .devstrip-btn:disabled { opacity: 0.35; cursor: not-allowed; }
 .devstrip-btn.is-on { color: var(--stale); border-color: var(--stale); }
+
+.pool-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+.pool-head .screen-title { margin-bottom: 0; }
+
+/* Progress: fill is ETH raised, the marker is the quote, the track end is the
+ * ceiling. The hatched span between marker and end is the refundable buffer. */
+.progress-head, .progress-foot {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 0.72rem;
+}
+.progress-head { margin-bottom: 0.6rem; }
+.progress-spacer { flex: 1; }
+.progress-foot {
+  margin-top: 0.6rem;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.progress-track {
+  position: relative;
+  height: 14px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.progress-fill {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.35s var(--ease-out);
+}
+.progress-buffer {
+  position: absolute;
+  top: 0; right: 0; bottom: 0;
+  background: repeating-linear-gradient(
+    45deg, transparent, transparent 3px, var(--border) 3px, var(--border) 6px
+  );
+}
+.progress-marker {
+  position: absolute;
+  top: -3px; bottom: -3px;
+  width: 2px;
+  background: var(--text);
+}
+
+.panel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.9rem;
+}
+.panel-head .screen-title { margin-bottom: 0; }
+
+.plan-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+.plan-table td { padding: 0.28rem 0; vertical-align: baseline; }
+.plan-tier { white-space: nowrap; padding-right: 1.25rem; }
+.plan-ids { color: var(--text-faint); width: 100%; }
+.plan-cost { text-align: right; white-space: nowrap; }
+.plan-disclaimer { margin-top: 0.9rem; }
+
+.buy-stepper {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+.buy-count { font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+.buy-summary { margin-bottom: 1rem; }
+.buy-action { width: 100%; }
+.buy .note { margin-top: 0.6rem; }
+
+.supply-line {
+  text-align: center;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border);
+}
