@@ -162,7 +162,7 @@
   color: var(--text-faint);
 }
 
-/* ─── Buy vs. Build columns ──────────────────────────────── */
+/* ─── Buy vs. Compose columns ────────────────────────────── */
 
 /* Three shared rows — heading, description, body — with each column opting
  * into them via subgrid. The two descriptions are different lengths, so

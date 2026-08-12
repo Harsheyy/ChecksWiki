@@ -13,6 +13,14 @@ SVG rendering is done entirely client-side via a JS port of `ChecksArt.sol`, pro
 
 ## Features
 
+Three deployed apps: a landing page at checks.wiki, a buy-vs-compose calculator
+at calc.checks.wiki, and the permutation browser at explore.checks.wiki. The
+features below are the browser's unless noted.
+
+- **Landing page** — explains the collection's mechanic (80 checks, halving
+  merges, 64 singles sacrificed for the Black Check) and links the tools, with
+  one animated SVG per tool built from the contract's own `CHECKS_PATH` and the
+  calculator's live snapshot figures in-row
 - **Token Works** — randomly sampled feed of pre-computed composites from a nightly-refreshed pool of TokenStrategy-held checks
 - **OpenSea** — browse buyable 4-token recipes built from checks currently listed on OpenSea, with per-token prices and direct OS links
 - **My Checks** — connect your wallet to see composites generated from checks you own
@@ -49,7 +57,7 @@ apps/works/        React + Vite UI (permutation browser) — explore.checks.wiki
       SearchPage.tsx         Search by IDs / wallet / traits, plus the Patterns browser
       PatternsBrowse.tsx     Pattern catalog + composer (layouts index from Supabase Storage)
 
-apps/checkmath/    React + Vite UI (Buy vs. Build calculator) — calc.checks.wiki
+apps/checkmath/    React + Vite UI (Buy vs. Compose calculator) — calc.checks.wiki
   src/
     useCheckmathSnapshot.ts       Latest hourly snapshot: cheapest single vs. optimal combination
     useCheckmathHistory.ts        Daily price history + sale/composite event markers
@@ -57,7 +65,17 @@ apps/checkmath/    React + Vite UI (Buy vs. Build calculator) — calc.checks.wi
                                   SweepCalculator, PriceHistory
 
 apps/landing/      React + Vite landing page — checks.wiki
+  src/
+    App.tsx                       Description list + tool table
+    Navbar.tsx                    Shared 48px bar, plus collection links
+    CheckGlyph.tsx                CHECKS_PATH, the <symbol>, and clip-transform maths
+    toolArt.tsx                   One animated SVG figure per tool
+    useLivePrices.ts              Cheapest single vs. optimal build, over PostgREST
+
 packages/shared/   Supabase client + Footer shared across all three apps
+                   Import Footer from '@checks-wiki/shared/Footer', not the barrel —
+                   the barrel builds a Supabase client at module scope and pulls the
+                   whole SDK into any bundle that touches it
 
 backend/           Node.js data pipeline (tsx + viem)
   scripts/
@@ -170,9 +188,14 @@ cp apps/works/.env.example apps/works/.env
 # fill in VITE_SUPABASE_URL + VITE_SUPABASE_ANON_KEY, and for the works app also
 # VITE_ALCHEMY_API_KEY, VITE_WALLETCONNECT_PROJECT_ID,
 # VITE_CHECKS_RECIPE_MINTER_ADDRESS
+#
+# checkmath and landing need VITE_SUPABASE_URL + VITE_SUPABASE_ANON_KEY too.
+# Vite inlines these at build time, so adding them to a deployed project has no
+# effect until the next build. The landing page renders without prices rather
+# than with stale ones when they are missing.
 
 npm run dev -w apps/works         # permutation browser  — explore.checks.wiki
-npm run dev -w apps/checkmath     # Buy vs. Build calc   — calc.checks.wiki
+npm run dev -w apps/checkmath     # Buy vs. Compose calc — calc.checks.wiki
 npm run dev -w apps/landing       # landing page         — checks.wiki
 ```
 

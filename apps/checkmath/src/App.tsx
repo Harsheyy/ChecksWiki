@@ -55,7 +55,7 @@ export default function App() {
           <>
             {/* The answer first. Everything below it is the evidence. */}
             <section className="cm-panel cm-panel--verdict" aria-labelledby="verdict-heading">
-              <h2 id="verdict-heading">Buy vs. Build</h2>
+              <h2 id="verdict-heading">Buy vs. Compose</h2>
               <Verdict
                 cheapestSinglePrice={snapshot.cheapestSinglePrice}
                 optimalCombinationCost={snapshot.optimalCombinationCost}

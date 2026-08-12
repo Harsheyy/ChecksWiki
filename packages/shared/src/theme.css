@@ -66,21 +66,35 @@ body {
 }
 :focus:not(:focus-visible) { outline: none; }
 
+/* The two halves used to sit in a fixed 32px row with no gap between them, so
+ * on a phone they ran together into one unreadable line. The bar now grows to
+ * fit and the credit drops to its own line when there isn't room beside the
+ * tagline — centred once wrapped, since space-between strands a lone item. */
 .site-footer {
   position: fixed;
   bottom: 0; left: 0; right: 0;
-  height: 32px;
+  min-height: 32px;
   background: rgba(13,13,13,0.96);
   backdrop-filter: blur(4px);
   border-top: 1px solid var(--border);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  padding: 0 16px;
+  gap: 1px 16px;
+  padding: 6px 16px;
   font-size: 0.78rem;
+  line-height: 1.35;
   color: #aaa;
   z-index: 10;
   pointer-events: none;
+}
+
+@media (max-width: 30rem) {
+  .site-footer {
+    justify-content: center;
+    text-align: center;
+  }
 }
 .site-footer a {
   color: #ccc;
