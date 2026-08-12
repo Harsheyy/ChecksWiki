@@ -314,3 +314,15 @@
   text-transform: uppercase;
   color: var(--stale);
 }
+
+.position .panel-head .screen-title a {
+  color: var(--text);
+  text-decoration: none;
+  border-bottom: 1px solid var(--border);
+}
+.position .panel-head .screen-title a:hover {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+.position-claim { width: 100%; margin-top: 1rem; }
+.position .note { margin-top: 0.75rem; }
