@@ -276,29 +276,13 @@ export function generateSVGJS(
   const gridColor = isBlack ? '#F2F2F2' : '#191919'
   const canvasColor = isBlack ? '#FFF' : '#111'
 
-  // Compute colors
-  let checkColors: string[]
-  let colorIdxs: number[]
-
-  if (isBlack) {
-    checkColors = ['000']
-    colorIdxs = [999]
-  } else if (!check.isRevealed) {
-    checkColors = ['424242']
-    colorIdxs = [0]
-  } else {
-    colorIdxs = colorIndexes(check.stored.divisorIndex, check, virtualMap)
-    checkColors = colorIdxs.map(i => EIGHTY_COLORS[i])
-  }
+  const { checkColors, colorIdxs } = resolveCheckColors(check, virtualMap)
 
   // Layout
-  const scale = count > 20 ? '1' : count > 1 ? '2' : '3'
-  const spaceX = count === 80 ? 36 : 72
-  const spaceY = count > 20 ? 36 : 72
-  const perRowCount = perRow(count)
-  const indent = count === 40
-  let curRowX = rowX(count)
-  let curRowY = rowY(count)
+  const scale = String(glyphScale(count))
+  /* Placement comes from checkOrigins so the cropper in contentViewBox() reads
+   * the same rules this loop draws with. */
+  const origins = checkOrigins(count)
 
   // Grid rows background
   let gridRowContent = ''
@@ -313,21 +297,7 @@ export function generateSVGJS(
   // Check elements
   let checksContent = ''
   for (let i = 0; i < count; i++) {
-    const indexInRow = i % perRowCount
-    const isNewRow = indexInRow === 0 && i > 0
-
-    if (isNewRow) {
-      curRowY += spaceY
-      if (indent) {
-        if (i % (perRowCount * 2) === 0) {
-          curRowX -= spaceX / 2
-        } else {
-          curRowX += spaceX / 2
-        }
-      }
-    }
-
-    const tx = curRowX + indexInRow * spaceX
+    const { x: tx, y: curRowY } = origins[i]
     const color = check.isRevealed ? checkColors[i] : checkColors[0]
 
     let animContent = ''
@@ -370,6 +340,137 @@ export function generateSVGJS(
 }
 
 // --- SVG layout helpers (mirrors ChecksArt) ---
+
+/* ─── layout ──────────────────────────────────────────────────────────────────
+ *
+ * The contract draws every check into a fixed 680×680 canvas, and for small
+ * counts most of that canvas is empty black — a 1-check token's mark spans 310
+ * to 370, under 9% of the width. Anything rendering a check smaller than the
+ * full canvas wants to crop to the marks, so the placement rules are pulled out
+ * of generateSVGJS here and both it and contentViewBox() read from them. They
+ * were previously inline in the render loop, where a cropper would have had to
+ * restate them and then quietly disagree the first time either changed.
+ */
+
+/**
+ * The colour of every check a struct draws, as hex without the leading `#`,
+ * alongside the raw palette indexes the animation cycles from.
+ *
+ * Extracted from generateSVGJS so a caller that wants a check's colour without
+ * its markup — the landing page paints one glyph in the real token's colour
+ * rather than embedding a whole 680-unit canvas for it — resolves it through
+ * the same three branches, rather than reimplementing the unrevealed and Black
+ * Check cases and getting one of them subtly wrong.
+ */
+export function resolveCheckColors(
+  check: CheckStruct,
+  virtualMap: Map<number, CheckStruct>,
+): { checkColors: string[]; colorIdxs: number[] } {
+  if (check.stored.divisorIndex === 7) {
+    return { checkColors: ['000'], colorIdxs: [999] }
+  }
+  if (!check.isRevealed) {
+    return { checkColors: ['424242'], colorIdxs: [0] }
+  }
+  const colorIdxs = colorIndexes(check.stored.divisorIndex, check, virtualMap)
+  return { checkColors: colorIdxs.map(i => EIGHTY_COLORS[i]), colorIdxs }
+}
+
+/** Swap a generated SVG's viewBox — pairs with contentViewBox() to crop one. */
+export function withViewBox(svg: string, viewBox: string): string {
+  return svg.replace('viewBox="0 0 680 680"', `viewBox="${viewBox}"`)
+}
+
+/** Number of checks per row, and where the first row starts. */
+function gridMetrics(count: number) {
+  return {
+    spaceX: count === 80 ? 36 : 72,
+    spaceY: count > 20 ? 36 : 72,
+    perRowCount: perRow(count),
+    /** 40-check rows alternate half a step left and right of the column. */
+    indent: count === 40,
+    startX: rowX(count),
+    startY: rowY(count),
+  }
+}
+
+/** The scale each glyph is drawn at, as a number. */
+export function glyphScale(count: number): number {
+  return count > 20 ? 1 : count > 1 ? 2 : 3
+}
+
+/** How many checks a struct actually draws — the Black Check draws one. */
+export function drawnCount(check: CheckStruct): number {
+  return check.stored.divisorIndex === 7 ? 1 : DIVISORS[check.stored.divisorIndex]
+}
+
+/**
+ * Top-left origin of every check, in canvas units, before the glyph's own
+ * inset. This is the loop generateSVGJS runs to place its elements.
+ */
+export function checkOrigins(count: number): Array<{ x: number; y: number }> {
+  const { spaceX, spaceY, perRowCount, indent, startX, startY } = gridMetrics(count)
+  let curRowX = startX
+  let curRowY = startY
+
+  const origins: Array<{ x: number; y: number }> = []
+  for (let i = 0; i < count; i++) {
+    const indexInRow = i % perRowCount
+
+    if (indexInRow === 0 && i > 0) {
+      curRowY += spaceY
+      if (indent) {
+        if (i % (perRowCount * 2) === 0) {
+          curRowX -= spaceX / 2
+        } else {
+          curRowX += spaceX / 2
+        }
+      }
+    }
+
+    origins.push({ x: curRowX + indexInRow * spaceX, y: curRowY })
+  }
+  return origins
+}
+
+/* The glyph's own bounds inside the 36-unit frame the path is drawn in — the
+ * path's ink starts at 8 and ends at 28, so a frame placed at x actually marks
+ * x + 8*scale through x + 28*scale. */
+const GLYPH_INK_START = 8
+const GLYPH_INK_END = 28
+
+/**
+ * A viewBox cropped to the marks themselves, with the surrounding black canvas
+ * dropped. Squared around the centre so a square tile shows no letterbox bars,
+ * and padded slightly so the outermost checks don't touch the edge.
+ *
+ * At small sizes this is the difference between a legible check and a speck:
+ * a single check crops from 680 units of canvas to about 68, roughly ten times
+ * the apparent size in the same box.
+ */
+export function contentViewBox(check: CheckStruct, pad = 6): string {
+  const count = drawnCount(check)
+  const scale = glyphScale(count)
+  const origins = checkOrigins(count)
+
+  const xs = origins.map(o => o.x)
+  const ys = origins.map(o => o.y)
+  const minX = Math.min(...xs) + GLYPH_INK_START * scale
+  const maxX = Math.max(...xs) + GLYPH_INK_END * scale
+  const minY = Math.min(...ys) + GLYPH_INK_START * scale
+  const maxY = Math.max(...ys) + GLYPH_INK_END * scale
+
+  /* Square it on the longer side rather than stretching: the grid is taller
+   * than it is wide for most counts, and a non-square box in a square tile
+   * would letterbox against a background that isn't the artwork's. */
+  const size = Math.max(maxX - minX, maxY - minY) + pad * 2
+  const cx = (minX + maxX) / 2
+  const cy = (minY + maxY) / 2
+
+  return `${round(cx - size / 2)} ${round(cy - size / 2)} ${round(size)} ${round(size)}`
+}
+
+const round = (n: number) => Number(n.toFixed(2))
 
 function perRow(count: number): number {
   if (count === 80) return 8
