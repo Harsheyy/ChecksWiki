@@ -1548,6 +1548,24 @@ body {
 }
 .search-bg-panel svg { width: 100%; height: 100%; display: block; }
 
+/* Placeholder tiles shown while the art loads: a greyscale 20-check
+   silhouette on the same grid the real render uses, so the wall reads as
+   Checks-in-waiting rather than a row of grey squares. The canvas already
+   sits at 0.13 opacity, so the fill only has to clear the page background. */
+.search-bg-skeleton-defs { position: absolute; width: 0; height: 0; }
+.search-bg-panel--skeleton {
+  background: #111;
+  animation: bg-skeleton-pulse 2.4s ease-in-out infinite;
+}
+.search-bg-panel--skeleton svg { fill: #6a6a6a; }
+@keyframes bg-skeleton-pulse {
+  0%, 100% { opacity: 0.55; }
+  50%      { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .search-bg-panel--skeleton { animation: none; opacity: 0.8; }
+}
+
 /* ─────────── Search page ─────────── */
 
 .searchpage {
@@ -1886,6 +1904,51 @@ body {
   background: #2a2a2a;
   color: #666;
   cursor: not-allowed;
+}
+
+/* Disconnected submit: the button itself is the tooltip's hover target,
+   so the pricing disclosure appears without a separate ⓘ affordance. */
+.searchpage__submit-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.searchpage__submit-wrap .info-tooltip {
+  width: 260px;
+}
+.searchpage__submit-wrap:hover .info-tooltip,
+.searchpage__submit-wrap:focus-within .info-tooltip {
+  visibility: visible;
+  opacity: 1;
+}
+
+.searchpage__credits-note {
+  font-size: 0.7rem;
+  color: #777;
+  line-height: 1.4;
+  text-align: center;
+}
+
+/* Connect gate: centered by default (Patterns paint column), right-aligned
+   when it stands in for the Search tabs' submit button. */
+.connect-to-search {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+}
+.searchpage__submit-row .connect-to-search {
+  align-items: flex-end;
+}
+.searchpage__submit-row .searchpage__credits-note {
+  text-align: right;
+}
+/* The Search tabs' button sits at the form's right edge, so its tooltip
+   hangs leftward; in the narrow paint column it centers under the button
+   instead of running off the card. */
+.pattern-composer-paint .searchpage__submit-wrap .info-tooltip {
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
 }
 
 /* SearchInputTabs */
