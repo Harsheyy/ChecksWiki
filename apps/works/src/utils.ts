@@ -1,3 +1,7 @@
+// CheckStruct is defined alongside the art port in packages/shared and
+// re-exported here, so this app's `from './utils'` imports are unchanged.
+import type { CheckStruct } from '@checks-wiki/shared/checksArt'
+
 // Attribute name arrays mirror the Solidity source exactly.
 // Source: ChecksMetadata.colorBand() and ChecksMetadata.gradients()
 const COLOR_BAND_NAMES = ['Eighty', 'Sixty', 'Forty', 'Twenty', 'Ten', 'Five', 'One'] as const
@@ -14,28 +18,7 @@ export interface ParsedTokenURI {
   attributes: Attribute[]
 }
 
-// CheckStruct shape as returned by viem from the simulateComposite ABI
-export interface CheckStruct {
-  stored: {
-    composites: readonly number[]
-    colorBands: readonly number[]
-    gradients: readonly number[]
-    divisorIndex: number
-    epoch: number
-    seed: number
-    day: number
-  }
-  isRevealed: boolean
-  seed: bigint
-  checksCount: number
-  hasManyChecks: boolean
-  composite: number
-  isRoot: boolean
-  colorBand: number
-  gradient: number
-  direction: number
-  speed: number
-}
+export type { CheckStruct } from '@checks-wiki/shared/checksArt'
 
 export function colorBandName(index: number): string {
   return COLOR_BAND_NAMES[index] ?? 'Unknown'

@@ -4,35 +4,15 @@ import { simulateCompositeJS, generateSVGJS, computeL2, buildL2RenderMap } from 
 import { mapCheckAttributes, type CheckStruct } from './utils'
 import type { PermutationResult } from './useAllPermutations'
 import { readCache, writeCache } from './permutationsCache'
+// CheckStruct stored in Supabase has seed as string (bigint serialization).
+// The JSON shape and its deserializer live with the art port in
+// packages/shared — the landing page reads the same stored structs.
+import { fromJSON, type CheckStructJSON } from '@checks-wiki/shared/checksArt'
 
 const RANDOM_TOTAL  = 900
 
-// CheckStruct stored in Supabase has seed as string (bigint serialization)
-export interface CheckStructJSON {
-  stored: {
-    composites: number[]
-    colorBands: number[]
-    gradients: number[]
-    divisorIndex: number
-    epoch: number
-    seed: number
-    day: number
-  }
-  isRevealed: boolean
-  seed: string
-  checksCount: number
-  hasManyChecks: boolean
-  composite: number
-  isRoot: boolean
-  colorBand: number
-  gradient: number
-  direction: number
-  speed: number
-}
-
-export function fromJSON(j: CheckStructJSON): CheckStruct {
-  return { ...j, seed: BigInt(j.seed), stored: { ...j.stored } }
-}
+export type { CheckStructJSON } from '@checks-wiki/shared/checksArt'
+export { fromJSON } from '@checks-wiki/shared/checksArt'
 
 export function serializeCheckStruct(cs: CheckStruct): CheckStructJSON {
   return {

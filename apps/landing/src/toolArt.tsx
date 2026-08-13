@@ -9,8 +9,10 @@
  * Without it a scale() on a <use> pivots on the SVG origin instead of the
  * element, and the checks slide off toward the top-left corner.
  */
+import { useEffect, useState } from 'react'
 import type { CSSProperties } from 'react'
 import type { ClipSpec } from './CheckGlyph'
+import type { CuratedRender } from './useCuratedRenders'
 import type { LivePrices } from './useLivePrices'
 
 /** Clip regions the art needs, declared where the numbers that must match live. */
@@ -105,11 +107,79 @@ export function CalculatorArt({ prices }: { prices: LivePrices }) {
   )
 }
 
-/**
- * The permutation space. Four checks on the contract's own 2-per-row grid,
- * each cycling through real EightyColors values on a stagger.
+/* ─── permutations ─────────────────────────────────────────────
+ *
+ * The row's figure is two real outputs, fanned like a pair of prints dropped on
+ * a desk: the two most-liked composites on the site, drawn by the same port of
+ * the contract's art the browser itself runs. While the row is hovered or
+ * focused the pair walks the rest of the curated set.
+ *
+ * With no curated data reachable it falls back to the abstract four-check tile
+ * below, which is what this figure used to be. A tool row without a figure
+ * would leave a hole in the column the other two rows keep.
  */
-export function PermutationArt() {
+
+/* Slower than an abstract loop would run. These are real compositions with real
+ * detail in them; at a hundred-odd milliseconds a frame the eye reads a flicker
+ * rather than a sequence of distinct pieces. */
+const CYCLE_MS = 420
+
+export function PermutationArt({
+  active,
+  renders,
+}: {
+  active: boolean
+  renders: CuratedRender[]
+}) {
+  const [frame, setFrame] = useState(0)
+
+  useEffect(() => {
+    if (!active || renders.length < 2) return
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+
+    const id = window.setInterval(() => setFrame(f => f + 1), CYCLE_MS)
+    return () => window.clearInterval(id)
+  }, [active, renders.length])
+
+  if (renders.length === 0) return <PermutationGlyphArt />
+
+  /* Adjacent, not spread across the set: the list arrives ordered by likes, so
+   * at rest the pair is the two most-liked composites on the site, which is the
+   * point of showing them at all. Cycling then walks the pair down the list. */
+  const back = renders[frame % renders.length]
+  const front = renders[(frame + 1) % renders.length]
+
+  /* The back card is drawn first and the front one overlaps it, so a single
+   * curated output shows one card rather than the same piece twice. */
+  return (
+    <span className="art art-perm-stack" aria-hidden="true">
+      {front.id !== back.id && <CompositeCard render={back} position="back" />}
+      <CompositeCard render={front} position="front" />
+    </span>
+  )
+}
+
+function CompositeCard({ render, position }: { render: CuratedRender; position: 'back' | 'front' }) {
+  const svg = render.svg()
+  if (!svg) return null
+
+  /* The markup is built by generateSVGJS out of numbers — seeds, colour
+   * indexes, divisors — not out of anything a user ever typed. There is no
+   * string from the database that reaches the DOM through this path. */
+  return (
+    <span
+      className={`perm-card perm-card--${position}`}
+      dangerouslySetInnerHTML={{ __html: svg }}
+    />
+  )
+}
+
+/**
+ * The permutation space as a diagram — four checks on the contract's own
+ * 2-per-row grid, each cycling through real EightyColors values on a stagger.
+ * Only reached when the curated set can't be fetched.
+ */
+function PermutationGlyphArt() {
   return (
     <svg className="art art-perm" viewBox="0 0 52 52" aria-hidden="true" focusable="false">
       <rect className="art-tile" x="2" y="2" width="48" height="48" rx="1" />

@@ -94,21 +94,41 @@
   font-weight: 500;
   line-height: 1.02;
   letter-spacing: -0.032em;
-  margin: 0 0 1.6rem;
+  margin: 0 0 0.7rem;
+}
+
+/* One line of prose between the headline and the machine-read block, set below
+ * the title but above the fact values so the three tiers stay distinguishable. */
+.landing-sub {
+  font-family: var(--sans);
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1.45;
+  letter-spacing: -0.012em;
+  color: #9a9a9a;
+  /* Same 62ch cap as the fact values, so the two prose blocks share a right
+   * edge. Below that the line breaks mid-word-pair ("on-chain") and the
+   * headline ends up sitting over a ragged two-liner. */
+  max-width: 62ch;
+  text-wrap: pretty;
+  margin: 0 0 2rem;
 }
 
 /* ─── description ──────────────────────────────────────────── */
 
 .landing-facts {
-  margin-bottom: 2.4rem;
+  margin-bottom: 2.2rem;
 }
 
+/* Four one-line rows, so they're read as a block rather than as four
+ * paragraphs: the leading is tight enough that the eye runs down the label
+ * column, and the row padding stays under the line height. */
 .fact {
   display: grid;
   grid-template-columns: 4rem 1fr;
   gap: 1rem;
   align-items: baseline;
-  padding: 0.42rem 0;
+  padding: 0.22rem 0;
 }
 
 .fact dt {
@@ -124,7 +144,7 @@
 .fact dd {
   font-family: var(--sans);
   font-size: 0.87rem;
-  line-height: 1.6;
+  line-height: 1.5;
   letter-spacing: -0.005em;
   color: #c4c4c4;
   max-width: 62ch;
@@ -136,6 +156,17 @@
 }
 
 /* ─── tool table ───────────────────────────────────────────── */
+
+/* The faintest possible ground under the table, to separate the thing you can
+ * click from the prose above it. It's inset by the same 0.75rem the row hover
+ * bleeds into, so a lit row fills the panel edge to edge instead of stopping
+ * short of it or spilling past it. */
+.landing-table {
+  margin: 0 -0.75rem;
+  padding: 1.1rem 0.75rem 0.15rem;
+  background: rgba(255, 255, 255, 0.014);
+  border-radius: 4px;
+}
 
 .table-head {
   display: flex;
@@ -150,8 +181,8 @@
 .row {
   display: flex;
   align-items: center;
-  gap: 1.25rem;
-  padding: 1.1rem 0;
+  gap: 1.6rem;
+  padding: 1.2rem 0;
   border-bottom: 1px solid #202020;
   text-decoration: none;
   color: inherit;
@@ -180,30 +211,93 @@
   color: #7a7a7a;
 }
 
-/* The snapshot, in the row rather than inside the figure. Mono because these
- * are numbers, and the winner is named in a word as well as coloured — colour
- * alone would leave the verdict invisible to anyone who can't see the accent. */
+/* The snapshot, in the row rather than inside the figure — and as a sentence
+ * rather than as a pair of labelled figures, so the reader isn't left to do the
+ * subtraction. Sans, because it's prose now; the numbers inside it are short
+ * enough not to need the mono column they used to sit in. */
 .row-live {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.15rem 0.9rem;
-  margin-top: 0.4rem;
-  font-size: 0.7rem;
-  letter-spacing: 0.06em;
-  color: var(--text-faint);
+  display: block;
+  margin-top: 0.45rem;
+  font-family: var(--sans);
+  font-size: 0.76rem;
+  line-height: 1.5;
+  letter-spacing: -0.005em;
+  color: #8a8a8a;
+  /* Wide enough for the longest form of the sentence on one line — at 52ch the
+   * trailing "gap." dropped to a second line on its own. */
+  max-width: 72ch;
+  text-wrap: pretty;
 }
 
-.row-live .is-cheaper { color: var(--accent); }
+/* The direction, accented. Regular weight — <b> is here for the semantics, and
+ * a bolder face inside a 0.76rem line would read as shouting. */
+.row-live b {
+  font-weight: 400;
+  color: var(--accent);
+}
 
-.row-live em {
-  font-style: normal;
-  margin-left: 0.4rem;
-  padding: 0.05rem 0.3rem;
-  border: 1px solid currentColor;
-  border-radius: 2px;
-  font-size: 0.86em;
-  letter-spacing: 0.08em;
-  opacity: 0.8;
+/* The permutation figure: two real composites fanned like a pair of prints
+ * dropped on a desk. The box is wider than the square figures either side of it
+ * because the fan needs the room — the cards are 44px but the pair spans ~76px
+ * once offset, and the rotation needs a couple of pixels of slack past that so
+ * no corner clips.
+ *
+ * Absolute positioning, not a flex row: the cards have to overlap, and the
+ * stacking order is the whole effect.
+ *
+ * Doubled selector on purpose: this element also carries .art, whose square
+ * 56px sizing is declared further down the file and would otherwise win the
+ * cascade on equal specificity. */
+.art.art-perm-stack {
+  position: relative;
+  flex: none;
+}
+
+.perm-card {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  display: block;
+  overflow: hidden;
+  border-radius: 3px;
+  line-height: 0;
+  /* A hairline plus a cast shadow. The composites render on black and the page
+   * is near-black, so without the ring the cards dissolve into the background
+   * and the fan stops reading as two separate objects. */
+  box-shadow:
+    0 0 0 1px #2e2e2e,
+    0 3px 9px rgba(0, 0, 0, 0.75);
+  transition: transform 0.2s var(--ease-out);
+}
+
+.perm-card--back {
+  left: 2px;
+  top: 2px;
+  transform: rotate(-6deg);
+  z-index: 1;
+}
+
+.perm-card--front {
+  left: 34px;
+  top: 11px;
+  transform: rotate(5deg);
+  z-index: 2;
+}
+
+/* The fan opens slightly when the row is engaged — the same one-pixel-scale
+ * gesture the row itself makes, so the figure answers with the rest of it. */
+a.row:hover .perm-card--back,
+a.row:focus-visible .perm-card--back { transform: rotate(-9deg) translate(-1px, -1px); }
+a.row:hover .perm-card--front,
+a.row:focus-visible .perm-card--front { transform: rotate(8deg) translate(1px, 1px); }
+
+/* generateSVGJS ships `style="width:100%;background:black"` on the root, which
+ * sizes the width but leaves height to the intrinsic ratio. Pinning both keeps
+ * the card square while the cycle swaps the markup underneath. */
+.perm-card svg {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .row-status {
@@ -219,15 +313,29 @@
  * inset by the page gutter so it reads as the row lighting up rather than a
  * card appearing. */
 a.row {
-  transition: background 0.15s var(--ease-out);
+  transition:
+    background 0.15s var(--ease-out),
+    transform 0.15s var(--ease-out),
+    border-color 0.15s var(--ease-out);
   box-shadow: inset 0 0 0 0 transparent;
 }
-a.row:hover {
+
+/* The whole row lifts a single pixel and its rule brightens — enough to read as
+ * the row coming forward, small enough that three of them in a column don't
+ * jitter as the pointer crosses. Focus gets the same treatment, so the keyboard
+ * path through the page looks like the pointer path. */
+a.row:hover,
+a.row:focus-visible {
   background: rgba(255, 255, 255, 0.022);
   box-shadow: -0.75rem 0 0 rgba(255, 255, 255, 0.022), 0.75rem 0 0 rgba(255, 255, 255, 0.022);
+  border-bottom-color: #333;
+  transform: translateY(-1px);
+  outline: none;
 }
-a.row:hover .row-name { color: #fff; }
-a.row:hover .row-status { color: var(--accent); }
+a.row:hover .row-name,
+a.row:focus-visible .row-name { color: #fff; }
+a.row:hover .row-status,
+a.row:focus-visible .row-status { color: var(--accent); }
 
 /* An unreleased tool names itself but won't say what it does: the description
  * goes out of focus while the name and status stay sharp. */
@@ -241,20 +349,28 @@ a.row:hover .row-status { color: var(--accent); }
   user-select: none;
 }
 
+/* Set as a chip rather than as loose text. The bare word sat in the same
+ * column as "calc ›" and "explore ›" and read like a destination that had
+ * failed to load; boxed, it reads as a state the row is deliberately in. */
 .row-soon .row-status {
-  color: #a0a0a0;
+  color: #9a9a9a;
+  padding: 0.2rem 0.45rem;
+  border: 1px solid #333;
+  border-radius: 2px;
+  font-size: 0.6rem;
 }
 
 /* ─── tool art ─────────────────────────────────────────────── */
 
+/* One column width for all three figures, so the tool names line up down the
+ * table. The figures themselves are different shapes — a 140:96 balance, two
+ * squares, a fanned pair — and an SVG sized wider than its viewBox just centres
+ * its content, so a shared box costs the square figures nothing and saves the
+ * ragged left edge the text column had when each figure sized itself. */
 .art {
   flex: none;
-  width: 52px;
-  height: 52px;
-}
-
-.art-calc {
-  width: 76px;
+  width: 82px;
+  height: 58px;
 }
 
 .art-tile {
@@ -410,9 +526,16 @@ a.row:hover .row-status { color: var(--accent); }
     gap: 0.2rem;
     padding: 0.5rem 0;
   }
-  .row { gap: 0.9rem; }
-  .art { width: 44px; height: 44px; }
-  .art-calc { width: 60px; }
+  .landing-sub { font-size: 0.92rem; margin-bottom: 1.7rem; }
+  .landing-table { padding-top: 0.9rem; }
+
+  .row { gap: 1rem; }
+  .art { width: 70px; height: 50px; }
+  /* The fan shrinks proportionally — cards and offset scale together, or the
+   * overlap stops matching the desktop composition. */
+  .art.art-perm-stack { width: 70px; height: 50px; }
+  .perm-card { width: 38px; height: 38px; }
+  .perm-card--front { left: 27px; top: 9px; }
 }
 
 /* ─── motion ───────────────────────────────────────────────── */
