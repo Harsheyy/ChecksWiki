@@ -13,6 +13,7 @@ import { chargeCredits } from '../chargeCredits'
 import { useCreditBalance } from '../useCreditBalance'
 import { usePricing } from '../usePricing'
 import { FundingPrompt } from './FundingPrompt'
+import { ConnectToSearchButton } from './ConnectToSearchButton'
 
 interface PatternsBrowseProps {
   tabs: ReactNode
@@ -21,9 +22,10 @@ interface PatternsBrowseProps {
   // fetching a second, separate copy — switching into Patterns then shows
   // whatever's already loaded instantly instead of starting from blank.
   bgSvgs: string[]
+  bgLoading?: boolean
 }
 
-export function PatternsBrowse({ tabs, getLikeInfo, bgSvgs }: PatternsBrowseProps) {
+export function PatternsBrowse({ tabs, getLikeInfo, bgSvgs, bgLoading }: PatternsBrowseProps) {
   const [cells, setCells]         = useState<number[]>([])
   const [selected, setSelected]   = useState<PatternLayout | null>(null)
   const [recipes, setRecipes]     = useState<PermutationResult[]>([])
@@ -167,15 +169,23 @@ export function PatternsBrowse({ tabs, getLikeInfo, bgSvgs }: PatternsBrowseProp
   // there are enough cells to search, results grow underneath instead of
   // replacing the panel, so the canvas stays put while you keep adjusting
   // your selection ────────────────────────────────────────────────────────
-  const hasResults = cells.length >= MIN_CELLS_FOR_RESULTS
+  // Painting the grid is free and open to everyone, but the matching layouts
+  // underneath are the paid result — a disconnected visitor sees the tool and
+  // the connect gate, never the answers.
+  const hasResults = cells.length >= MIN_CELLS_FOR_RESULTS && isConnected
   return (
     <div className="pattern-browse-scroll">
       <div className="pattern-browse-hero">
-        <SearchBackground svgs={bgSvgs} />
+        <SearchBackground svgs={bgSvgs} loading={bgLoading} />
         <div className="pattern-browse-panel">
           <div className="searchpage__form">
             {tabs}
-            <PatternPaintGrid selected={cells} onToggle={toggleCell} onClear={() => setCells([])} />
+            <PatternPaintGrid
+              selected={cells}
+              onToggle={toggleCell}
+              onClear={() => setCells([])}
+              connectSlot={isConnected ? undefined : <ConnectToSearchButton action="pattern_query" />}
+            />
           </div>
         </div>
       </div>

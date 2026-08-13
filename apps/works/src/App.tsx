@@ -454,30 +454,13 @@ export default function App() {
         onViewModeChange={dbMode ? handleViewModeChange : undefined}
       />
       {isSearchMode ? (
-        isConnected ? (
-          <SearchPage
-            getLikeInfo={dbMode ? (r, source) => getLikeInfo(r, source) : undefined}
-          />
-        ) : (
-          <div style={{ textAlign: 'center', padding: '6rem 1.5rem', color: '#888' }}>
-            <div style={{ fontSize: '1rem', marginBottom: '0.5rem', color: '#ccc' }}>
-              Connect your wallet
-            </div>
-            <div style={{ fontSize: '0.85rem', marginBottom: '1.5rem', maxWidth: '28rem', marginLeft: 'auto', marginRight: 'auto' }}>
-              You need to connect your wallet to use Search.
-            </div>
-            <button
-              type="button"
-              className="nav-wallet"
-              onClick={async () => {
-                const { openWalletModal } = await import('./appkit')
-                await openWalletModal('Connect')
-              }}
-            >
-              Connect Wallet
-            </button>
-          </div>
-        )
+        // Rendered for everyone, connected or not: the form itself is the best
+        // explanation of what Search does, and gating it behind an empty state
+        // asked people to connect a wallet for something they couldn't see.
+        // SearchPage handles the disconnected case at the submit button.
+        <SearchPage
+          getLikeInfo={dbMode ? (r, source) => getLikeInfo(r, source) : undefined}
+        />
       ) : (
         <>
           {fundingPrompt && (

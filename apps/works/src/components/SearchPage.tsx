@@ -5,6 +5,7 @@ import { InfiniteGrid } from './InfiniteGrid'
 import { TraitMultiSelect } from './TraitMultiSelect'
 import { SearchInputTabs, parseIds, type SearchInputMode } from './SearchInputTabs'
 import { PatternsBrowse } from './PatternsBrowse'
+import { CHECK_PATH } from './PatternPaintGrid'
 import {
   emptySearchFilters,
   hasActiveSearchFilters,
@@ -25,29 +26,81 @@ import { chargeCredits } from '../chargeCredits'
 import { useCreditBalance } from '../useCreditBalance'
 import { usePricing } from '../usePricing'
 import { FundingPrompt } from './FundingPrompt'
+import { ConnectToSearchButton } from './ConnectToSearchButton'
 import type { PermutationResult } from '../useAllPermutations'
 import type { LikeInfo } from './PermutationCard'
 
 type LikeSource = 'explore' | 'curated' | 'search' | 'patterns'
 
+const BG_ROWS = 5
+// Skeleton tiles per row while the art loads — matches the 20-per-row the
+// hook delivers, so the rows are already the right length when the real
+// panels swap in and nothing reflows.
+const BG_SKELETON_PER_ROW = 20
+
+// A 20-check silhouette for the skeleton tiles, laid out on the same
+// geometry generateSVGJS uses for a 20-check token (4 per row, scale 2,
+// 72px apart from 196,160) — so the placeholder sits exactly where the real
+// checks land instead of being a grey square that jumps.
+//
+// Defined once for the whole canvas and referenced by <use>: 200 tiles
+// inlining 20 paths each would put 4,000 nodes on the page for a
+// placeholder, versus 200 references to one shared group.
+function SkeletonChecksDefs() {
+  return (
+    <svg className="search-bg-skeleton-defs" aria-hidden="true" focusable="false">
+      <defs>
+        <g id="bg-skeleton-checks">
+          {Array.from({ length: 20 }, (_, i) => (
+            <path
+              key={i}
+              d={CHECK_PATH}
+              fillRule="evenodd"
+              transform={`translate(${196 + (i % 4) * 72}, ${160 + Math.floor(i / 4) * 72}) scale(2)`}
+            />
+          ))}
+        </g>
+      </defs>
+    </svg>
+  )
+}
+
 // Isolated so it never re-renders on keystroke — only when bgSvgs changes
 // Exported so PatternsBrowse can reuse the same landing-state background.
-export const SearchBackground = memo(function SearchBackground({ svgs }: { svgs: string[] }) {
-  if (!svgs.length) return null
-  const doubled = [...svgs, ...svgs]
+export const SearchBackground = memo(function SearchBackground({ svgs, loading }: { svgs: string[]; loading?: boolean }) {
+  const showSkeleton = loading && svgs.length === 0
+  if (!svgs.length && !showSkeleton) return null
   return (
     <div className="search-bg-canvas" aria-hidden="true">
-      {[0, 1, 2, 3, 4].map(row => (
-        <div
-          key={row}
-          className={`search-bg-row search-bg-row--${row % 2 === 0 ? 'fwd' : 'rev'}`}
-          style={{ animationDuration: `${28 + row * 7}s`, animationDelay: `${-row * 3}s` }}
-        >
-          {doubled.map((svg, i) => (
-            <div key={i} className="search-bg-panel" dangerouslySetInnerHTML={{ __html: svg }} />
-          ))}
-        </div>
-      ))}
+      {showSkeleton && <SkeletonChecksDefs />}
+      {Array.from({ length: BG_ROWS }, (_, row) => {
+        // Round-robin rather than contiguous slices, so each row draws from
+        // across the fetched set instead of one clumped region of it. Each
+        // row's set is then doubled for the seamless translateX loop.
+        const mine = showSkeleton
+          ? Array.from({ length: BG_SKELETON_PER_ROW }, () => null)
+          : svgs.filter((_, i) => i % BG_ROWS === row)
+        if (!mine.length) return null
+        const doubled = [...mine, ...mine]
+        return (
+          <div
+            key={row}
+            className={`search-bg-row search-bg-row--${row % 2 === 0 ? 'fwd' : 'rev'}`}
+            style={{ animationDuration: `${28 + row * 7}s`, animationDelay: `${-row * 3}s` }}
+          >
+            {doubled.map((svg, i) => svg === null
+              ? (
+                <div key={i} className="search-bg-panel search-bg-panel--skeleton">
+                  <svg viewBox="0 0 680 680" aria-hidden="true" focusable="false">
+                    <use href="#bg-skeleton-checks" />
+                  </svg>
+                </div>
+              )
+              : <div key={i} className="search-bg-panel" dangerouslySetInnerHTML={{ __html: svg }} />
+            )}
+          </div>
+        )
+      })}
     </div>
   )
 })
@@ -106,7 +159,7 @@ export function SearchPage({ getLikeInfo }: SearchPageProps) {
   const [submitError, setSubmitError] = useState<string>('')
 
   // ── Background art ────────────────────────────────────────────────────
-  const bgSvgs = useBackgroundPermutations()
+  const { svgs: bgSvgs, loading: bgLoading } = useBackgroundPermutations()
 
   // ── Data hooks ─────────────────────────────────────────────────────────
   const idSearch     = useExplorePermutations(address)
@@ -516,6 +569,7 @@ export function SearchPage({ getLikeInfo }: SearchPageProps) {
         }
         getLikeInfo={getLikeInfo ? (r: PermutationResult) => getLikeInfo(r, 'patterns') : undefined}
         bgSvgs={bgSvgs}
+        bgLoading={bgLoading}
       />
     )
   }
@@ -531,7 +585,7 @@ export function SearchPage({ getLikeInfo }: SearchPageProps) {
           onClose={() => setFundingPrompt(null)}
         />
       )}
-      {showEmptyForm && <SearchBackground svgs={bgSvgs} />}
+      {showEmptyForm && <SearchBackground svgs={bgSvgs} loading={bgLoading} />}
 
       {showEmptyForm ? (
         <div className="searchpage__form">
@@ -556,14 +610,18 @@ export function SearchPage({ getLikeInfo }: SearchPageProps) {
           </div>
 
           <div className="searchpage__submit-row">
-            <button
-              type="button"
-              className="searchpage__submit"
-              onClick={handleSubmit}
-              disabled={!submitEnabled || isLoading}
-            >
-              {isLoading ? 'Searching…' : 'Search →'}
-            </button>
+            {isConnected ? (
+              <button
+                type="button"
+                className="searchpage__submit"
+                onClick={handleSubmit}
+                disabled={!submitEnabled || isLoading}
+              >
+                {isLoading ? 'Searching…' : 'Search →'}
+              </button>
+            ) : (
+              <ConnectToSearchButton action="search_query" />
+            )}
           </div>
         </div>
       ) : (
