@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { fetchSnapshot } from './fetchSnapshot'
 
 /**
  * The two figures the calculator exists to compare, read from the same hourly
@@ -41,11 +42,12 @@ export function useLivePrices(): LivePrices {
 
     void (async () => {
       try {
-        const res = await fetch(`${SUPABASE_URL}/rest/v1/${QUERY}`, {
-          headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` },
-          signal: controller.signal,
-        })
-        if (!res.ok) return
+        const res = await fetchSnapshot(
+          `${SUPABASE_URL}/rest/v1/${QUERY}`,
+          { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` } },
+          controller.signal,
+        )
+        if (!res) return
 
         const [row] = (await res.json()) as Array<Record<string, unknown>>
         if (!row) return
