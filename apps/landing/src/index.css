@@ -408,8 +408,25 @@ a.row:focus-visible .row-status { color: var(--accent); }
   fill: #8a8a8a;
 }
 
-.art-quarter { animation: converge 6s var(--ease-out) infinite; }
+/* The reduction, in three stages across one 6s loop: a clipped heap of cheap
+ * checks collapses inward, four survivors briefly stand in its place, and one
+ * check is left. This is what composing actually is — the old figure showed
+ * four pieces becoming one, which is the Permutation Browser's mechanic, not
+ * the calculator's; the real recipe was 46 tokens the day this was written. */
+.art-heap { animation: converge 6s var(--ease-out) infinite; }
+.art-stage2 { opacity: 0; animation: stage-two 6s var(--ease-out) infinite; }
 .art-calc .art-merged { opacity: 0; animation: emerge 6s var(--ease-out) infinite; }
+
+/* The three stages hand off with real overlap. Sized to abut exactly, the pan
+ * went empty for about half a second twice a loop — each stage had finished
+ * before the next began, and the gap read as a blink rather than a reduction.
+ * Each stage now fades in while the one before it is still leaving. */
+@keyframes stage-two {
+  0%, 20% { opacity: 0; transform: translate(0, 0) scale(1.15); }
+  34%, 56% { opacity: 1; transform: translate(0, 0) scale(1); }
+  70% { opacity: 0; transform: translate(var(--tx), var(--ty)) scale(0.45); }
+  71%, 100% { opacity: 0; transform: translate(0, 0) scale(1.15); }
+}
 
 /* Accent says "this is the cheaper route", so it follows the live verdict. The
  * composite still assembles either way — that's what the tool does — but it
@@ -419,7 +436,12 @@ a.row:focus-visible .row-status { color: var(--accent); }
  * check that is already green before the beam has moved reads as decoration
  * rather than as the answer the figure is working toward. */
 .art-calc--build-wins .art-merged use { animation: verdict-mark 6s steps(1) infinite; }
-.art-calc--buy-wins .art-pan-buy use { animation: verdict-mark 6s steps(1) infinite; }
+
+/* The Buy pan's check is deliberately NOT in that rule. It carries the real
+ * colour of the actual cheapest token, and repainting real artwork accent-green
+ * to signal a verdict would be lying about the piece. The label below it lights
+ * instead, which says the same thing without touching the art. */
+.art-buy-check { transition: color 0.4s var(--ease-out); }
 
 /* The pan label lights with its mark. Text is filled, not coloured, so it needs
  * its own keyframe rather than sharing verdict-mark. */
@@ -435,33 +457,42 @@ a.row:focus-visible .row-status { color: var(--accent); }
   0%, 60% { color: #4a4a4a; }
   61%, 100% { color: var(--accent); }
 }
+/* --tip and --pan are set per-render from the live ratio (see CalculatorArt),
+ * so the beam leans as far as the gap deserves: hard at 2.5x, barely at 1.05x.
+ * They resolve at the element, not in the keyframe, which is why a custom
+ * property works here where an animated one would not. */
 @keyframes tip {
   0%, 42% { transform: rotate(0deg); }
-  62%, 90% { transform: rotate(6.5deg); }
+  62%, 90% { transform: rotate(var(--tip)); }
   100% { transform: rotate(0deg); }
 }
 @keyframes tip-back {
   0%, 42% { transform: rotate(0deg); }
-  62%, 90% { transform: rotate(-6.5deg); }
+  62%, 90% { transform: rotate(calc(-1 * var(--tip))); }
   100% { transform: rotate(0deg); }
 }
 @keyframes pan-up {
   0%, 42% { transform: translateY(0); }
-  62%, 90% { transform: translateY(-6px); }
+  62%, 90% { transform: translateY(calc(-1 * var(--pan))); }
   100% { transform: translateY(0); }
 }
 @keyframes pan-down {
   0%, 42% { transform: translateY(0); }
-  62%, 90% { transform: translateY(6px); }
+  62%, 90% { transform: translateY(var(--pan)); }
   100% { transform: translateY(0); }
 }
+/* The heap collapses inward, sits out the middle of the loop, and fades back
+ * in over the last tenth — the reset to its starting transform happens while
+ * it is invisible, so the wrap doesn't show a jump. */
 @keyframes converge {
-  0%, 12% { opacity: 1; transform: translate(0, 0) scale(1); }
-  40%, 100% { opacity: 0; transform: translate(var(--tx), var(--ty)) scale(0.5); }
+  0%, 14% { opacity: 1; transform: translate(0, 0) scale(1); }
+  34% { opacity: 0; transform: translate(var(--tx), var(--ty)) scale(0.4); }
+  35%, 84% { opacity: 0; transform: translate(0, 0) scale(1); }
+  100% { opacity: 1; transform: translate(0, 0) scale(1); }
 }
 @keyframes emerge {
-  0%, 32% { opacity: 0; transform: scale(0.5); }
-  46%, 92% { opacity: 1; transform: scale(1); }
+  0%, 52% { opacity: 0; transform: scale(0.5); }
+  64%, 94% { opacity: 1; transform: scale(1); }
   100% { opacity: 0; transform: scale(1); }
 }
 /* — permutations — */
@@ -541,18 +572,20 @@ a.row:focus-visible .row-status { color: var(--accent); }
 /* ─── motion ───────────────────────────────────────────────── */
 
 /* Every loop above is decorative. At rest each figure still reads: the balance
- * sits level with both pans labelled, the permutation grid keeps its four
- * colours, the pool sits part-filled with the glyph visible. The verdict is
- * carried in words by the row itself, so nothing is lost by holding still. */
+ * sits level with both pans labelled — the real cheapest check on one side and
+ * the full heap on the other, which is the comparison the row is about — the
+ * permutation stack keeps its two composites, and the pool sits part-filled
+ * with the glyph visible. The verdict is carried in words by the row itself,
+ * so nothing is lost by holding still. */
 @media (prefers-reduced-motion: reduce) {
   .art-calc .art-beam, .art-calc .art-pan-buy, .art-calc .art-pan-build,
-  .art-calc--build-wins .art-merged use, .art-calc--buy-wins .art-pan-buy use,
+  .art-calc--build-wins .art-merged use,
   .art-calc--build-wins .art-pan-build .art-label, .art-calc--buy-wins .art-pan-buy .art-label,
-  .art-quarter, .art-merged,
+  .art-heap, .art-stage2, .art-merged,
   .art-perm use,
   .art-level, .art-drop, .art-black, .art-ring {
     animation: none;
   }
-  .art-merged, .art-black, .art-ring { opacity: 0; }
+  .art-merged, .art-stage2, .art-black, .art-ring { opacity: 0; }
   .art-level { transform: scaleY(0.55); }
 }

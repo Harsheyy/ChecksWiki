@@ -86,7 +86,12 @@ function LivePriceLine({ prices }: { prices: LivePrices }) {
     return <span className="row-live">Buying and composing cost about the same right now.</span>
   }
 
-  const subject = verdict === 'buy' ? 'Buying one outright' : 'Composing from four'
+  /* Not "from four". The optimal combination is whatever the knapsack picked —
+   * 46 tokens the day this was written — and "four" was borrowed from the
+   * Permutation Browser, which is a different tool with a different mechanic.
+   * The exact count is only in the snapshot's 3.9KB token list, which is a poor
+   * trade for one number on this page, so the sentence stays true without it. */
+  const subject = verdict === 'buy' ? 'Buying one outright' : 'Composing from smaller checks'
 
   return (
     <span className="row-live">

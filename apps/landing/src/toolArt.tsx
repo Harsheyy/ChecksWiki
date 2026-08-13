@@ -22,26 +22,71 @@ export const ART_CLIPS: ClipSpec[] = [
 
 /* Calculator geometry, in viewBox units. Derived rather than hardcoded so the
  * merge always lands dead centre of the pan it's merging inside. */
-const QUARTER = 12
-const MERGED = 16
 const PAN_CENTRE = { x: 110, y: 58 }
-const QUARTERS = [
-  { x: 97, y: 45 },
-  { x: 111, y: 45 },
-  { x: 97, y: 59 },
-  { x: 111, y: 59 },
+const BUY_GLYPH = 18
+const MERGED = 16
+const STAGE_2 = 11
+
+/* The compose pan's pile. Five across on a 7-unit pitch overflows the 36-unit
+ * tile deliberately: the tile clips it, so the eye reads "a heap of cheap
+ * pieces" and can't arrive at a number. That matters, because the real recipe
+ * is whatever the knapsack picked — 46 tokens the day this was written, not the
+ * four the old figure showed. */
+const PILE_PITCH = 7
+const PILE_COLS = 6
+const PILE_ROWS = 6
+const PILE_SIZE = 6
+/* Half a pitch outside the tile on every side, so the outer ring is cut by the
+ * clip. Sized to fit exactly inside, the heap became a tidy grid you could
+ * count — and any number it lets you reach is the wrong one. */
+const PILE_ORIGIN = { x: 88.5, y: 36.5 }
+const PILE = Array.from({ length: PILE_COLS * PILE_ROWS }, (_, i) => ({
+  x: PILE_ORIGIN.x + (i % PILE_COLS) * PILE_PITCH,
+  y: PILE_ORIGIN.y + Math.floor(i / PILE_COLS) * PILE_PITCH,
+  /* Staggered by distance from the centre so the heap collapses inward rather
+   * than in reading order, which looked like a list being ticked off. */
+  delay: Math.hypot(i % PILE_COLS - (PILE_COLS - 1) / 2, Math.floor(i / PILE_COLS) - (PILE_ROWS - 1) / 2),
+}))
+
+/* The four survivors of the first collapse, on the way to one. */
+const STAGE_2_CELLS = [
+  { x: 101, y: 49 },
+  { x: 112, y: 49 },
+  { x: 101, y: 60 },
+  { x: 112, y: 60 },
 ]
 
+/** Beam travel at full lean, and the arm length the pans hang from. */
+const MAX_TIP_DEG = 9
+const ARM = 40
+
 /**
- * Buy vs. compose. Four cheap checks merge into one on the right pan, then the
- * beam tips toward whichever side costs less and that price turns accent.
+ * Buy vs. compose, as a balance.
  *
- * The prices are live when the snapshot is reachable, and the tip direction is
- * driven by them — the figure states a verdict, so it must not state the wrong
- * one. With no data it draws no numbers and holds level.
+ * Three things here are driven by the live snapshot rather than by the
+ * stylesheet, because the figure states a verdict and must not state a wrong
+ * one:
+ *
+ *  - which way the beam tips, from the prices themselves;
+ *  - how far it tips, in proportion to the ratio between them. A fixed angle
+ *    said the same thing about a 2.54× gap and a 1.01× one, which disagreed
+ *    with the sentence underneath it;
+ *  - the Buy pan's colour, which is the actual cheapest token on the market.
+ *
+ * With no data the beam holds level and the pan keeps its default grey.
  */
 export function CalculatorArt({ prices }: { prices: LivePrices }) {
-  const { verdict } = prices
+  const { buy, build, verdict, buyColor } = prices
+
+  /* Straight-line in the ratio and clamped: a 2× gap leans most of the way over
+   * and anything past ~2.6× pins, because past that the extra lean says nothing
+   * the number below isn't already saying, and the beam starts fouling the
+   * pans. */
+  const ratio = buy !== null && build !== null ? Math.max(buy, build) / Math.min(buy, build) : 1
+  const tipDeg = Math.min((ratio - 1) * 6, MAX_TIP_DEG)
+  /* The pans hang off the beam ends, so their travel is the arc the tip
+   * describes — computed, not guessed, or they drift off the cords. */
+  const panTravel = ARM * Math.sin((tipDeg * Math.PI) / 180)
 
   return (
     <svg
@@ -53,9 +98,18 @@ export function CalculatorArt({ prices }: { prices: LivePrices }) {
       key={verdict ?? 'pending'}
       className={`art art-calc${verdict ? ` art-calc--${verdict}-wins` : ''}`}
       viewBox="0 0 140 96"
+      style={{ '--tip': `${tipDeg.toFixed(2)}deg`, '--pan': `${panTravel.toFixed(2)}px` } as CSSProperties}
       aria-hidden="true"
       focusable="false"
     >
+      <defs>
+        {/* The pan tile, as a clip. The pile is drawn larger than the tile so
+            its edges run off — this is what crops them. */}
+        <clipPath id="clip-compose-pan">
+          <rect x="92" y="40" width="36" height="36" rx="1" />
+        </clipPath>
+      </defs>
+
       <path className="art-fulcrum" d="M64 84 L70 68 L76 84 Z" />
       <line className="art-line" x1="56" y1="84" x2="84" y2="84" />
       <line className="art-post" x1="70" y1="68" x2="70" y2="30" />
@@ -65,38 +119,62 @@ export function CalculatorArt({ prices }: { prices: LivePrices }) {
         <circle cx="70" cy="26" r="2" />
       </g>
 
-      {/* left pan — buy one outright */}
+      {/* left pan — buy one outright, in the real token's colour */}
       <g className="art-pan art-pan-buy">
         <line className="art-cord" x1="30" y1="28" x2="30" y2="40" />
         <rect className="art-tile" x="12" y="40" width="36" height="36" rx="1" />
-        <use href="#check-glyph" x="22" y="50" width="16" height="16" />
+        <use
+          className="art-buy-check"
+          href="#check-glyph"
+          x={30 - BUY_GLYPH / 2}
+          y={58 - BUY_GLYPH / 2}
+          width={BUY_GLYPH}
+          height={BUY_GLYPH}
+          style={buyColor ? { color: buyColor } : undefined}
+        />
         <text className="art-label" x="30" y="90" textAnchor="middle">Buy</text>
       </g>
 
-      {/* right pan — build from four, which merge into one */}
+      {/* right pan — a heap of cheap checks reducing, by halves, to one */}
       <g className="art-pan art-pan-build">
         <line className="art-cord" x1="110" y1="28" x2="110" y2="40" />
         <rect className="art-tile" x="92" y="40" width="36" height="36" rx="1" />
-        {QUARTERS.map(({ x, y }) => (
+
+        <g clipPath="url(#clip-compose-pan)">
+          {PILE.map(({ x, y, delay }) => (
+            <g
+              key={`${x}-${y}`}
+              className="art-heap"
+              /* Same trick the old four-check merge used: the group's origin is
+               * its own centre in user space, so the shrink pulls each piece
+               * into itself before it travels. A bare <use> would pivot on the
+               * SVG origin and throw the pieces at the corner. */
+              style={{
+                transformOrigin: `${x + PILE_SIZE / 2}px ${y + PILE_SIZE / 2}px`,
+                '--tx': `${PAN_CENTRE.x - (x + PILE_SIZE / 2)}px`,
+                '--ty': `${PAN_CENTRE.y - (y + PILE_SIZE / 2)}px`,
+                animationDelay: `${(delay * 0.08).toFixed(2)}s`,
+              } as CSSProperties}
+            >
+              <use href="#check-glyph" x={x} y={y} width={PILE_SIZE} height={PILE_SIZE} />
+            </g>
+          ))}
+        </g>
+
+        {STAGE_2_CELLS.map(({ x, y }) => (
           <g
-            key={`${x}-${y}`}
-            className="art-quarter"
-            /* Each check shrinks into its own centre and travels to the pan's,
-             * so the group's origin is its own middle in viewBox units and the
-             * offset is the gap between the two. Wrapping the <use> in a <g> is
-             * what makes that reliable: transform-origin on a <g> resolves in
-             * user space, where a bare <use> would need transform-box support
-             * and pivots on the SVG origin without it — which is what sent the
-             * checks off toward the top-left corner. */
+            key={`s2-${x}-${y}`}
+            className="art-stage2"
             style={{
-              transformOrigin: `${x + QUARTER / 2}px ${y + QUARTER / 2}px`,
-              '--tx': `${PAN_CENTRE.x - (x + QUARTER / 2)}px`,
-              '--ty': `${PAN_CENTRE.y - (y + QUARTER / 2)}px`,
+              transformOrigin: `${x + STAGE_2 / 2}px ${y + STAGE_2 / 2}px`,
+              '--tx': `${PAN_CENTRE.x - (x + STAGE_2 / 2)}px`,
+              '--ty': `${PAN_CENTRE.y - (y + STAGE_2 / 2)}px`,
             } as CSSProperties}
           >
-            <use href="#check-glyph" x={x} y={y} width={QUARTER} height={QUARTER} />
+            <use href="#check-glyph" x={x} y={y} width={STAGE_2} height={STAGE_2} />
           </g>
         ))}
+
         <g className="art-merged" style={{ transformOrigin: `${PAN_CENTRE.x}px ${PAN_CENTRE.y}px` }}>
           <use href="#check-glyph" x={PAN_CENTRE.x - MERGED / 2} y={PAN_CENTRE.y - MERGED / 2}
             width={MERGED} height={MERGED} />

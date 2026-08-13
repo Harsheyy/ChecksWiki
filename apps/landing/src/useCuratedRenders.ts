@@ -3,9 +3,11 @@ import { fetchSnapshot } from './fetchSnapshot'
 import {
   buildL2RenderMap,
   computeL2,
+  contentViewBox,
   fromJSON,
   generateSVGJS,
   simulateCompositeJS,
+  withViewBox,
   type CheckStructJSON,
 } from '@checks-wiki/shared/checksArt'
 
@@ -120,7 +122,11 @@ function toRender(row: CuratedRow): CuratedRender | null {
       svg: () => {
         if (cached !== undefined) return cached
         try {
-          return (cached = generateSVGJS(abcd, map))
+          /* Cropped to the marks. The contract draws into a fixed 680-unit
+           * canvas that is mostly empty black for small counts, and at 54px
+           * that padding was most of the tile — the composites read as faint
+           * speckle until it comes off. */
+          return (cached = withViewBox(generateSVGJS(abcd, map), contentViewBox(abcd)))
         } catch {
           return (cached = '')
         }
