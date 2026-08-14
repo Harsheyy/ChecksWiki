@@ -72,6 +72,8 @@ interface PermutationRow {
   rank_score:      number
   rand_key:        number
   total_cost:      number | null
+  tokenstr_count:  number
+  is_all_listed:   boolean
 }
 
 // ─── Eligibility: low-band OR gradient ───────────────────────────────────────
@@ -153,6 +155,12 @@ function computePermutation(
     rank_score:      computeRankScore([s0, s1, s2, s3]),
     rand_key:        Math.random(),
     total_cost,
+    // 4 = all four tokens are TokenStrategy-owned. The merged table (064) keys
+    // both feeds off this; the Token Works view selects tokenstr_count = 4.
+    tokenstr_count:  4,
+    // Same meaning this table has always given a non-null total_cost: every
+    // one of the four had a price at build time.
+    is_all_listed:   total_cost !== null,
   }
 }
 
@@ -160,7 +168,7 @@ function computePermutation(
 
 /**
  * Rows go to staging, never straight to `permutations` — the live table is
- * replaced in one transaction by swap_permutations() only after a full run
+ * replaced in one transaction by swap_permutation_source(4, 4) only after a full run
  * succeeds. See migration 054.
  */
 async function flushBatch(batch: PermutationRow[]) {
@@ -201,10 +209,10 @@ async function main() {
 
   try {
     // Clear staging only. The live `permutations` table keeps serving the old
-    // set for the whole run and is replaced by swap_permutations() at the end,
+    // set for the whole run and is replaced by swap_permutation_source(4, 4) at the end,
     // so a crash here costs nothing but a stale day.
     console.log('Clearing staging table…')
-    const { error: truncErr } = await supabase.rpc('truncate_permutations_staging')
+    const { error: truncErr } = await supabase.rpc('truncate_permutations_staging_source', { p_min: 4, p_max: 4 })
     if (truncErr) throw truncErr
     console.log('Staging cleared.')
 
@@ -331,7 +339,7 @@ async function main() {
     // Publish. Everything above touched staging only; this is the first and
     // only moment the live table changes, and it changes in one transaction.
     console.log('\nSwapping staging into permutations…')
-    const { data: swapped, error: swapErr } = await supabase.rpc('swap_permutations')
+    const { data: swapped, error: swapErr } = await supabase.rpc('swap_permutation_source', { p_min: 4, p_max: 4 })
     if (swapErr) throw swapErr
     console.log(`Swapped. ${Number(swapped).toLocaleString()} rows now live.`)
 

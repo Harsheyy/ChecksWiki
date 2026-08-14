@@ -1,7 +1,7 @@
 /**
  * populate-market-permutations.ts
  *
- * Nightly refresh of the all_permutations table — up to 100K permutations built
+ * Nightly refresh of the market half of `permutations` (tokenstr_count = 0) — up to 100K permutations built
  * from market checks (is_tokenstr = false) that are LISTED ON OPENSEA.
  *
  * Eligibility: the token must carry an eth_price (i.e. be listed), and must
@@ -87,6 +87,7 @@ interface AllPermRow {
   total_cost:      number | null
   is_all_listed:   boolean
   rank_score:      number
+  tokenstr_count:  number
 }
 
 // ─── Rarity weight for weighted shuffle ───────────────────────────────────────
@@ -158,6 +159,9 @@ function computePermutation(
     total_cost,
     is_all_listed:   allListed,
     rank_score:      computeRankScore([s0, s1, s2, s3]),
+    // 0 = every token came from the open market. The merged table (064) keys
+    // both feeds off this; the market view selects tokenstr_count = 0.
+    tokenstr_count:  0,
   }
 }
 
@@ -170,7 +174,7 @@ function computePermutation(
  * Mirrors populate-ranked-permutations.ts (migrations 054 / 061).
  */
 async function flushBatch(batch: AllPermRow[]) {
-  const { error } = await supabase.from('all_permutations_staging').insert(batch)
+  const { error } = await supabase.from('permutations_staging').insert(batch)
   if (error) throw error
 }
 
@@ -302,7 +306,7 @@ async function main() {
     //    old set for the whole run and is replaced by swap_all_permutations()
     //    at the end, so the OpenSea feed never goes blank mid-run.
     console.log('\nClearing staging table…')
-    const { error: truncErr } = await supabase.rpc('truncate_all_permutations_staging')
+    const { error: truncErr } = await supabase.rpc('truncate_permutations_staging_source', { p_min: 0, p_max: 0 })
     if (truncErr) throw truncErr
     console.log('Staging cleared.')
 
@@ -394,8 +398,8 @@ async function main() {
 
     // 5. Publish. Everything above touched staging only; this is the first and
     //    only moment the live feed changes, and it changes atomically.
-    console.log('\nSwapping staging into all_permutations…')
-    const { data: swapped, error: swapErr } = await supabase.rpc('swap_all_permutations')
+    console.log('\nSwapping staging into permutations (market rows)…')
+    const { data: swapped, error: swapErr } = await supabase.rpc('swap_permutation_source', { p_min: 0, p_max: 0 })
     if (swapErr) throw swapErr
     console.log(`Swapped. ${Number(swapped).toLocaleString()} rows now live.`)
 
