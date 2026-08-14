@@ -168,9 +168,9 @@ function computePermutation(
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 /**
- * Rows go to staging, never straight to `all_permutations` — the live table
- * keeps serving the old set for the whole run and is replaced in one
- * transaction by swap_all_permutations() only after a full run succeeds.
+ * Rows go to staging, never straight to `permutations` — the live market rows
+ * keep serving the old set for the whole run and are replaced in one
+ * transaction by swap_permutation_source(0, 0) only after a full run succeeds.
  * Mirrors populate-ranked-permutations.ts (migrations 054 / 061).
  */
 async function flushBatch(batch: AllPermRow[]) {
@@ -302,9 +302,10 @@ async function main() {
       return
     }
 
-    // 3. Clear staging only. The live all_permutations table keeps serving the
-    //    old set for the whole run and is replaced by swap_all_permutations()
-    //    at the end, so the OpenSea feed never goes blank mid-run.
+    // 3. Clear staging only (market range). The live market rows keep serving
+    //    the old set for the whole run and are replaced by
+    //    swap_permutation_source(0, 0) at the end, so the OpenSea feed never
+    //    goes blank mid-run.
     console.log('\nClearing staging table…')
     const { error: truncErr } = await supabase.rpc('truncate_permutations_staging_source', { p_min: 0, p_max: 0 })
     if (truncErr) throw truncErr
