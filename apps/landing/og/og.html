@@ -1,0 +1,125 @@
+<!doctype html>
+<!--
+  Source for apps/landing/public/og.png (1200×630 social card).
+
+  The figure is the permutation-browser thumbnail from the tool table, held at
+  the first frame of its recolour cycle: the same framed tile, the contract's
+  2-per-row grid, the same four sampled EightyColors values (--check-1..4 in
+  src/index.css). Keep the two in step — if the row's art changes, this card is
+  the thing that still shows the old one everywhere the link is posted.
+
+  Regenerate after editing:
+    node apps/landing/og/render.mjs
+-->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      html, body { width: 1200px; height: 630px; }
+      body {
+        font-family: 'Courier New', Courier, monospace;
+        background: #0a0a0a;
+        color: #eeeeee;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        padding: 0 96px;
+      }
+
+      /* Prose is system sans, metadata is Courier — the same split the page
+       * itself keeps between the headline and the machine-read strips. */
+      .sans { font-family: system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; }
+
+      .mark {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        color: #999999;
+        font-size: 22px;
+        letter-spacing: 0.1em;
+        margin-bottom: 44px;
+      }
+      .mark svg { display: block; }
+
+      .body {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 64px;
+      }
+
+      h1 {
+        font-size: 82px;
+        font-weight: 500;
+        letter-spacing: -0.02em;
+        line-height: 1.05;
+      }
+
+      .tagline {
+        margin-top: 28px;
+        font-size: 34px;
+        line-height: 1.4;
+        color: #999999;
+        max-width: 24ch;
+        text-wrap: balance;
+      }
+
+      .art { display: block; flex: none; }
+
+      .rule {
+        width: 100%;
+        height: 1px;
+        background: #333333;
+        margin: 52px 0 28px;
+      }
+
+      .tools {
+        display: flex;
+        gap: 44px;
+        font-size: 24px;
+        letter-spacing: 0.08em;
+        color: #777777;
+      }
+      .tools b { color: #b5f13b; font-weight: 400; }
+    </style>
+  </head>
+  <body>
+    <div class="mark">
+      <svg viewBox="0 0 36 36" width="26" height="26">
+        <path fill-rule="evenodd" d="M21.36 9.886A3.933 3.933 0 0 0 18 8c-1.423 0-2.67.755-3.36 1.887a3.935 3.935 0 0 0-4.753 4.753A3.933 3.933 0 0 0 8 18c0 1.423.755 2.669 1.886 3.36a3.935 3.935 0 0 0 4.753 4.753 3.933 3.933 0 0 0 4.863 1.59 3.953 3.953 0 0 0 1.858-1.589 3.935 3.935 0 0 0 4.753-4.754A3.933 3.933 0 0 0 28 18a3.933 3.933 0 0 0-1.887-3.36 3.934 3.934 0 0 0-1.042-3.711 3.934 3.934 0 0 0-3.71-1.043Zm-3.958 11.713 4.562-6.844c.566-.846-.751-1.724-1.316-.878l-4.026 6.043-1.371-1.368c-.717-.722-1.836.396-1.116 1.116l2.17 2.15a.788.788 0 0 0 1.097-.22Z" fill="#ffffff"/>
+      </svg>
+      CHECKS.WIKI
+    </div>
+
+    <div class="body">
+      <div>
+        <h1 class="sans">A workbench<br />for Checks VV</h1>
+        <p class="tagline sans">Price a single check, browse every composite, chase the Black Check.</p>
+      </div>
+
+      <!-- The permutation thumbnail, at the geometry PermutationArt() draws:
+           a 52-unit tile inset by 2, four glyphs of 18 at 7 and 27. -->
+      <svg class="art" viewBox="0 0 52 52" width="300" height="300">
+        <defs>
+          <symbol id="check-glyph" viewBox="8 8 20 20">
+            <path fill-rule="evenodd" fill="currentColor" d="M21.36 9.886A3.933 3.933 0 0 0 18 8c-1.423 0-2.67.755-3.36 1.887a3.935 3.935 0 0 0-4.753 4.753A3.933 3.933 0 0 0 8 18c0 1.423.755 2.669 1.886 3.36a3.935 3.935 0 0 0 4.753 4.753 3.933 3.933 0 0 0 4.863 1.59 3.953 3.953 0 0 0 1.858-1.589 3.935 3.935 0 0 0 4.753-4.754A3.933 3.933 0 0 0 28 18a3.933 3.933 0 0 0-1.887-3.36 3.934 3.934 0 0 0-1.042-3.711 3.934 3.934 0 0 0-3.71-1.043Zm-3.958 11.713 4.562-6.844c.566-.846-.751-1.724-1.316-.878l-4.026 6.043-1.371-1.368c-.717-.722-1.836.396-1.116 1.116l2.17 2.15a.788.788 0 0 0 1.097-.22Z"/>
+          </symbol>
+        </defs>
+
+        <rect x="2" y="2" width="48" height="48" rx="1" fill="#000000" stroke="#2e2e2e" stroke-width="0.35" />
+        <use href="#check-glyph" x="7" y="7" width="18" height="18" color="#e84aa9" />
+        <use href="#check-glyph" x="27" y="7" width="18" height="18" color="#ffab00" />
+        <use href="#check-glyph" x="7" y="27" width="18" height="18" color="#63c23c" />
+        <use href="#check-glyph" x="27" y="27" width="18" height="18" color="#2480bd" />
+      </svg>
+    </div>
+
+    <div class="rule"></div>
+    <p class="tools">
+      <span><b>calc</b> › pricing</span>
+      <span><b>explore</b> › permutations</span>
+      <span>accelerator</span>
+    </p>
+  </body>
+</html>
