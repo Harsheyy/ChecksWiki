@@ -27,3 +27,21 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+
+      # The market feed was never scheduled here: sync_log shows its last run
+      # before 2026-08-14 was 2026-07-21, 24 days earlier. That was survivable
+      # while permutations were sampled blind to price, because the 250k buffer
+      # happened to contain some rows that later became listed.
+      #
+      # It is not survivable now. Generation builds only from currently-listed
+      # checks, so a feed that is not rebuilt cannot pick up newly listed tokens,
+      # while sync-market-prices keeps flipping is_all_listed false as sellers
+      # withdraw. Without this step the servable feed decays toward empty.
+      #
+      # Runs after the ranked refresh, not in parallel: both hold a staging table
+      # and both compete for the same database.
+      - name: Run populate-market-permutations
+        run: npx tsx scripts/populate-market-permutations.ts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
