@@ -289,8 +289,12 @@ async function main() {
     }
 
     if (DRY_RUN) {
+      // Delete the log row rather than finishing it: a 'done' run reporting 0
+      // permutations is indistinguishable from the empty-run failure the
+      // staging swap exists to catch, and it would sit in the health history
+      // looking like an outage.
       console.log('\n--dry-run: nothing truncated, nothing written.')
-      await finishLog(logId, 'done', 0)
+      await supabase.from('sync_log').delete().eq('id', logId)
       return
     }
 
