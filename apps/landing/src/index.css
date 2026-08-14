@@ -300,6 +300,24 @@ a.row:focus-visible .perm-card--front { transform: rotate(8deg) translate(1px, 1
   height: 100%;
 }
 
+/* The waiting cards: greyscale check silhouettes on the near-black the real
+   composites render on, breathing so the pair reads as pending rather than as a
+   finished figure. Same grey as the search page's placeholder wall. */
+.perm-card--skeleton {
+  background: #111;
+  color: #6a6a6a;
+  animation: perm-skeleton-pulse 2.4s ease-in-out infinite;
+}
+
+/* Offset so the two cards don't pulse in lockstep — a single flat blink across
+   the whole fan reads as the figure flashing, not as two objects waiting. */
+.perm-card--skeleton.perm-card--front { animation-delay: -1.2s; }
+
+@keyframes perm-skeleton-pulse {
+  0%, 100% { opacity: 0.5; }
+  50%      { opacity: 0.9; }
+}
+
 .row-status {
   margin-left: auto;
   font-size: 0.66rem;
@@ -586,6 +604,7 @@ a.row:focus-visible .row-status { color: var(--accent); }
   .art-level, .art-drop, .art-black, .art-ring {
     animation: none;
   }
+  .perm-card--skeleton { animation: none; opacity: 0.75; }
   .art-merged, .art-stage2, .art-black, .art-ring { opacity: 0; }
   .art-level { transform: scaleY(0.55); }
 }
