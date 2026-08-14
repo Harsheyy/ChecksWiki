@@ -5,7 +5,7 @@ import { Footer } from '@checks-wiki/shared/Footer'
 import { CheckDefs } from './CheckGlyph'
 import { Navbar } from './Navbar'
 import { ART_CLIPS, AcceleratorArt, CalculatorArt, PermutationArt } from './toolArt'
-import { useCuratedRenders, type CuratedRender } from './useCuratedRenders'
+import { useCuratedRenders, type CuratedState } from './useCuratedRenders'
 import { useLivePrices, type LivePrices } from './useLivePrices'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
@@ -51,14 +51,18 @@ const TOOLS: Tool[] = [
  * rather than stored on TOOLS — that keeps TOOLS a plain, serialisable list. */
 interface ArtContext {
   prices: LivePrices
-  curated: CuratedRender[]
+  curated: CuratedState
   engaged: Tool['id'] | null
 }
 
 const ART: Record<Tool['id'], (ctx: ArtContext) => ReactNode> = {
   calc: ({ prices }) => <CalculatorArt prices={prices} />,
   explore: ({ curated, engaged }) => (
-    <PermutationArt renders={curated} active={engaged === 'explore'} />
+    <PermutationArt
+      renders={curated.renders}
+      loading={curated.loading}
+      active={engaged === 'explore'}
+    />
   ),
   accelerator: () => <AcceleratorArt />,
 }

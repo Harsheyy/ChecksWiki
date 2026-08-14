@@ -51,8 +51,20 @@ interface CuratedRow {
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
 
-export function useCuratedRenders(): CuratedRender[] {
+export interface CuratedState {
+  renders: CuratedRender[]
+  /**
+   * True only while the one RPC is in flight. The row shows a skeleton for this
+   * window rather than the abstract fallback, so a slow fetch doesn't flash a
+   * figure that means "no curated data" and then replace it a second later.
+   * With no env vars there is nothing in flight, so it never starts true.
+   */
+  loading: boolean
+}
+
+export function useCuratedRenders(): CuratedState {
   const [renders, setRenders] = useState<CuratedRender[]>([])
+  const [loading, setLoading] = useState(Boolean(SUPABASE_URL && SUPABASE_KEY))
 
   useEffect(() => {
     if (!SUPABASE_URL || !SUPABASE_KEY) return
@@ -82,13 +94,20 @@ export function useCuratedRenders(): CuratedRender[] {
         setRenders(rows.map(toRender).filter((r): r is CuratedRender => r !== null))
       } catch {
         /* Offline, aborted, or malformed — the row keeps its abstract figure. */
+      } finally {
+        /* Not on abort. StrictMode mounts the effect twice and aborts the first
+         * run, so clearing here unconditionally reports "settled, nothing
+         * curated" while the second request is still in flight — which flashed
+         * the abstract fallback for a frame before the composites landed. An
+         * aborted run has a successor (or no component left) to settle it. */
+        if (!controller.signal.aborted) setLoading(false)
       }
     })()
 
     return () => controller.abort()
   }, [])
 
-  return renders
+  return { renders, loading }
 }
 
 /**

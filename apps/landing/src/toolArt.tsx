@@ -205,9 +205,11 @@ const CYCLE_MS = 420
 export function PermutationArt({
   active,
   renders,
+  loading,
 }: {
   active: boolean
   renders: CuratedRender[]
+  loading: boolean
 }) {
   const [frame, setFrame] = useState(0)
 
@@ -219,7 +221,7 @@ export function PermutationArt({
     return () => window.clearInterval(id)
   }, [active, renders.length])
 
-  if (renders.length === 0) return <PermutationGlyphArt />
+  if (renders.length === 0) return loading ? <PermutationSkeleton /> : <PermutationGlyphArt />
 
   /* Adjacent, not spread across the set: the list arrives ordered by likes, so
    * at rest the pair is the two most-liked composites on the site, which is the
@@ -249,6 +251,50 @@ function CompositeCard({ render, position }: { render: CuratedRender; position: 
       className={`perm-card perm-card--${position}`}
       dangerouslySetInnerHTML={{ __html: svg }}
     />
+  )
+}
+
+/**
+ * The fan, waiting. Two cards in the loaded positions, each a greyscale grid of
+ * check silhouettes — the same idea as the search page's placeholder wall, so
+ * the figure reads as composites-in-waiting and the row doesn't reflow when the
+ * real markup lands.
+ *
+ * Twenty checks at four per row, which is the contract's own layout for a
+ * 20-check token and the count the top curated composites actually carry. Four
+ * per row makes the grid taller than it is wide, exactly as the cropped real
+ * render is, so the swap doesn't change the shape inside the card either.
+ *
+ * Shown only while the fetch is in flight; the abstract tile below is still what
+ * a failed or empty fetch settles on.
+ */
+const SKELETON_CHECKS = 20
+const SKELETON_PER_ROW = 4
+/* Size and pitch chosen so the 4×5 grid lands on even 2-unit gutters inside the
+ * card's 52-unit box: 4·8 + 3·2 = 38 wide at x=7, 5·8 + 4·2 = 48 tall at y=2. */
+const SKELETON_GLYPH = 8
+const SKELETON_PITCH = 10
+
+function PermutationSkeleton() {
+  return (
+    <span className="art art-perm-stack" aria-hidden="true">
+      {(['back', 'front'] as const).map(position => (
+        <span key={position} className={`perm-card perm-card--${position} perm-card--skeleton`}>
+          <svg viewBox="0 0 52 52" focusable="false">
+            {Array.from({ length: SKELETON_CHECKS }, (_, i) => (
+              <use
+                key={i}
+                href="#check-glyph"
+                x={7 + (i % SKELETON_PER_ROW) * SKELETON_PITCH}
+                y={2 + Math.floor(i / SKELETON_PER_ROW) * SKELETON_PITCH}
+                width={SKELETON_GLYPH}
+                height={SKELETON_GLYPH}
+              />
+            ))}
+          </svg>
+        </span>
+      ))}
+    </span>
   )
 }
 
