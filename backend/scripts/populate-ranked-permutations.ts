@@ -30,6 +30,7 @@ import {
   type CheckStruct,
   type CheckStructJSON,
 } from '../lib/engine.js'
+import { computeRankScore, isEligibleCheck } from '../lib/rankScore.js'
 
 // ─── Config ───────────────────────────────────────────────────────────────────
 
@@ -75,11 +76,9 @@ interface PermutationRow {
 
 // ─── Eligibility: low-band OR gradient ───────────────────────────────────────
 
-const LOW_BAND_NAMES = new Set(['Twenty', 'Ten', 'Five', 'One'])
 
 function isEligible(row: CheckRow): boolean {
-  return LOW_BAND_NAMES.has(row.color_band ?? '') ||
-    (row.gradient !== null && row.gradient !== 'None')
+  return isEligibleCheck(row.color_band, row.gradient)
 }
 
 /**
@@ -121,14 +120,6 @@ function weightedShuffle<T>(items: T[], weight: (t: T) => number): T[] {
     .map(t => ({ t, key: -Math.log(Math.random()) / weight(t) }))
     .sort((a, b) => a.key - b.key)
     .map(({ t }) => t)
-}
-
-// ─── rank_score: stored for potential future ordering ─────────────────────────
-
-function computeRankScore(structs: CheckStruct[]): number {
-  const gradientCount = structs.filter(s => s.gradient > 0).length
-  const rarityScore   = structs.reduce((sum, s) => sum + Math.max(0, s.colorBand - 2), 0)
-  return gradientCount * 4 + rarityScore
 }
 
 // ─── Compute one permutation row ─────────────────────────────────────────────
