@@ -3,6 +3,23 @@
 --
 -- Merges all_permutations into `permutations`, discriminated by tokenstr_count.
 --
+-- ⚠ DEPLOY ORDER: THIS MIGRATION MUST NOT BE APPLIED BEFORE THE FRONTEND THAT
+-- READS THE VIEWS IS LIVE.
+--
+-- Step 2 below moves 100k market rows into `permutations`. Any deployed build
+-- that still reads the base table directly — as usePermutationsDB.ts did at
+-- lines 255/262 before this change — will serve those market composites in the
+-- Token Works feed, where "Buy All 4" cannot work because sellTargetNFT only
+-- covers tokens the TokenStrategy contract holds.
+--
+-- This happened in production on 2026-08-14: the migration was applied while
+-- the frontend change was still an open PR, and roughly half the Token Works
+-- feed became market composites until the market rows were deleted again.
+-- Recovery was one DELETE only because all_permutations was still present.
+--
+-- Correct order: merge and deploy the frontend, confirm the new bundle is live,
+-- then apply this.
+--
 -- `permutations` is the target because it already carries the trait-search
 -- indexes (its unique constraint alone has 1.47M lifetime scans) and is the
 -- smaller rewrite. all_permutations is NOT dropped here — it stays a week as
