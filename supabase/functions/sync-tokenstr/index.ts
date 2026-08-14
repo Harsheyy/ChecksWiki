@@ -78,10 +78,9 @@ Deno.serve(async (req: Request) => {
     // ── 4. Remove tokens no longer in wallet ─────────────────────────────────
     for (const tokenId of toDelete) {
       console.log(`Deleting token ${tokenId} (no longer in wallet)`)
-      // all_permutations has FK constraints on all_checks — clean up first
-      await supabase.from('all_permutations').delete().or(
-        `keeper_1_id.eq.${tokenId},burner_1_id.eq.${tokenId},keeper_2_id.eq.${tokenId},burner_2_id.eq.${tokenId}`
-      )
+      // permutations has FK constraints on all_checks — clean up first. One
+      // table since the merge (064); both feeds previously took this same
+      // all-positions delete, so no source scoping is needed.
       await supabase.from('permutations').delete().or(
         `keeper_1_id.eq.${tokenId},burner_1_id.eq.${tokenId},keeper_2_id.eq.${tokenId},burner_2_id.eq.${tokenId}`
       )

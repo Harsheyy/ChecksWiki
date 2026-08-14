@@ -68,15 +68,21 @@ async function handlePayload(payload: AlchemyWebhookPayload): Promise<Response> 
 
       if (to.toLowerCase() === ZERO_ADDRESS) {
         // Burn: mark token as burned and clean up permutations
-        // all_permutations has FK constraints — clean it up before the checks row changes
+        // permutations has FK constraints — clean it up before the checks row
+        // changes. Since the merge (064) one table holds both feeds, so the two
+        // deletes are scoped by tokenstr_count to keep the per-source behaviour
+        // they had when these were separate tables: market rows go if the token
+        // appears in any position, Token Works rows only if it was a burner.
         await supabase
-          .from('all_permutations')
+          .from('permutations')
           .delete()
+          .eq('tokenstr_count', 0)
           .or(`keeper_1_id.eq.${tokenId},burner_1_id.eq.${tokenId},keeper_2_id.eq.${tokenId},burner_2_id.eq.${tokenId}`)
 
         await supabase
           .from('permutations')
           .delete()
+          .eq('tokenstr_count', 4)
           .or(`burner_1_id.eq.${tokenId},burner_2_id.eq.${tokenId}`)
 
         await supabase

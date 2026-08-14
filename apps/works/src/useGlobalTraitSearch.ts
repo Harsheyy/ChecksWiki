@@ -46,7 +46,7 @@ export function useGlobalTraitSearch() {
     try {
       // Count first — needed for the cap notice and to pick a random offset for shuffle
       const { count, error: countErr } = await applyTraitFilters(
-        supabase.from('permutations').select('*', { count: 'exact', head: true }),
+        supabase.from('tokenworks_permutations').select('*', { count: 'exact', head: true }),
         filters
       )
       if (countErr) throw countErr
@@ -56,7 +56,7 @@ export function useGlobalTraitSearch() {
       const offset = total > GLOBAL_TRAIT_LIMIT ? Math.floor(Math.random() * (total - GLOBAL_TRAIT_LIMIT)) : 0
 
       const { data, error } = await applyTraitFilters(
-        supabase.from('permutations').select(
+        supabase.from('tokenworks_permutations').select(
           'keeper_1_id, burner_1_id, keeper_2_id, burner_2_id, abcd_checks, abcd_color_band, abcd_gradient, abcd_speed, abcd_shift, total_cost'
         ),
         filters

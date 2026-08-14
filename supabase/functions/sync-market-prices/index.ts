@@ -5,7 +5,7 @@
  *   1. Fetch all active listings for the vv-checks-originals collection via OpenSea API
  *   2. Write the lowest ask per token into all_checks.eth_price
  *   3. Clear eth_price for tokens that are no longer listed
- *   4. Call sync_all_listed_permutations() to refresh is_all_listed on all_permutations
+ *   4. Call sync_all_listed_permutations() to refresh is_all_listed on the market rows of `permutations` (tokenstr_count = 0)
  *
  * Deploy:   supabase functions deploy sync-market-prices
  * Schedule: supabase/migrations/025_cron_auth.sql (pg_cron, hourly at :15)
@@ -96,7 +96,7 @@ Deno.serve(async (req: Request) => {
       else cleared += batch.length
     }
 
-    // ── 6. Sync is_all_listed on all_permutations ─────────────────────────────
+    // ── 6. Sync is_all_listed on the market rows of permutations ─────────────
     const { error: syncErr } = await supabase.rpc('sync_all_listed_permutations')
     if (syncErr) console.warn('sync_all_listed_permutations error:', syncErr.message)
     else console.log('is_all_listed synced')

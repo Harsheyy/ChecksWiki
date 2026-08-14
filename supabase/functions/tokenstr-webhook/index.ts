@@ -79,12 +79,9 @@ async function handlePayload(payload: AlchemyWebhookPayload): Promise<Response> 
       } else if (from === TOKENSTR_WALLET) {
         // Token left our wallet — delete and clean up permutations
         console.log(`Token ${tokenId} left TokenStrategy wallet — deleting.`)
-        // all_permutations has FK constraints on all_checks — clean up first
-        await supabase
-          .from('all_permutations')
-          .delete()
-          .or(`keeper_1_id.eq.${tokenId},burner_1_id.eq.${tokenId},keeper_2_id.eq.${tokenId},burner_2_id.eq.${tokenId}`)
-
+        // permutations has FK constraints on all_checks — clean up first. One
+        // table since the merge (064); both feeds previously took this same
+        // all-positions delete, so no source scoping is needed.
         await supabase
           .from('permutations')
           .delete()

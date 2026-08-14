@@ -77,7 +77,7 @@ const PERM_COLUMNS =
 async function fetchGradientComposites(db: Db, limit: number): Promise<PermRowBasic[]> {
   const read = async (offset: number) => {
     const { data, error } = await db
-      .from('permutations')
+      .from('tokenworks_permutations')
       .select(PERM_COLUMNS)
       .neq('abcd_gradient', 'None')
       .order('rand_key')
@@ -124,9 +124,12 @@ async function fetchCuratedTokenIds(db: Db, limit: number): Promise<number[]> {
 // (feed mid-swap, network failure), the backdrop fills out with arbitrary
 // permutations instead of rendering a half-empty wall.
 async function fetchAnyComposites(db: Db, limit: number): Promise<PermRowBasic[]> {
+  // Through the view, not the base table: since the merge (064) `permutations`
+  // holds both feeds, and the 90k offset below assumes the Token Works half's
+  // row count.
   const offset = Math.floor(Math.random() * 90_000)
   const { data, error } = await db
-    .from('permutations')
+    .from('tokenworks_permutations')
     .select(PERM_COLUMNS)
     .order('rand_key')
     .range(offset, offset + limit - 1)
