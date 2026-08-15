@@ -4,9 +4,10 @@ import type { PermutationResult } from '../useAllPermutations'
 
 export interface LikeInfo {
   isLiked: boolean
-  likeCount?: number   // only passed on curated page
-  alwaysShow?: boolean // curated page: show heart without hover
-  canLike?: boolean    // false = show "connect wallet" tooltip, no-op on click
+  likeCount?: number     // undefined = nobody has liked this recipe yet
+  firstCurator?: string  // wallet of the earliest liker; undefined until liked
+  alwaysShow?: boolean   // show heart without hover (curated page, or any liked card)
+  canLike?: boolean      // false = show "connect wallet" tooltip, no-op on click
   onLike: () => void
 }
 
@@ -59,7 +60,8 @@ export function PermutationCard({ result, visible, onClick, likeInfo }: Permutat
           aria-label={likeInfo.canLike === false ? 'Connect wallet to curate' : likeInfo.isLiked ? 'Unlike' : 'Like'}
         >
           {likeInfo.isLiked ? '♥' : '♡'}
-          {likeInfo.likeCount !== undefined && (
+          {/* A "0" next to an empty heart says nothing the empty heart didn't. */}
+          {!!likeInfo.likeCount && (
             <span className="perm-card-heart-count">{likeInfo.likeCount}</span>
           )}
         </div>

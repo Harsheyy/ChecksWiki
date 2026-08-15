@@ -11,6 +11,7 @@ import type { Attribute, CardState, CheckStruct } from '../utils'
 import type { PermutationResult } from '../useAllPermutations'
 import { generateSVGJS } from '../checksArtJS'
 import { fromJSON } from '../usePermutationsDB'
+import { useEnsDisplayName } from '../useEnsResolver'
 
 const TOKEN_STRATEGY_URL = 'https://www.tokenstrategy.com/strategies/0x2090dc81f42f6ddd8deace0d3c3339017417b0dc'
 
@@ -22,6 +23,20 @@ interface TreePanelProps {
   hideBuy?: boolean
   likeInfo?: LikeInfo
   tokenPriceMap?: Map<string, bigint>
+}
+
+/**
+ * "Curated by vv.eth" — credits whoever liked this recipe first. Its own
+ * component so the ENS lookup sits behind the `firstCurator` check rather than
+ * running a hook on every panel, curated or not.
+ */
+function CuratedBy({ wallet }: { wallet: string }) {
+  const name = useEnsDisplayName(wallet)
+  return (
+    <div className="tree-panel-curator" title={wallet}>
+      Curated by <span className="tree-panel-curator-name">{name}</span>
+    </div>
+  )
 }
 
 function cardProps(card: CardState, svgOverride?: string, attrsOverride?: Attribute[]) {
@@ -219,6 +234,7 @@ export function TreePanel({ result, ids, onClose, dbMode, hideBuy, likeInfo, tok
             <span className="tree-panel-id-chip">#{id2}</span>
             <span className="tree-panel-id-chip">#{id3}</span>
           </div>
+          {likeInfo?.firstCurator && <CuratedBy wallet={likeInfo.firstCurator} />}
         </div>
         <div className="tree-panel-header-actions">
           {isMintable ? (
@@ -254,7 +270,7 @@ export function TreePanel({ result, ids, onClose, dbMode, hideBuy, likeInfo, tok
               aria-label={likeInfo.canLike === false ? 'Connect wallet to curate' : likeInfo.isLiked ? 'Unlike' : 'Like'}
             >
               {likeInfo.isLiked ? '♥' : '♡'}
-              {likeInfo.likeCount !== undefined && (
+              {!!likeInfo.likeCount && (
                 <span className="tree-panel-like-count">{likeInfo.likeCount}</span>
               )}
             </button>

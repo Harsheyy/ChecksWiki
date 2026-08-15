@@ -25,12 +25,19 @@ interface CuratedRow {
   like_count: number
   user_liked: boolean
   first_liked_at: string
+  // Optional so a frontend that ships ahead of migration 067 degrades to "no
+  // attribution" instead of throwing — see the 2026-08-14 deploy-order
+  // incident. Migration first, frontend second; this is the safety net.
+  first_curator?: string | null
+  first_curated_at?: string | null
 }
 
 export interface CuratedPermutationResult extends PermutationResult {
   outputId: number
   likeCount: number
   userLiked: boolean
+  /** Lowercased wallet of the earliest remaining liker — who found this first. */
+  firstCurator?: string
 }
 
 function buildCuratedResult(row: CuratedRow): CuratedPermutationResult | null {
@@ -135,7 +142,13 @@ function buildCuratedResult(row: CuratedRow): CuratedPermutationResult | null {
       },
     }
 
-    return { ...base, outputId: row.id, likeCount: row.like_count, userLiked: row.user_liked }
+    return {
+      ...base,
+      outputId:     row.id,
+      likeCount:    row.like_count,
+      userLiked:    row.user_liked,
+      firstCurator: row.first_curator?.toLowerCase(),
+    }
   } catch {
     return null
   }

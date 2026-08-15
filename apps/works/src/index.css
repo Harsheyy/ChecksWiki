@@ -1101,6 +1101,20 @@ body {
   padding: 0.1rem 0.4rem;
 }
 
+/* Attribution sits under the recipe ids: present, but never competing with
+   them or with the mint button for attention. */
+.tree-panel-curator {
+  font-size: 0.68rem;
+  color: #666;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tree-panel-curator-name {
+  color: #aaa;
+}
+
 .tree-panel-header-sep {
   font-size: 0.7rem;
   color: #555;
