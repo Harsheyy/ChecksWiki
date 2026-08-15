@@ -17,6 +17,7 @@ import { useWalletTracking } from './useWalletTracking'
 import { useCuratedOutputs, type CuratedPermutationResult } from './useCuratedOutputs'
 import { useMyLikedKeys, likedKey } from './useMyLikedKeys'
 import { useLikeSummaries } from './useLikeSummaries'
+import { useEnsNames, shortenAddress } from './useEnsResolver'
 import type { LikeInfo } from './components/PermutationCard'
 import { SearchPage } from './components/SearchPage'
 import { useAllChecksPermutations } from './useAllChecksPermutations'
@@ -153,6 +154,14 @@ export default function App() {
   const { likedKeys, setLikedKeys } = useMyLikedKeys(address?.toLowerCase())
   const { summaries, setSummaries, refresh: refreshSummaries } = useLikeSummaries(dbMode)
 
+  // Resolved once over the distinct curator set (a handful of wallets across
+  // every like), not per card — the grid renders hundreds of cards.
+  const curatorWallets = useMemo(
+    () => [...summaries.values()].map(s => s.firstCurator).filter((w): w is string => !!w),
+    [summaries]
+  )
+  const curatorNames = useEnsNames(curatorWallets)
+
   useEffect(() => {
     if (!dbMode || viewMode !== 'curated') return
     loadCurated(filters, walletOnly, address?.toLowerCase())
@@ -273,6 +282,13 @@ export default function App() {
     refreshSummaries()
   }
 
+  // Lazy import keeps AppKit's ~1.6 MB modal chunk out of the entry bundle —
+  // see the note atop appkit.ts.
+  async function openConnectModal() {
+    const { openWalletModal } = await import('./appkit')
+    await openWalletModal('Connect')
+  }
+
   function getLikeInfo(result: PermutationResult, source: 'explore' | 'curated' | 'search' | 'patterns' = viewMode as 'explore' | 'curated' | 'search'): LikeInfo | undefined {
     if (!dbMode) return undefined
     const isCurated = source === 'curated'
@@ -280,17 +296,21 @@ export default function App() {
     if (!k1 || !b1 || !k2 || !b2) return undefined
     const key = likedKey(k1, b1, k2, b2)
     const summary = summaries.get(key)
+    const curator = summary?.firstCurator
     return {
       isLiked: likedKeys.has(key),
       // Counts everywhere, not just on the curated page: seeing that others
       // already found a recipe is the point of the count.
       likeCount:    summary?.likeCount ?? (isCurated ? 0 : undefined),
-      firstCurator: summary?.firstCurator,
+      firstCurator: curator,
+      curatorLabel: curator ? curatorNames.get(curator) ?? shortenAddress(curator) : undefined,
       // Curated cards keep the heart pinned; elsewhere a card that already has
       // likes shows it too, so a found recipe reads as found without a hover.
       alwaysShow: isCurated || (summary?.likeCount ?? 0) > 0,
       canLike:    isConnected,
-      onLike:     isConnected ? () => handleToggleLike(result, source) : () => {},
+      // Disconnected is no longer a dead click — it's the natural moment to ask
+      // for a wallet, the same way TreePanel's mint button does.
+      onLike: isConnected ? () => handleToggleLike(result, source) : openConnectModal,
     }
   }
 

@@ -6,8 +6,9 @@ export interface LikeInfo {
   isLiked: boolean
   likeCount?: number     // undefined = nobody has liked this recipe yet
   firstCurator?: string  // wallet of the earliest liker; undefined until liked
+  curatorLabel?: string  // that wallet's ENS name, or its shortened address
   alwaysShow?: boolean   // show heart without hover (curated page, or any liked card)
-  canLike?: boolean      // false = show "connect wallet" tooltip, no-op on click
+  canLike?: boolean      // false = disconnected; clicking opens the wallet modal
   onLike: () => void
 }
 
@@ -54,15 +55,24 @@ export function PermutationCard({ result, visible, onClick, likeInfo }: Permutat
       )}
       {likeInfo && (
         <div
-          className={`perm-card-heart${likeInfo.alwaysShow ? ' perm-card-heart--always' : ''}${likeInfo.isLiked ? ' perm-card-heart--liked' : ''}${likeInfo.canLike === false ? ' perm-card-heart--no-connect' : ''}`}
+          // The connect prompt only renders where there's no curator to name —
+          // attribution is the more useful thing to say about a found recipe.
+          className={`perm-card-heart${likeInfo.alwaysShow ? ' perm-card-heart--always' : ''}${likeInfo.isLiked ? ' perm-card-heart--liked' : ''}${likeInfo.canLike === false && !likeInfo.curatorLabel ? ' perm-card-heart--no-connect' : ''}`}
           onClick={handleHeartClick}
           role="button"
-          aria-label={likeInfo.canLike === false ? 'Connect wallet to curate' : likeInfo.isLiked ? 'Unlike' : 'Like'}
+          aria-label={
+            likeInfo.curatorLabel
+              ? `Curated by ${likeInfo.curatorLabel}. ${likeInfo.canLike === false ? 'Connect wallet to curate' : likeInfo.isLiked ? 'Unlike' : 'Like'}`
+              : likeInfo.canLike === false ? 'Connect wallet to curate' : likeInfo.isLiked ? 'Unlike' : 'Like'
+          }
         >
           {likeInfo.isLiked ? '♥' : '♡'}
           {/* A "0" next to an empty heart says nothing the empty heart didn't. */}
           {!!likeInfo.likeCount && (
             <span className="perm-card-heart-count">{likeInfo.likeCount}</span>
+          )}
+          {likeInfo.curatorLabel && (
+            <span className="perm-card-heart-tip">Curated by {likeInfo.curatorLabel}</span>
           )}
         </div>
       )}
