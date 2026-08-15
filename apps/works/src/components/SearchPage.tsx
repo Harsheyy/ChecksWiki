@@ -18,6 +18,7 @@ import { useExplorePermutations } from '../useExplorePermutations'
 import { useMyChecks } from '../useMyChecks'
 import { useMyCheckPermutations } from '../useMyCheckPermutations'
 import { useEnsResolver, isEnsName } from '../useEnsResolver'
+import { useShuffleCooldown } from '../useShuffleCooldown'
 import { useGlobalTraitSearch } from '../useGlobalTraitSearch'
 import { useBackgroundPermutations } from '../useBackgroundPermutations'
 import { isValidAddress } from '../utils'
@@ -397,10 +398,16 @@ export function SearchPage({ getLikeInfo }: SearchPageProps) {
   }
 
   // ── Shuffle ────────────────────────────────────────────────────────────
+  // Shares one deadline with the feed's shuffle, so a user can't sidestep the
+  // limit by hopping between Search and the feed.
+  const { cooldown: shuffleCooldown, start: startShuffleCooldown } = useShuffleCooldown()
+
   function handleShuffle() {
+    if (isLoading || shuffleCooldown > 0) return
     if (activeMode === 'ids') idSearch.shuffle()
     else if (activeMode === 'wallet') walletPerms.shuffle()
     else if (activeMode === null) global.run(filters) // re-fetch reshuffles via rand_key + offset
+    startShuffleCooldown()
   }
 
   // ── Choose results source ──────────────────────────────────────────────
@@ -669,8 +676,13 @@ export function SearchPage({ getLikeInfo }: SearchPageProps) {
               </span>
             )}
           </span>
-          <button type="button" className="filter-shuffle" onClick={handleShuffle} disabled={isLoading}>
-            ↻ Shuffle
+          <button
+            type="button"
+            className="filter-shuffle"
+            onClick={handleShuffle}
+            disabled={isLoading || shuffleCooldown > 0}
+          >
+            {shuffleCooldown > 0 ? `↻ ${shuffleCooldown}s` : '↻ Shuffle'}
           </button>
         </div>
       )}
