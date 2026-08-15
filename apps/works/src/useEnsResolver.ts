@@ -1,5 +1,5 @@
 // apps/works/src/useEnsResolver.ts
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, useMemo } from 'react'
 import { createPublicClient, http } from 'viem'
 import { normalize } from 'viem/ens'
 import { mainnet } from 'viem/chains'
@@ -98,26 +98,32 @@ export async function reverseEnsName(address: string): Promise<string> {
 }
 
 /**
- * Display label for a single wallet. Renders the shortened address
- * immediately, then swaps in the ENS name once it resolves.
+ * Display labels for a set of wallets, as a Map keyed by lowercased address.
+ *
+ * The grid renders hundreds of cards over a handful of distinct curators, so
+ * resolution belongs here — once, over the distinct set — rather than in a hook
+ * inside each card. Missing keys are simply absent; callers fall back to
+ * shortenAddress().
  */
-export function useEnsDisplayName(address: string | null | undefined): string {
-  const key = address?.toLowerCase() ?? ''
-  // State carries its own key so the label is derived during render rather
-  // than reset by an effect — a resolved name for the *previous* address must
-  // never be shown against the current one.
-  const [resolved, setResolved] = useState<{ key: string; name: string } | null>(null)
+export function useEnsNames(addresses: string[]): Map<string, string> {
+  // Sorted join, not the array: a new array identity every render would
+  // re-run the effect on each parent render even when the set is unchanged.
+  const key = useMemo(
+    () => [...new Set(addresses.map(a => a.toLowerCase()))].sort().join(','),
+    [addresses]
+  )
+  const [names, setNames] = useState<Map<string, string>>(new Map())
 
   useEffect(() => {
     if (!key) return
+    const wallets = key.split(',')
     let cancelled = false
-    reverseEnsName(key).then(name => { if (!cancelled) setResolved({ key, name }) })
+    Promise.all(wallets.map(async w => [w, await reverseEnsName(w)] as const))
+      .then(pairs => { if (!cancelled) setNames(new Map(pairs)) })
     return () => { cancelled = true }
   }, [key])
 
-  if (!key) return ''
-  if (resolved?.key === key) return resolved.name
-  return _reverseCache.get(key) ?? shortenAddress(key)
+  return names
 }
 
 export interface EnsResolverState {

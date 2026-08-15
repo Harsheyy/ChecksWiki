@@ -918,11 +918,16 @@ body {
   background: #000;
   border: 1px solid transparent;
   border-radius: 3px;
-  overflow: hidden;
+  /* Visible, not hidden: the curator tooltip is wider than the 160px card and
+     was being clipped. Clipping moved onto the children that actually need it
+     (.perm-card-svg, the gloss ::after) so corners stay rounded. */
+  overflow: visible;
   position: relative;
   transition: border-color 0.1s;
 }
-.perm-card:hover { border-color: #444; }
+/* z-index lifts the hovered card over later siblings, so its tooltip isn't
+   painted under the next card in the grid. */
+.perm-card:hover { border-color: #444; z-index: 5; }
 
 .perm-card-spacer {
   width: 160px;
@@ -955,6 +960,10 @@ body {
 .perm-card-svg {
   width: 100%;
   height: 100%;
+  /* Was inherited from .perm-card's overflow:hidden before the tooltip needed
+     to escape the card; kept here so the art still clips to rounded corners. */
+  overflow: hidden;
+  border-radius: 3px;
 }
 .perm-card-svg svg {
   width: 100%;
@@ -988,9 +997,9 @@ body {
   font-size: 0.7rem;
   color: inherit;
 }
-.perm-card-heart--no-connect { cursor: default; }
-.perm-card-heart--no-connect::after {
-  content: 'Connect wallet to curate';
+/* Curator attribution on hover. Shares the tooltip treatment below rather than
+   inventing a second one — it's the same affordance in the same corner. */
+.perm-card-heart-tip {
   position: absolute;
   top: calc(100% + 5px);
   right: 0;
@@ -1000,8 +1009,28 @@ body {
   padding: 0.3rem 0.5rem;
   font-size: 0.68rem;
   color: #bbb;
-  white-space: normal;
-  max-width: 120px;
+  white-space: nowrap;
+  pointer-events: none;
+  display: none;
+  z-index: 10;
+}
+.perm-card-heart:hover .perm-card-heart-tip { display: block; }
+
+/* Disconnected still opens the wallet modal, so the pointer stays honest. */
+.perm-card-heart--no-connect::after {
+  /* \A is an explicit line break: relying on max-width to wrap this broke it
+     across four lines. `pre` keeps it at exactly the two we want. */
+  content: 'Connect wallet\Ato curate';
+  white-space: pre;
+  position: absolute;
+  top: calc(100% + 5px);
+  right: 0;
+  background: #1c1c1c;
+  border: 1px solid #3a3a3a;
+  border-radius: 3px;
+  padding: 0.3rem 0.5rem;
+  font-size: 0.68rem;
+  color: #bbb;
   text-align: center;
   pointer-events: none;
   display: none;
@@ -1020,6 +1049,7 @@ body {
     content: '';
     position: absolute;
     inset: 0;
+    border-radius: 3px;
     background: linear-gradient(
       135deg,
       rgba(255, 255, 255, 0.09) 0%,
