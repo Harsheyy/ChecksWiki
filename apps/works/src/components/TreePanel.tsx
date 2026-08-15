@@ -184,7 +184,10 @@ export function TreePanel({ result, ids, onClose, dbMode, hideBuy, likeInfo, tok
   const buttonLabel = (() => {
     if (pricesStillLoading) return 'Loading…'
     if (!allListed) return `${listedCount}/4 tokens listed`
-    if (!isConnected) return 'Connect wallet to mint'
+    // Disconnected deliberately falls through to the priced label rather than
+    // returning a connect prompt: `quote`'s enabled flag doesn't include
+    // isConnected, so wagmi resolves it through the public client and the
+    // price is real without a wallet. The connect prompt moves to the tooltip.
     if (quoteLoading) return 'Loading price…'
     if (tokensNotListed) return 'Tokens not available'
     if (isSigning) return 'Confirm in wallet…'
@@ -194,8 +197,12 @@ export function TreePanel({ result, ids, onClose, dbMode, hideBuy, likeInfo, tok
     return 'Mint Recipe'
   })()
 
-  // Disconnected stays clickable — the button becomes a connect prompt
-  const buttonDisabled = pricesStillLoading || !allListed || (isConnected && (quoteLoading || isSigning || isMining || isMined || !totalCost || tokensNotListed || insufficientBalance))
+  // Disconnected stays clickable — clicking opens the wallet modal, and the
+  // tooltip says so. tokensNotListed sits outside the isConnected group: it
+  // comes from the wallet-independent quote, and now that a disconnected user
+  // can read "Tokens not available" on the button, that label shouldn't invite
+  // a click. The rest are genuinely wallet-dependent.
+  const buttonDisabled = pricesStillLoading || !allListed || tokensNotListed || (isConnected && (quoteLoading || isSigning || isMining || isMined || !totalCost || insufficientBalance))
 
   async function handleMintOrConnect() {
     if (!allListed) return
@@ -236,9 +243,11 @@ export function TreePanel({ result, ids, onClose, dbMode, hideBuy, likeInfo, tok
                 {buttonLabel}
               </button>
               <div className={`tree-panel__mint-tooltip${insufficientBalance ? ' tree-panel__mint-tooltip--warning' : ''}`}>
-                {insufficientBalance && ethShortfall
-                  ? `Need ${trimEth(ethShortfall)} more ETH`
-                  : 'All minting includes a flat 0.005 ETH fee'}
+                {!isConnected
+                  ? 'Connect wallet to mint'
+                  : insufficientBalance && ethShortfall
+                    ? `Need ${trimEth(ethShortfall)} more ETH`
+                    : 'All minting includes a flat 0.005 ETH fee'}
               </div>
             </span>
           ) : (
