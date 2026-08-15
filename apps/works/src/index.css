@@ -886,6 +886,85 @@ body {
   top: 88px;
 }
 
+/* ─── Loading banner ──────────────────────────────────────────
+   Same 32px slot and geometry as the error banner (and the same
+   grid-viewport offset), so the two are interchangeable in the layout. This
+   replaces the "Loading…" that used to sit in the navbar's centre slot. */
+.loading-banner {
+  position: fixed;
+  top: 48px;
+  left: 0; right: 0;
+  height: 32px;
+  background: #10161c;
+  border-bottom: 1px solid #1e2a36;
+  color: #7d94a8;
+  font-size: 0.75rem;
+  font-family: inherit;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 28px;
+  z-index: 40;
+}
+
+.loading-banner--below-filter {
+  top: 88px;
+}
+
+/* A determinate bar would be a lie — neither feed reports progress. This just
+   says "still working". */
+.loading-banner__bar {
+  width: 84px;
+  height: 2px;
+  background: #1e2a36;
+  border-radius: 1px;
+  overflow: hidden;
+}
+
+.loading-banner__bar::after {
+  content: '';
+  display: block;
+  width: 40%;
+  height: 100%;
+  background: #4a6a85;
+  border-radius: 1px;
+  animation: loading-banner-slide 1.4s ease-in-out infinite;
+}
+
+@keyframes loading-banner-slide {
+  0%   { transform: translateX(-100%); }
+  100% { transform: translateX(250%); }
+}
+
+/* ─── Feed skeleton ───────────────────────────────────────────
+   Greyscale stand-ins while a feed loads. */
+/* Geometry copied from .perm-card so a tile occupies exactly the footprint the
+   real card will, and the swap on load moves nothing. */
+.feed-skeleton__tile {
+  width: 160px;
+  height: 160px;
+  background: #000;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+/* Grey stands in for the colour the real checks carry. */
+.feed-skeleton__checks {
+  fill: #2e2e2e;
+  animation: feed-skeleton-pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes feed-skeleton-pulse {
+  0%, 100% { opacity: 0.35; }
+  50%      { opacity: 0.9; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .feed-skeleton__checks { animation: none; opacity: 0.7; }
+  .loading-banner__bar::after { animation: none; width: 100%; }
+}
+
 /* ─── Grid viewport ───────────────────────────────────────── */
 .grid-viewport {
   position: fixed;

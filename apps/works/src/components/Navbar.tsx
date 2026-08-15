@@ -82,11 +82,10 @@ export function Navbar({ ids, loading, onIdsChange, onPreview, dbMode, viewMode,
         Checks Wiki
       </a>
       <div className="nav-center">
-        {dbMode ? (
-          <span className="nav-db-status">
-            {loading ? 'Loading…' : ''}
-          </span>
-        ) : (
+        {/* dbMode's loading state lives in the loading banner now — the navbar
+            slot held a bare "Loading…" over an otherwise black page. Chain mode
+            keeps its form, where `loading` still disables the submit. */}
+        {dbMode ? null : (
           <form onSubmit={handleSubmit} aria-label="form">
             <input
               type="text"
