@@ -2,6 +2,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
 import type { Attribute } from '../utils'
 import type { PermutationResult } from '../useAllPermutations'
+import { useShuffleCooldown } from '../useShuffleCooldown'
 
 export interface Filters {
   checks: string
@@ -227,10 +228,8 @@ interface FilterBarProps {
   onFeedSourceChange?: (v: 'token-works' | 'opensea') => void
 }
 
-const SHUFFLE_COOLDOWN = 60  // seconds
-
 export function FilterBar({ filters, onChange, visible, onShuffle, permutations, curatedMode, walletOnly, onWalletOnlyChange, isConnected, hideIdFilter, exploreMode, exploreRaw = '', onExploreRawChange, onExploreSearch, onExploreClear, exploreLoading, exploreError, exploreSearched, priceRange, feedSource, onFeedSourceChange }: FilterBarProps) {
-  const [cooldown, setCooldown] = useState(0)
+  const { cooldown, start: startCooldown } = useShuffleCooldown()
   const [panelOpen, setPanelOpen] = useState(false)
 
   function submitExplore() {
@@ -246,12 +245,6 @@ export function FilterBar({ filters, onChange, visible, onShuffle, permutations,
 
   const exploreIdCount = exploreRaw
     .split(',').map(s => s.trim()).filter(s => /^\d+$/.test(s)).length
-
-  useEffect(() => {
-    if (cooldown <= 0) return
-    const id = setInterval(() => setCooldown(s => s - 1), 1000)
-    return () => clearInterval(id)
-  }, [cooldown])
 
   // Close panel on Escape
   useEffect(() => {
@@ -346,7 +339,7 @@ export function FilterBar({ filters, onChange, visible, onShuffle, permutations,
   function handleShuffle() {
     if (!onShuffle || cooldown > 0) return
     onShuffle()
-    setCooldown(SHUFFLE_COOLDOWN)
+    startCooldown()
   }
 
   const isActive = hasActiveFilters(filters)
