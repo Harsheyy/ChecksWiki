@@ -25,6 +25,8 @@ import { useSiweSession } from '../useSiweSession'
 import { chargeCredits } from '../chargeCredits'
 import { useCreditBalance } from '../useCreditBalance'
 import { usePricing } from '../usePricing'
+import { useTransientMessage } from '../useTransientMessage'
+import { TransientBanner } from './TransientBanner'
 import { FundingPrompt } from './FundingPrompt'
 import { ConnectToSearchButton } from './ConnectToSearchButton'
 import type { PermutationResult } from '../useAllPermutations'
@@ -156,7 +158,7 @@ export function SearchPage({ getLikeInfo }: SearchPageProps) {
   const [activeMode, setActiveMode] = useState<SearchInputMode | null>(null)
   const [resolvedWallet, setResolvedWallet] = useState<string | undefined>(undefined)
   const [resolvedWalletLabel, setResolvedWalletLabel] = useState<string>('')
-  const [submitError, setSubmitError] = useState<string>('')
+  const [submitError, setSubmitError] = useTransientMessage()
 
   // ── Background art ────────────────────────────────────────────────────
   const { svgs: bgSvgs, loading: bgLoading } = useBackgroundPermutations()
@@ -227,7 +229,7 @@ export function SearchPage({ getLikeInfo }: SearchPageProps) {
     }
     credits.refresh()
     return true
-  }, [isConnected, address, siwe, credits, prices])
+  }, [isConnected, address, siwe, credits, prices, setSubmitError])
 
   // Filters that were charged for and searched most recently, via either
   // handleSubmit's initial charge or the debounced refine effect below.
@@ -301,7 +303,7 @@ export function SearchPage({ getLikeInfo }: SearchPageProps) {
     } finally {
       submittingRef.current = false
     }
-  }, [isConnected, address, chargeForSearchQuery, mode, canSubmit, canSubmitGlobal, idsParsed, walletTrim, walletValid, filters, idSearch, ensResolver, global])
+  }, [isConnected, address, chargeForSearchQuery, mode, canSubmit, canSubmitGlobal, idsParsed, walletTrim, walletValid, filters, idSearch, ensResolver, global, setSubmitError])
 
   // Re-run + re-charge the global query when filters change after first
   // submit (live refine). Debounced ~1.5s after the last filter change so
@@ -373,7 +375,7 @@ export function SearchPage({ getLikeInfo }: SearchPageProps) {
     } finally {
       recipeChargingRef.current = false
     }
-  }, [isConnected, address, siwe, credits, prices, activeMode, resolvedWallet])
+  }, [isConnected, address, siwe, credits, prices, activeMode, resolvedWallet, setSubmitError])
 
   // ── Edit / clear ───────────────────────────────────────────────────────
   function handleEdit() {
@@ -673,9 +675,7 @@ export function SearchPage({ getLikeInfo }: SearchPageProps) {
         </div>
       )}
 
-      {errorBanner && (
-        <div className="error-banner">{errorBanner}</div>
-      )}
+      <TransientBanner message={errorBanner} className="error-banner" />
 
       {emptyMessage && (
         <div style={{ textAlign: 'center', padding: '4rem 1rem', color: '#666' }}>
