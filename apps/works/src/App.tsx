@@ -20,6 +20,7 @@ import { useLikeSummaries } from './useLikeSummaries'
 import { useEnsNames, shortenAddress } from './useEnsResolver'
 import type { LikeInfo } from './components/PermutationCard'
 import { SearchPage } from './components/SearchPage'
+import { FeedSkeleton } from './components/FeedSkeleton'
 import { useAllChecksPermutations } from './useAllChecksPermutations'
 import { useSiweSession } from './useSiweSession'
 import { chargeCredits } from './chargeCredits'
@@ -473,15 +474,24 @@ export default function App() {
   const visibleCount = showFlags.filter(Boolean).length
   const visiblePermutations = permutations.filter((_, i) => showFlags[i])
 
-  const showFilters = isCuratedMode
-    ? curatedState.outputs.length > 0 || curatedState.loading
-    : isExploreMode
-      ? feedPermutations.length > 0 || isLoading || feedSource === 'opensea'
-      : permutations.length > 0
-
   const navbarError = dbMode
     ? (dbState.error || allChecksState.error || '')
     : (validationError || (!hasAlchemyKey() ? 'VITE_ALCHEMY_API_KEY not set in frontend/.env' : ''))
+
+  // The skeleton stands in only for a *first* load with nothing to show. Once
+  // there are results, a filter change keeps them on screen rather than
+  // replacing a populated grid with placeholders.
+  const showSkeleton = dbMode && isLoading && permutations.length === 0
+  // Errors take the banner slot when both want it — a failure outranks a wait.
+  const showLoadingBanner = showSkeleton && !navbarError
+
+  // Hidden under the skeleton: the filters describe results that don't exist
+  // yet, and every control in them is a no-op until the feed lands.
+  const showFilters = !showSkeleton && (isCuratedMode
+    ? curatedState.outputs.length > 0 || curatedState.loading
+    : isExploreMode
+      ? feedPermutations.length > 0 || isLoading || feedSource === 'opensea'
+      : permutations.length > 0)
 
   return (
     <>
@@ -522,6 +532,15 @@ export default function App() {
               {recipeGateError}
             </div>
           )}
+          {showLoadingBanner && (
+            <div
+              className={`loading-banner${showFilters ? ' loading-banner--below-filter' : ''}`}
+              role="status"
+            >
+              <span className="loading-banner__bar" aria-hidden="true" />
+              Loading {isCuratedMode ? 'curated checks' : feedSource === 'opensea' ? 'OpenSea permutations' : 'Token Works permutations'}…
+            </div>
+          )}
           {showFilters && (
             <FilterBar
               key={'default'}
@@ -550,6 +569,13 @@ export default function App() {
               No fully purchasable combos right now — prices refresh hourly as listings change on OpenSea.
             </div>
           )}
+          {showSkeleton ? (
+            <FeedSkeleton
+              viewportClass={`grid-viewport${
+                showFilters ? ' grid-viewport--with-filters' : ''
+              }${(navbarError || showLoadingBanner) ? ' grid-viewport--with-error' : ''}`}
+            />
+          ) : (
           <InfiniteGrid
             permutations={permutations}
             ids={ids}
@@ -566,7 +592,10 @@ export default function App() {
             disableLoop={isCuratedMode}
             onBeforeSelect={isCuratedMode ? chargeForRecipeView : undefined}
           />
-          {(dbMode && isLoading) && (
+          )}
+          {/* The corner chip is for a background refresh over results already on
+              screen. During a first load the skeleton and banner say it better. */}
+          {(dbMode && isLoading && !showSkeleton) && (
             <div style={{
               position: 'fixed', bottom: '1rem', right: '1rem',
               background: '#1a1a1a', border: '1px solid #333', borderRadius: '3px',
