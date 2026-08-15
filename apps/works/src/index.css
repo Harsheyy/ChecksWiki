@@ -963,7 +963,50 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .feed-skeleton__checks { animation: none; opacity: 0.7; }
   .loading-banner__bar::after { animation: none; width: 100%; }
+
+  /* Near-zero rather than `none`: TransientBanner unmounts on animationend,
+     and `animation: none` never fires one — the banner would stick
+     permanently for exactly the users who opted out of motion. */
+  .error-banner.is-entering,   .error-banner.is-leaving,
+  .pattern-status.is-entering, .pattern-status.is-leaving {
+    animation-duration: 1ms;
+  }
 }
+
+/* ─── Banner / status enter + exit ────────────────────────────
+   Paired with TransientBanner, which keeps the element mounted through the
+   exit so `banner-out` has something to play on.
+
+   Animations rather than transitions: the entrance has to run on mount, and a
+   transition needs a prior frame to move away from. Entry decelerates into
+   place (ease-out-quart) and exit accelerates away (ease-in) — no overshoot,
+   since an error message springing past its resting position reads as playful
+   at exactly the wrong moment. */
+@keyframes banner-in {
+  from { opacity: 0; transform: translateY(-100%); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes banner-out {
+  from { opacity: 1; transform: none; }
+  to   { opacity: 0; transform: translateY(-100%); }
+}
+
+.error-banner.is-entering { animation: banner-in  220ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.error-banner.is-leaving  { animation: banner-out 180ms cubic-bezier(0.4, 0, 1, 1)     both; }
+
+/* The inline pattern status sits in flow, not pinned under the navbar, so it
+   fades on a short offset instead of sliding a full height out of frame. */
+@keyframes status-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes status-out {
+  from { opacity: 1; transform: none; }
+  to   { opacity: 0; transform: translateY(-4px); }
+}
+
+.pattern-status.is-entering { animation: status-in  200ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.pattern-status.is-leaving  { animation: status-out 160ms cubic-bezier(0.4, 0, 1, 1)     both; }
 
 /* ─── Grid viewport ───────────────────────────────────────── */
 .grid-viewport {

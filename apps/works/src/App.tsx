@@ -27,6 +27,8 @@ import { chargeCredits } from './chargeCredits'
 import { useCreditBalance } from './useCreditBalance'
 import { usePricing } from './usePricing'
 import { FundingPrompt } from './components/FundingPrompt'
+import { useTransientMessage } from './useTransientMessage'
+import { TransientBanner } from './components/TransientBanner'
 
 type FeedSource = 'token-works' | 'opensea'
 
@@ -38,7 +40,7 @@ export default function App() {
   const credits = useCreditBalance(isConnected ? address : undefined)
   const { prices } = usePricing()
   const [fundingPrompt, setFundingPrompt] = useState<{ actionType: 'search_query' | 'recipe_view'; priceCredits: number } | null>(null)
-  const [recipeGateError, setRecipeGateError] = useState<string>('')
+  const [recipeGateError, setRecipeGateError] = useTransientMessage()
 
   // ── View mode — derived from the URL path ───────────────────────────────────
   const { pathname } = useLocation()
@@ -522,16 +524,14 @@ export default function App() {
               onClose={() => setFundingPrompt(null)}
             />
           )}
-          {navbarError && (
-            <div className={`error-banner${showFilters ? ' error-banner--below-filter' : ''}`}>
-              {navbarError}
-            </div>
-          )}
-          {recipeGateError && (
-            <div className={`error-banner${showFilters ? ' error-banner--below-filter' : ''}`}>
-              {recipeGateError}
-            </div>
-          )}
+          <TransientBanner
+            message={navbarError}
+            className={`error-banner${showFilters ? ' error-banner--below-filter' : ''}`}
+          />
+          <TransientBanner
+            message={recipeGateError}
+            className={`error-banner${showFilters ? ' error-banner--below-filter' : ''}`}
+          />
           {showLoadingBanner && (
             <div
               className={`loading-banner${showFilters ? ' loading-banner--below-filter' : ''}`}

@@ -14,6 +14,8 @@ import { useCreditBalance } from '../useCreditBalance'
 import { usePricing } from '../usePricing'
 import { FundingPrompt } from './FundingPrompt'
 import { ConnectToSearchButton } from './ConnectToSearchButton'
+import { useTransientMessage } from '../useTransientMessage'
+import { TransientBanner } from './TransientBanner'
 
 interface PatternsBrowseProps {
   tabs: ReactNode
@@ -36,7 +38,7 @@ export function PatternsBrowse({ tabs, getLikeInfo, bgSvgs, bgLoading }: Pattern
   const credits = useCreditBalance(isConnected ? address : undefined)
   const { prices } = usePricing()
   const [fundingPrompt, setFundingPrompt] = useState<{ actionType: 'recipe_view' | 'pattern_query'; priceCredits: number } | null>(null)
-  const [chargeError, setChargeError] = useState('')
+  const [chargeError, setChargeError] = useTransientMessage()
 
   // Mirrors SearchPage's own gridTop measurement so InfiniteGrid sits flush
   // under the fixed detail bar, exactly like the ids/wallet results view.
@@ -192,7 +194,7 @@ export function PatternsBrowse({ tabs, getLikeInfo, bgSvgs, bgLoading }: Pattern
       {hasResults && (
         <div className="pattern-browse-results-scroll">
           <div className="pattern-browse-results-below">
-            {chargeError && <p className="pattern-status">{chargeError}</p>}
+            <TransientBanner message={chargeError} className="pattern-status" />
             <PatternComposer selected={cells} onSelectLayout={openLayout} />
           </div>
         </div>
