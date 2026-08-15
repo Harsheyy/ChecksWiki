@@ -16,6 +16,7 @@ import { tokenStrategyAbi, TOKEN_STRATEGY_ADDRESS } from './tokenStrategyAbi'
 import { useWalletTracking } from './useWalletTracking'
 import { useCuratedOutputs, type CuratedPermutationResult } from './useCuratedOutputs'
 import { useMyLikedKeys, likedKey } from './useMyLikedKeys'
+import { useLikeSummaries } from './useLikeSummaries'
 import type { LikeInfo } from './components/PermutationCard'
 import { SearchPage } from './components/SearchPage'
 import { useAllChecksPermutations } from './useAllChecksPermutations'
@@ -150,7 +151,7 @@ export default function App() {
 
   // ── Like state ────────────────────────────────────────────────────────────
   const { likedKeys, setLikedKeys } = useMyLikedKeys(address?.toLowerCase())
-  const [likeCounts, setLikeCounts] = useState<Map<string, number>>(new Map())
+  const { summaries, setSummaries, refresh: refreshSummaries } = useLikeSummaries(dbMode)
 
   useEffect(() => {
     if (!dbMode || viewMode !== 'curated') return
@@ -159,15 +160,19 @@ export default function App() {
 
   useEffect(() => {
     if (!curatedState.outputs.length) return
-    const newCounts = new Map<string, number>()
-    const newLiked  = new Set(likedKeys)
+    const newLiked = new Set(likedKeys)
+    // Merge rather than replace: the curated page is filtered and paged, so its
+    // rows are a subset of what get_like_summaries() already loaded for the
+    // other feeds. Replacing would drop counts off Explore cards.
+    const merged = new Map(summaries)
     for (const o of curatedState.outputs) {
       const [k1, b1, k2, b2] = o.def.tokenIds!
       const key = likedKey(k1, b1, k2, b2)
-      newCounts.set(key, o.likeCount)
-      if ((o as CuratedPermutationResult).userLiked) newLiked.add(key)
+      const curated = o as CuratedPermutationResult
+      merged.set(key, { likeCount: curated.likeCount, firstCurator: curated.firstCurator })
+      if (curated.userLiked) newLiked.add(key)
     }
-    setLikeCounts(newCounts)  // eslint-disable-line react-hooks/set-state-in-effect
+    setSummaries(merged)
     setLikedKeys(newLiked)
   }, [curatedState.outputs])  // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -196,16 +201,20 @@ export default function App() {
     const wallet = address.toLowerCase()
     const rpcSource = source === 'search' || source === 'patterns' ? source : feedSource // 'token-works' or 'opensea' for explore and curated
 
-    const wasLiked  = likedKeys.has(key)
-    const prevCount = likeCounts.get(key) ?? 0
-    setLikedKeys(prev => {
-      const next = new Set(prev)
+    const wasLiked = likedKeys.has(key)
+    const prev     = summaries.get(key)
+    const prevCount = prev?.likeCount ?? 0
+    setLikedKeys(prevKeys => {
+      const next = new Set(prevKeys)
       if (wasLiked) next.delete(key); else next.add(key)
       return next
     })
-    setLikeCounts(prev => {
-      const next = new Map(prev)
-      next.set(key, wasLiked ? Math.max(0, prevCount - 1) : prevCount + 1)
+    setSummaries(prevMap => {
+      const next = new Map(prevMap)
+      const count = wasLiked ? Math.max(0, prevCount - 1) : prevCount + 1
+      if (count === 0) next.delete(key)
+      // Liking a recipe nobody had liked makes you its first curator.
+      else next.set(key, { likeCount: count, firstCurator: prev?.firstCurator ?? wallet })
       return next
     })
 
@@ -244,18 +253,24 @@ export default function App() {
     })
 
     if (error) {
-      setLikedKeys(prev => {
-        const next = new Set(prev)
+      setLikedKeys(prevKeys => {
+        const next = new Set(prevKeys)
         if (wasLiked) next.add(key); else next.delete(key)
         return next
       })
-      setLikeCounts(prev => {
-        const next = new Map(prev)
-        next.set(key, prevCount)
+      setSummaries(prevMap => {
+        const next = new Map(prevMap)
+        if (prev) next.set(key, prev); else next.delete(key)
         return next
       })
       console.error('toggle_like failed:', error)
+      return
     }
+
+    // Settles attribution the optimistic path can't compute: when the first
+    // curator unlikes a recipe others still like, credit moves to the earliest
+    // remaining liker, and only the server knows who that is.
+    refreshSummaries()
   }
 
   function getLikeInfo(result: PermutationResult, source: 'explore' | 'curated' | 'search' | 'patterns' = viewMode as 'explore' | 'curated' | 'search'): LikeInfo | undefined {
@@ -264,10 +279,16 @@ export default function App() {
     const [k1, b1, k2, b2] = result.def.tokenIds ?? []
     if (!k1 || !b1 || !k2 || !b2) return undefined
     const key = likedKey(k1, b1, k2, b2)
+    const summary = summaries.get(key)
     return {
-      isLiked:    likedKeys.has(key),
-      likeCount:  isCurated ? (likeCounts.get(key) ?? 0) : undefined,
-      alwaysShow: isCurated,
+      isLiked: likedKeys.has(key),
+      // Counts everywhere, not just on the curated page: seeing that others
+      // already found a recipe is the point of the count.
+      likeCount:    summary?.likeCount ?? (isCurated ? 0 : undefined),
+      firstCurator: summary?.firstCurator,
+      // Curated cards keep the heart pinned; elsewhere a card that already has
+      // likes shows it too, so a found recipe reads as found without a hover.
+      alwaysShow: isCurated || (summary?.likeCount ?? 0) > 0,
       canLike:    isConnected,
       onLike:     isConnected ? () => handleToggleLike(result, source) : () => {},
     }
