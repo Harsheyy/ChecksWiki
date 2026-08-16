@@ -147,9 +147,17 @@ const CHUNK = 80  // permutations computed per frame
 export function useMyCheckPermutations(checks: Record<string, CheckStruct>) {
   const [permutations, setPermutations] = useState<PermutationResult[]>([])
   const genId = useRef(0)  // cancels stale concurrent generations
+  // Which `checks` object the permutations on screen were built from. Compared
+  // by identity, so a fresh search (new object) reads as "not generated yet"
+  // even while the previous run's results are still in state — that's what lets
+  // callers keep a skeleton up across the gap between the fetch finishing and
+  // generation starting.
+  const [generatedFor, setGeneratedFor] = useState<Record<string, CheckStruct> | null>(null)
+  const [generating, setGenerating] = useState(false)
 
   const generate = useCallback(async () => {
     const id = ++genId.current
+    setGenerating(true)
     const groups = groupByChecksCount(checks)
     const results: PermutationResult[] = []
 
@@ -163,17 +171,32 @@ export function useMyCheckPermutations(checks: Record<string, CheckStruct>) {
         for (const [id0, id1, id2, id3] of tuples.slice(i, i + CHUNK)) {
           results.push(buildPermutation(id0, id1, id2, id3, checks))
         }
+        // Chunked with a yield so a 2,500-permutation build doesn't lock the
+        // tab, but nothing is published mid-flight: partial batches landing one
+        // frame at a time made the grid grow under the reader. The whole set
+        // swaps in at the end instead.
         if (genId.current !== id) return  // newer generation started; abort
-        setPermutations([...results])
         await new Promise<void>(r => setTimeout(r, 0))  // yield to browser
       }
     }
 
-    if (genId.current === id) setPermutations([...results])
+    if (genId.current === id) {
+      setPermutations(results)
+      setGeneratedFor(checks)
+      setGenerating(false)
+    }
   }, [checks])
 
   const shuffle = useCallback(() => { void generate() }, [generate])
-  const reset = useCallback(() => { genId.current++; setPermutations([]) }, [])
+  const reset = useCallback(() => {
+    genId.current++
+    setPermutations([])
+    setGeneratedFor(null)
+    setGenerating(false)
+  }, [])
 
-  return { permutations, generate, shuffle, reset }
+  // True once `permutations` corresponds to the current `checks` input.
+  const ready = generatedFor === checks
+
+  return { permutations, generate, shuffle, reset, generating, ready }
 }

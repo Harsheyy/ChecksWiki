@@ -8,7 +8,7 @@
 // inner panel, same grid, same glyph placement — and differ only in that the
 // checks are grey instead of coloured. Anything cropped or rescaled here would
 // show as a jump when the real art replaces it.
-import { useMemo } from 'react'
+import { useMemo, useRef, useState, useLayoutEffect } from 'react'
 import { CHECKS_PATH, checkOrigins, glyphScale } from '@checks-wiki/shared/checksArt'
 
 const CARD = 160
@@ -38,9 +38,19 @@ const LAYOUTS = new Map<number, { origins: Array<{ x: number; y: number }>; scal
   COUNTS.map(count => [count, { origins: checkOrigins(count), scale: glyphScale(count) }])
 )
 
-// Enough to fill a large viewport without laying out a wall of DOM: at 172px
-// per step that covers roughly 2560×1440.
-const TILES = 120
+const STEP = CARD + GAP  // 172px — distance between tile origins
+
+// Ceiling, not floor: the real grid is a 3×-tiled torus that always runs past
+// both edges, so a skeleton that stopped at the last *whole* column left a bare
+// strip down the right of the screen that the feed never has. The partial
+// column/row is clipped by the viewport's overflow, matching the real thing.
+function tracksFor(px: number): number {
+  return Math.max(1, Math.ceil((px - GAP) / STEP))
+}
+
+// Ceiling of what a very large window asks for. ~100 SVG nodes per tile, so
+// this is the point past which the placeholder costs more than it's worth.
+const MAX_TILES = 300
 
 // Canvas constants lifted from generateSVGJS so the stand-in lines up with the
 // real thing. The contract draws every check into a fixed 680×680 box.
@@ -97,15 +107,45 @@ function SkeletonTile({ index, count }: { index: number; count: number }) {
 }
 
 export function FeedSkeleton({ viewportClass, topPx }: Props) {
+  const viewportRef = useRef<HTMLDivElement>(null)
+  // First paint uses the window as the estimate; the measurement below corrects
+  // it in the same frame, before the browser paints.
+  const [size, setSize] = useState(() => ({
+    w: window.innerWidth,
+    h: window.innerHeight - (topPx ?? 48),
+  }))
+
+  useLayoutEffect(() => {
+    const el = viewportRef.current
+    if (!el) return
+    const measure = () => setSize(prev => {
+      const w = el.clientWidth, h = el.clientHeight
+      return prev.w === w && prev.h === h ? prev : { w, h }
+    })
+    measure()
+    // The viewport is fixed to the window, so it resizes with it — and its top
+    // also moves when a filter bar above it grows.
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
+  const cols = tracksFor(size.w)
+  const rows = tracksFor(size.h)
+
   const tiles = useMemo(
-    () => Array.from({ length: TILES }, (_, i) => countFor(i)),
-    []
+    () => Array.from({ length: Math.min(cols * rows, MAX_TILES) }, (_, i) => countFor(i)),
+    [cols, rows]
   )
 
   return (
     <div
+      ref={viewportRef}
       className={viewportClass}
-      style={topPx !== undefined ? { top: topPx } : undefined}
+      // overflow:hidden, unlike the real viewport's overflow:auto — the last
+      // column and row deliberately run past the edge, and there's nothing to
+      // scroll to while the feed is still loading.
+      style={{ ...(topPx !== undefined ? { top: topPx } : null), overflow: 'hidden' }}
       aria-busy="true"
       aria-label="Loading permutations"
     >
@@ -113,7 +153,7 @@ export function FeedSkeleton({ viewportClass, topPx }: Props) {
         className="feed-skeleton"
         style={{
           display: 'grid',
-          gridTemplateColumns: `repeat(auto-fill, ${CARD}px)`,
+          gridTemplateColumns: `repeat(${cols}, ${CARD}px)`,
           gap: GAP,
           padding: GAP,
         }}
