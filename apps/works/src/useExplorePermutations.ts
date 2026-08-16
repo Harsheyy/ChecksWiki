@@ -14,7 +14,7 @@ export function useExplorePermutations(address?: string) {
   const [error,   setError]     = useState('')
   const [searched, setSearched] = useState(false)
 
-  const { permutations, generate, shuffle, reset } = useMyCheckPermutations(checks)
+  const { permutations, generate, shuffle, reset, ready } = useMyCheckPermutations(checks)
 
   // Auto-generate when checks update after a search
   useEffect(() => {
@@ -87,5 +87,8 @@ export function useExplorePermutations(address?: string) {
     reset()
   }
 
-  return { search, clear, permutations, shuffle, loading, error, searched, checks }
+  // `ready` is false from the moment a search replaces `checks` until the
+  // permutations for that set have all been built — the window the caller
+  // covers with a skeleton instead of a half-filled grid.
+  return { search, clear, permutations, shuffle, loading, error, searched, checks, ready }
 }

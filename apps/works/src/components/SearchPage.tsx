@@ -30,6 +30,7 @@ import { useTransientMessage } from '../useTransientMessage'
 import { TransientBanner } from './TransientBanner'
 import { FundingPrompt } from './FundingPrompt'
 import { ConnectToSearchButton } from './ConnectToSearchButton'
+import { FeedSkeleton } from './FeedSkeleton'
 import type { PermutationResult } from '../useAllPermutations'
 import type { LikeInfo } from './PermutationCard'
 
@@ -171,11 +172,13 @@ export function SearchPage({ getLikeInfo }: SearchPageProps) {
   const walletPerms  = useMyCheckPermutations(walletChecks.checks)
   const global       = useGlobalTraitSearch()
 
-  // Generate wallet permutations when checks load
+  // Generate wallet permutations when checks load. A wallet that turns out to
+  // hold nothing resets instead, so the previous wallet's permutations don't
+  // sit under the "doesn't own any Checks VV tokens" message.
   useEffect(() => {
-    if (submitted && activeMode === 'wallet' && !walletChecks.loading && Object.keys(walletChecks.checks).length > 0) {
-      walletPerms.generate()
-    }
+    if (!(submitted && activeMode === 'wallet') || walletChecks.loading) return
+    if (Object.keys(walletChecks.checks).length > 0) walletPerms.generate()
+    else walletPerms.reset()
   }, [submitted, activeMode, walletChecks.loading, walletChecks.checks])  // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Derived input validity ─────────────────────────────────────────────
@@ -468,10 +471,27 @@ export function SearchPage({ getLikeInfo }: SearchPageProps) {
   }, [rawPermutations, isGlobalActive])
 
   // ── Status / errors ────────────────────────────────────────────────────
+  // Permutation building is part of the wait, not something that happens after
+  // it: for ids/wallet the fetch is the short half and the in-browser build is
+  // the long one. Treating only the fetch as "loading" is what let a half-built
+  // grid onto the screen.
+  const idsPending = idSearch.loading ||
+    (Object.keys(idSearch.checks).length >= 4 && !idSearch.ready)
+  const walletPending = ensResolver.loading || walletChecks.loading ||
+    (Object.keys(walletChecks.checks).length > 0 && !walletPerms.ready)
+
   const isLoading =
-    (isIdsActive    && idSearch.loading) ||
-    (isWalletActive && (walletChecks.loading || ensResolver.loading)) ||
+    (isIdsActive    && idsPending) ||
+    (isWalletActive && walletPending) ||
     (isGlobalActive && global.loading)
+
+  // Nothing on screen belongs to the current query yet — hold the whole grid
+  // behind a skeleton rather than filling it in as pieces arrive. A shuffle or
+  // a filter refine keeps its existing results up and swaps them in one go, the
+  // same rule the feed uses.
+  const showSkeleton = isLoading && (
+    isGlobalActive ? global.permutations.length === 0 : true
+  )
 
   const errorBanner =
     submitError ||
@@ -666,8 +686,11 @@ export function SearchPage({ getLikeInfo }: SearchPageProps) {
           )}
           <button type="button" className="search-fixed-bar__edit" onClick={handleEdit}>Edit ↗</button>
           <span className="filter-count">
-            {visiblePermutations.length}
-            {isGlobalActive && global.capped && (
+            {/* The permutations still in state belong to the previous query
+                while a new one is building — showing their count next to a
+                skeleton would be a wrong number, so hold it. */}
+            {showSkeleton ? '…' : visiblePermutations.length}
+            {!showSkeleton && isGlobalActive && global.capped && (
               <span className="info-icon-wrapper" tabIndex={0} aria-label="info">
                 <span className="info-icon" aria-hidden="true">ⓘ</span>
                 <span className="info-tooltip" role="tooltip">
@@ -696,7 +719,10 @@ export function SearchPage({ getLikeInfo }: SearchPageProps) {
       )}
 
       {/* InfiniteGrid only renders after submit */}
-      {submitted && (
+      {submitted && showSkeleton && (
+        <FeedSkeleton viewportClass="grid-viewport" topPx={gridTop} />
+      )}
+      {submitted && !showSkeleton && (
         <InfiniteGrid
           permutations={visiblePermutations}
           ids={[]}
