@@ -149,7 +149,7 @@ export function SearchPage({ getLikeInfo }: SearchPageProps) {
   const siwe = useSiweSession()
   const credits = useCreditBalance(isConnected ? address : undefined)
   const { prices } = usePricing()
-  const [fundingPrompt, setFundingPrompt] = useState<{ actionType: 'search_query' | 'recipe_view'; priceCredits: number } | null>(null)
+  const [fundingPrompt, setFundingPrompt] = useState<{ actionType: 'search_query' | 'recipe_view' | 'shuffle'; priceCredits: number } | null>(null)
 
   // ── Form state ──────────────────────────────────────────────────────────
   const [mode, setMode] = useState<SearchInputMode>('ids')
@@ -346,14 +346,18 @@ export function SearchPage({ getLikeInfo }: SearchPageProps) {
   // which stay entirely free (same exemption as the search charge above).
   // Ref-guarded the same way as App.tsx's chargeForRecipeView/PatternsBrowse's
   // openLayout, since a rapid double-click could otherwise double-charge.
+  // Browsing your own wallet's results is free end to end — recipe views and
+  // shuffles alike, matching the exemption handleSubmit applies to the search
+  // itself. Declared here so both charge paths below read the same rule.
+  const isOwnWalletResult = activeMode === 'wallet' && !!resolvedWallet && !!address
+    && resolvedWallet.toLowerCase() === address.toLowerCase()
+
   const recipeChargingRef = useRef(false)
   const chargeForRecipeView = useCallback(async (): Promise<boolean> => {
     if (recipeChargingRef.current) return false
     recipeChargingRef.current = true
     try {
-      const isOwnWallet = activeMode === 'wallet' && !!resolvedWallet && !!address
-        && resolvedWallet.toLowerCase() === address.toLowerCase()
-      if (isOwnWallet) return true
+      if (isOwnWalletResult) return true
 
       if (!isConnected || !address) {
         setSubmitError('Connect a wallet to view this recipe.')
@@ -379,7 +383,7 @@ export function SearchPage({ getLikeInfo }: SearchPageProps) {
     } finally {
       recipeChargingRef.current = false
     }
-  }, [isConnected, address, siwe, credits, prices, activeMode, resolvedWallet, setSubmitError])
+  }, [isConnected, address, siwe, credits, prices, isOwnWalletResult, setSubmitError])
 
   // ── Edit / clear ───────────────────────────────────────────────────────
   function handleEdit() {
@@ -405,8 +409,61 @@ export function SearchPage({ getLikeInfo }: SearchPageProps) {
   // limit by hopping between Search and the feed.
   const { cooldown: shuffleCooldown, start: startShuffleCooldown } = useShuffleCooldown()
 
-  function handleShuffle() {
-    if (isLoading || shuffleCooldown > 0) return
+  // Re-rolling an existing result set is its own priced action (0.5), separate
+  // from the search_query already paid at submit. Own-wallet results stay free,
+  // the same exemption the initial search and recipe views get. Ref-guarded
+  // like the other charge paths: the button's disabled state can't flip until
+  // after the awaited signature/charge, so a double-click would otherwise
+  // charge twice for one shuffle.
+  const shuffleChargingRef = useRef(false)
+  const [shuffleCharging, setShuffleCharging] = useState(false)
+
+  // Global-trait mode is deliberately not in here: its shuffle is a fresh
+  // server query, and pricing for that path wasn't part of this change.
+  const shuffleCosts = (activeMode === 'ids' || activeMode === 'wallet') && !isOwnWalletResult
+
+  const chargeForShuffle = useCallback(async (): Promise<boolean> => {
+    if (!isConnected || !address) {
+      setSubmitError('Connect a wallet to shuffle.')
+      return false
+    }
+    const sessionToken = await siwe.ensureSignedIn()
+    if (!sessionToken) {
+      setSubmitError('Sign the wallet prompt to continue.')
+      return false
+    }
+    // A fresh key per click: each shuffle is a new logical charge, and replay
+    // protection here is only against a lost response (see chargeCredits.ts).
+    const idempotencyKey = crypto.randomUUID()
+    const charge = await chargeCredits(address, sessionToken, 'shuffle', idempotencyKey)
+    if (!charge.success) {
+      if (charge.message === 'insufficient_balance') {
+        setFundingPrompt({ actionType: 'shuffle', priceCredits: prices.shuffle })
+      } else {
+        setSubmitError(`Couldn't charge for this shuffle (${charge.message}).`)
+      }
+      return false
+    }
+    credits.refresh()
+    return true
+  }, [isConnected, address, siwe, credits, prices, setSubmitError])
+
+  async function handleShuffle() {
+    if (isLoading || shuffleCooldown > 0 || shuffleChargingRef.current) return
+
+    if (shuffleCosts) {
+      shuffleChargingRef.current = true
+      setShuffleCharging(true)
+      try {
+        // Nothing re-rolls and the cooldown doesn't start on a failed or
+        // declined charge — the user keeps the shuffle they paid for.
+        if (!(await chargeForShuffle())) return
+      } finally {
+        shuffleChargingRef.current = false
+        setShuffleCharging(false)
+      }
+    }
+
     if (activeMode === 'ids') idSearch.shuffle()
     else if (activeMode === 'wallet') walletPerms.shuffle()
     else if (activeMode === null) global.run(filters) // re-fetch reshuffles via rand_key + offset
@@ -703,9 +760,13 @@ export function SearchPage({ getLikeInfo }: SearchPageProps) {
             type="button"
             className="filter-shuffle"
             onClick={handleShuffle}
-            disabled={isLoading || shuffleCooldown > 0}
+            disabled={isLoading || shuffleCooldown > 0 || shuffleCharging}
+            // Says the price before the click rather than after the charge.
+            title={shuffleCosts && prices.shuffle > 0
+              ? `Shuffling costs ${prices.shuffle} credits`
+              : undefined}
           >
-            {shuffleCooldown > 0 ? `↻ ${shuffleCooldown}s` : '↻ Shuffle'}
+            {shuffleCharging ? '↻ …' : shuffleCooldown > 0 ? `↻ ${shuffleCooldown}s` : '↻ Shuffle'}
           </button>
         </div>
       )}

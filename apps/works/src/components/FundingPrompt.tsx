@@ -29,6 +29,7 @@ const ACTION_LABELS: Record<ActionType, string> = {
   search_query: 'a search',
   recipe_view: 'viewing a recipe',
   pattern_query: "viewing this pattern's matches",
+  shuffle: 'a shuffle',
 }
 
 const PACKAGES = [
