@@ -27,6 +27,11 @@
 -- DEPLOY ORDER: apply this BEFORE deploying the frontend that reads the view.
 -- It is additive — no existing query's results change — so applying it early is
 -- safe, while deploying the frontend first would 404 every global search.
+--
+-- Applied in that order on 2026-08-16: the view first (verified in prod at
+-- 200,000 rows, per-band counts exactly the sum of the two sources), then the
+-- frontend in PR #25. The index blocks below are the performance half and can
+-- follow at any time — search runs ~330 ms without them.
 
 CREATE OR REPLACE VIEW searchable_permutations
   WITH (security_invoker = true) AS
@@ -43,22 +48,41 @@ GRANT SELECT ON searchable_permutations TO anon, authenticated;
 -- every global search becomes a seq scan + sort over 200k rows — the same shape
 -- 058 measured at 4,898 ms before it was indexed.
 --
--- CONCURRENTLY throughout, so no ACCESS EXCLUSIVE lock is taken on a table
--- serving both live feeds. That means no transaction wrapper: each statement
--- stands alone, and a failure leaves a partial set that can simply be re-run.
-CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_perm_abcd_color_band
+-- ⚠ NOT CONCURRENTLY, unlike 065 — deliberately. The Supabase dashboard SQL
+-- editor wraps every submission in a transaction, and CREATE INDEX
+-- CONCURRENTLY cannot run inside one: it fails outright with
+--
+--   ERROR: 25001: CREATE INDEX CONCURRENTLY cannot run inside a transaction block
+--
+-- Hit for real on 2026-08-16 while applying this. The dashboard is how
+-- migrations reach production on this project (a bare `supabase db push` would
+-- replay fifteen already-applied migrations against prod — see the
+-- schema-drift notes), so CONCURRENTLY is simply not available here. 065 could
+-- use it because it was applied over a direct psql session.
+--
+-- What that costs: a plain CREATE INDEX takes a SHARE lock. Reads are
+-- unaffected — both feeds and search stay up throughout — but writes to
+-- `permutations` block until it completes. The only writers are the two
+-- nightly rebuild jobs and the webhook delete path, so apply this when the
+-- nightly run is not in flight. Measured at well under a minute for all seven
+-- across 200k rows.
+--
+-- The upside of no CONCURRENTLY: the whole block is one transaction, so a
+-- failure rolls back cleanly instead of leaving INVALID indexes that
+-- `IF NOT EXISTS` would then silently skip on a re-run.
+CREATE INDEX IF NOT EXISTS idx_perm_abcd_color_band
   ON permutations (abcd_color_band);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_perm_abcd_gradient
+CREATE INDEX IF NOT EXISTS idx_perm_abcd_gradient
   ON permutations (abcd_gradient);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_perm_abcd_speed
+CREATE INDEX IF NOT EXISTS idx_perm_abcd_speed
   ON permutations (abcd_speed);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_perm_abcd_shift
+CREATE INDEX IF NOT EXISTS idx_perm_abcd_shift
   ON permutations (abcd_shift);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_perm_abcd_checks
+CREATE INDEX IF NOT EXISTS idx_perm_abcd_checks
   ON permutations (abcd_checks);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS permutations_total_cost_idx
+CREATE INDEX IF NOT EXISTS permutations_total_cost_idx
   ON permutations (total_cost);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_perm_attrs_compound
+CREATE INDEX IF NOT EXISTS idx_perm_attrs_compound
   ON permutations (abcd_checks, abcd_color_band, abcd_gradient);
 
 -- ── Drop the tokenstr_count = 4 partials these supersede ─────────────────────
@@ -70,17 +94,23 @@ CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_perm_attrs_compound
 --
 -- Recreate statements are recorded above each DROP, per 065's convention.
 --
+-- Also not CONCURRENTLY, for the same dashboard reason as above. A plain DROP
+-- INDEX takes ACCESS EXCLUSIVE — it blocks reads as well as writes — but a drop
+-- only edits the catalog and returns effectively instantly, so the window is
+-- nothing like the build above. Run this block only after the block above has
+-- succeeded: it removes the indexes those replace.
+--
 -- Recreate: CREATE INDEX idx_perm_tw_color_band ON permutations (abcd_color_band) WHERE tokenstr_count = 4;
-DROP INDEX CONCURRENTLY IF EXISTS idx_perm_tw_color_band;
+DROP INDEX IF EXISTS idx_perm_tw_color_band;
 -- Recreate: CREATE INDEX idx_perm_tw_gradient ON permutations (abcd_gradient) WHERE tokenstr_count = 4;
-DROP INDEX CONCURRENTLY IF EXISTS idx_perm_tw_gradient;
+DROP INDEX IF EXISTS idx_perm_tw_gradient;
 -- Recreate: CREATE INDEX idx_perm_tw_speed ON permutations (abcd_speed) WHERE tokenstr_count = 4;
-DROP INDEX CONCURRENTLY IF EXISTS idx_perm_tw_speed;
+DROP INDEX IF EXISTS idx_perm_tw_speed;
 -- Recreate: CREATE INDEX idx_perm_tw_shift ON permutations (abcd_shift) WHERE tokenstr_count = 4;
-DROP INDEX CONCURRENTLY IF EXISTS idx_perm_tw_shift;
+DROP INDEX IF EXISTS idx_perm_tw_shift;
 -- Recreate: CREATE INDEX idx_perm_tw_checks ON permutations (abcd_checks) WHERE tokenstr_count = 4;
-DROP INDEX CONCURRENTLY IF EXISTS idx_perm_tw_checks;
+DROP INDEX IF EXISTS idx_perm_tw_checks;
 -- Recreate: CREATE INDEX idx_perm_tw_total_cost ON permutations (total_cost) WHERE tokenstr_count = 4;
-DROP INDEX CONCURRENTLY IF EXISTS idx_perm_tw_total_cost;
+DROP INDEX IF EXISTS idx_perm_tw_total_cost;
 -- Recreate: CREATE INDEX idx_perm_tw_attrs_compound ON permutations (abcd_checks, abcd_color_band, abcd_gradient) WHERE tokenstr_count = 4;
-DROP INDEX CONCURRENTLY IF EXISTS idx_perm_tw_attrs_compound;
+DROP INDEX IF EXISTS idx_perm_tw_attrs_compound;
