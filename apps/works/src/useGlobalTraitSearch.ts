@@ -4,12 +4,30 @@ import { supabase } from '@checks-wiki/shared'
 import {
   attachChecks,
   rowToPermutationResult,
+  type PermRow,
   type PermRowBasic,
 } from './usePermutationsDB'
 import type { PermutationResult } from './useAllPermutations'
 import type { SearchFilters } from './searchFilters'
 
 export const GLOBAL_TRAIT_LIMIT = 500
+
+// Global search covers BOTH composite sources via the 069 view — Token Works
+// (tokenstr_count = 4) and listed market rows (0). Searching only the former,
+// as this hook did through 2026-08-16, made every color band below Twenty and
+// every check count other than 20 return zero results, because the Token Works
+// feed holds none of them.
+const SEARCH_VIEW = 'searchable_permutations'
+
+// tokenstr_count rides along on every row so each result can be tagged with
+// where it came from — see toResult below.
+interface SearchRow extends PermRowBasic {
+  tokenstr_count: number
+}
+
+const SEARCH_COLUMNS =
+  'keeper_1_id, burner_1_id, keeper_2_id, burner_2_id, abcd_checks, abcd_color_band, ' +
+  'abcd_gradient, abcd_speed, abcd_shift, total_cost, tokenstr_count'
 
 export interface GlobalTraitSearchState {
   permutations: PermutationResult[]
@@ -34,6 +52,15 @@ function applyTraitFilters(query: any, filters: SearchFilters): any {
   return q
 }
 
+// fromTokenWorks is what TreePanel checks (`!== false`) before offering Buy
+// All 4 and Mint Recipe, both of which call sellTargetNFT on the TokenStrategy
+// contract. A market composite left untagged would advertise a purchase that
+// cannot execute for tokens the contract does not hold — so the tag is derived
+// per row rather than defaulted.
+function toResult(row: PermRow & { tokenstr_count: number }): PermutationResult {
+  return { ...rowToPermutationResult(row), fromTokenWorks: row.tokenstr_count === 4 }
+}
+
 export function useGlobalTraitSearch() {
   const [state, setState] = useState<GlobalTraitSearchState>({
     permutations: [], totalMatches: 0, capped: false, loading: false, error: '',
@@ -46,7 +73,7 @@ export function useGlobalTraitSearch() {
     try {
       // Count first — needed for the cap notice and to pick a random offset for shuffle
       const { count, error: countErr } = await applyTraitFilters(
-        supabase.from('tokenworks_permutations').select('*', { count: 'exact', head: true }),
+        supabase.from(SEARCH_VIEW).select('*', { count: 'exact', head: true }),
         filters
       )
       if (countErr) throw countErr
@@ -56,19 +83,18 @@ export function useGlobalTraitSearch() {
       const offset = total > GLOBAL_TRAIT_LIMIT ? Math.floor(Math.random() * (total - GLOBAL_TRAIT_LIMIT)) : 0
 
       const { data, error } = await applyTraitFilters(
-        supabase.from('tokenworks_permutations').select(
-          'keeper_1_id, burner_1_id, keeper_2_id, burner_2_id, abcd_checks, abcd_color_band, abcd_gradient, abcd_speed, abcd_shift, total_cost'
-        ),
+        supabase.from(SEARCH_VIEW).select(SEARCH_COLUMNS),
         filters
       ).order('rand_key').range(offset, offset + GLOBAL_TRAIT_LIMIT - 1)
 
       if (error) throw error
 
-      const basicRows = (data ?? []) as unknown as PermRowBasic[]
-      const rows      = await attachChecks(basicRows)
+      const basicRows = (data ?? []) as unknown as SearchRow[]
+      // attachChecks spreads each input row, so tokenstr_count survives the join
+      const rows      = await attachChecks(basicRows) as (PermRow & { tokenstr_count: number })[]
 
       setState({
-        permutations: rows.map(rowToPermutationResult),
+        permutations: rows.map(toResult),
         totalMatches: total,
         capped: total > GLOBAL_TRAIT_LIMIT,
         loading: false,
