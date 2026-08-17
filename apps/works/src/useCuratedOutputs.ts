@@ -209,23 +209,50 @@ export function useCuratedOutputs() {
         .map(r => buildCuratedResult(r))
         .filter((r): r is CuratedPermutationResult => r !== null)
 
-      // Determine which outputs are from Token Works (all 4 tokens in all_checks)
+      // Source each token from its listing metadata, NOT from mere presence in
+      // all_checks. all_checks is the whole collection, so "is in all_checks"
+      // is true of virtually every token — testing membership marked nearly
+      // every curated recipe as Token Works, which then priced it against
+      // TokenStrategy and reported 0/4 listed for recipes sitting on OpenSea.
+      // price_source is the real signal: 'contract' means TokenStrategy quoted
+      // it, 'opensea' means a live marketplace listing.
       const allIds = [...new Set(outputs.flatMap(o => o.def.tokenIds!.map(Number)))]
-      let tokenWorksSet = new Set<number>()
+      type CheckMeta = { is_listed: boolean | null; price_source: string | null; eth_price: number | null }
+      const meta = new Map<number, CheckMeta>()
       if (allIds.length > 0) {
         const { data: twData } = await supabase
           .from('all_checks')
-          .select('token_id')
+          .select('token_id, is_listed, price_source, eth_price')
           .in('token_id', allIds)
-        tokenWorksSet = new Set((twData ?? []).map((r: { token_id: number }) => r.token_id))
+        for (const r of (twData ?? []) as ({ token_id: number } & CheckMeta)[]) {
+          meta.set(r.token_id, { is_listed: r.is_listed, price_source: r.price_source, eth_price: r.eth_price })
+        }
       }
-      const outputsTagged = outputs.map(o => ({
-        ...o,
-        fromTokenWorks: o.def.tokenIds!.every(id => tokenWorksSet.has(Number(id))),
+      const onTokenWorks = (id: number) => meta.get(id)?.price_source === 'contract'
+      const listedOnMarket = (id: number) => {
+        const m = meta.get(id)
+        return !!m?.is_listed && m.price_source === 'opensea'
+      }
+
+      const outputsTagged = outputs.map(o => {
+        const ids = o.def.tokenIds!.map(Number)
         // Curated is the one place recipes can mix sources, so all-market has
         // to be tested separately from "not all Token Works".
-        marketMintable: o.def.tokenIds!.every(id => !tokenWorksSet.has(Number(id))),
-      }))
+        const allMarket = ids.every(listedOnMarket)
+        const prices = ids.map(id => meta.get(id)?.eth_price ?? null)
+        return {
+          ...o,
+          fromTokenWorks: ids.every(onTokenWorks),
+          marketMintable: allMarket,
+          // Carry the marketplace prices through so the panel can label each
+          // token and total the recipe; without these it knows the tokens are
+          // listed but not for how much.
+          tokenPrices: Object.fromEntries(ids.map((id, i) => [String(id), prices[i]])),
+          total_cost: allMarket && prices.every(p => p != null)
+            ? (prices as number[]).reduce((sum, p) => sum + p, 0)
+            : null,
+        }
+      })
 
       // Every curated_outputs row is a distinct curated pair — show all of
       // them, no dedupe by rendered appearance (some pairs render similarly
