@@ -791,7 +791,10 @@ export function SearchPage({ getLikeInfo }: SearchPageProps) {
           hasFilters={false}
           hasError={!!errorBanner}
           dbMode={true}
-          hideBuy={true}
+          // Search rows carry tokenstr_count: a Token Works recipe found here is
+          // as buyable as one on its own feed, and an all-market one is fillable
+          // by the market minter. The searchable view holds no mixed recipes.
+          hideBuy={false}
           marketBuy={true}
           filtersTall={false}
           getLikeInfo={wrappedGetLikeInfo}
