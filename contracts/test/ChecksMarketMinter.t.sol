@@ -3,12 +3,31 @@ pragma solidity ^0.8.20;
 
 import {Test} from "forge-std/Test.sol";
 import {ChecksMarketMinter} from "../src/ChecksMarketMinter.sol";
+import {SeaportListingHelper} from "./seaport/SeaportListingHelper.sol";
+import {Order} from "./seaport/SeaportTypes.sol";
+
+interface IChecksRead {
+    function ownerOf(uint256 tokenId) external view returns (address);
+}
 
 contract ChecksMarketMinterTest is Test {
     ChecksMarketMinter minter;
     address owner = address(0x0FFE);
     address feeRecipient = address(0xFEE);
     address constant SEAPORT = 0x0000000000000068F116a894984e2DB1123eB395;
+
+    SeaportListingHelper helper;
+    IChecksRead constant CHECKS_READ = IChecksRead(0x036721e5A769Cc48B3189EFbb9ccE4471E8A48B1);
+
+    uint256 constant K1 = 482;
+    uint256 constant B1 = 9743;
+    uint256 constant K2 = 10668;
+    uint256 constant B2 = 3343;
+
+    uint256 constant P1 = 1 ether;
+    uint256 constant P2 = 1.1 ether;
+    uint256 constant P3 = 1.2 ether;
+    uint256 constant P4 = 1.3 ether;
 
     function setUp() public {
         vm.createSelectFork(vm.envString("MAINNET_RPC_URL"));
@@ -64,5 +83,58 @@ contract ChecksMarketMinterTest is Test {
     function test_setSeaport_onlyOwner() public {
         vm.expectRevert();
         minter.setSeaport(address(0xBEEF), true);
+    }
+
+    /// @dev Lists all 4 tokens and returns the calldata + values arrays.
+    function _listAll()
+        internal
+        returns (bytes[] memory calls, uint256[] memory values)
+    {
+        if (address(helper) == address(0)) helper = new SeaportListingHelper();
+
+        uint256[4] memory ids = [K1, B1, K2, B2];
+        uint256[4] memory prices = [P1, P2, P3, P4];
+
+        calls = new bytes[](4);
+        values = new uint256[](4);
+        for (uint256 i; i < 4; ++i) {
+            (Order memory order,) = helper.createListing(ids[i], prices[i]);
+            calls[i] = helper.fulfillCalldata(order);
+            values[i] = prices[i];
+        }
+    }
+
+    function test_mintRecipe_happyPath() public {
+        (bytes[] memory calls, uint256[] memory values) = _listAll();
+
+        address buyer = makeAddr("buyer");
+        uint256 tokenCost = P1 + P2 + P3 + P4;
+        uint256 total = tokenCost + minter.serviceFee();
+        vm.deal(buyer, total);
+
+        uint256 feeBefore = feeRecipient.balance;
+
+        vm.prank(buyer);
+        minter.mintRecipe{value: total}(SEAPORT, calls, values, K1, B1, K2, B2);
+
+        // k1 is the token that survives all three composites
+        assertEq(CHECKS_READ.ownerOf(K1), buyer, "buyer did not receive ABCD");
+        assertEq(feeRecipient.balance - feeBefore, minter.serviceFee(), "fee not paid");
+        assertEq(address(minter).balance, 0, "contract retained ETH");
+        assertEq(buyer.balance, 0, "buyer over/under charged");
+    }
+
+    function test_mintRecipe_refundsExcess() public {
+        (bytes[] memory calls, uint256[] memory values) = _listAll();
+
+        address buyer = makeAddr("buyer");
+        uint256 total = P1 + P2 + P3 + P4 + minter.serviceFee();
+        vm.deal(buyer, total + 0.5 ether);
+
+        vm.prank(buyer);
+        minter.mintRecipe{value: total + 0.5 ether}(SEAPORT, calls, values, K1, B1, K2, B2);
+
+        assertEq(buyer.balance, 0.5 ether, "excess not refunded");
+        assertEq(address(minter).balance, 0, "contract retained ETH");
     }
 }

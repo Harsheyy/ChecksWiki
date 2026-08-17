@@ -63,6 +63,80 @@ contract ChecksMarketMinter is Ownable, ReentrancyGuard, IERC721Receiver {
         emit SeaportUpdated(_seaport, true);
     }
 
+    /// @notice Fill Seaport listings for 4 Checks and composite them into one ABCD.
+    /// @param seaport      An allowlisted Seaport address; every call is sent here.
+    /// @param seaportCalls Opaque calldata from OpenSea's fulfillment_data endpoint.
+    /// @param values       ETH to forward with each corresponding call.
+    /// @dev The token surviving all 3 composites is `k1` — that is what the caller receives.
+    function mintRecipe(
+        address seaport,
+        bytes[] calldata seaportCalls,
+        uint256[] calldata values,
+        uint256 k1,
+        uint256 b1,
+        uint256 k2,
+        uint256 b2
+    ) external payable nonReentrant {
+        if (!isSeaport[seaport]) revert TargetNotAllowed(seaport);
+
+        uint256 n = seaportCalls.length;
+        if (n != values.length) revert LengthMismatch();
+
+        // Checks catches tokenId == burnId within a pair, but not a collision
+        // across pairs — an unguarded k1 == k2 would burn a token we then try
+        // to transfer.
+        if (
+            k1 == b1 || k1 == k2 || k1 == b2 ||
+            b1 == k2 || b1 == b2 || k2 == b2
+        ) revert DuplicateToken();
+
+        // Balance before this call's value landed. Absolute-zero checks would
+        // brick the contract if anyone force-sent ETH to it.
+        uint256 startBalance = address(this).balance - msg.value;
+
+        uint256 tokenCost;
+        for (uint256 i; i < n; ++i) {
+            tokenCost += values[i];
+        }
+        uint256 required = tokenCost + serviceFee;
+        if (msg.value < required) revert InsufficientPayment(required, msg.value);
+
+        for (uint256 i; i < n; ++i) {
+            (bool ok,) = seaport.call{value: values[i]}(seaportCalls[i]);
+            if (!ok) revert FillFailed(i);
+        }
+
+        // Verify by effect. This is the load-bearing check: whatever the opaque
+        // payload did, we only proceed if we actually hold all four tokens.
+        if (CHECKS.ownerOf(k1) != address(this)) revert NotAcquired(k1);
+        if (CHECKS.ownerOf(b1) != address(this)) revert NotAcquired(b1);
+        if (CHECKS.ownerOf(k2) != address(this)) revert NotAcquired(k2);
+        if (CHECKS.ownerOf(b2) != address(this)) revert NotAcquired(b2);
+
+        uint256[] memory keep = new uint256[](3);
+        uint256[] memory burn = new uint256[](3);
+        keep[0] = k1; burn[0] = b1;
+        keep[1] = k2; burn[1] = b2;
+        keep[2] = k1; burn[2] = k2;
+        CHECKS.compositeMany(keep, burn);
+
+        CHECKS.safeTransferFrom(address(this), msg.sender, k1);
+
+        (bool feeOk,) = feeRecipient.call{value: serviceFee}("");
+        if (!feeOk) revert FeeTransferFailed();
+
+        // Refund everything above where we started — this returns the caller's
+        // overpayment *and* any excess native token Seaport handed back.
+        uint256 refund = address(this).balance - startBalance;
+        if (refund > 0) {
+            (bool refundOk,) = msg.sender.call{value: refund}("");
+            if (!refundOk) revert RefundFailed();
+        }
+        if (address(this).balance != startBalance) revert BalanceNotDrained();
+
+        emit RecipeMinted(msg.sender, k1, b1, k2, b2, tokenCost, serviceFee);
+    }
+
     function setFeeRecipient(address _newRecipient) external onlyOwner {
         if (_newRecipient == address(0)) revert ZeroAddress();
         address old = feeRecipient;
