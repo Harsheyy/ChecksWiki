@@ -2545,20 +2545,6 @@ body {
   margin-bottom: 1rem;
 }
 .mint-modal__title { margin: 0; font-size: 1rem; }
-.mint-modal__sim-badge {
-  margin-left: 0.5rem;
-  padding: 0.1rem 0.35rem;
-  border: 1px solid #7a5c00;
-  border-radius: 4px;
-  background: #241c00;
-  color: #e0b000;
-  font-family: monospace;
-  font-size: 0.6rem;
-  font-weight: 400;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  vertical-align: middle;
-}
 .mint-modal__close {
   background: transparent;
   border: none;

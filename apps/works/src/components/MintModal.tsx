@@ -33,12 +33,6 @@ interface MintModalProps {
    *  so the modal opens in a `preparing` phase while that resolves — the
    *  Token Works path has an on-chain `quote` and needs no such step. */
   market?: MarketFulfillment
-  // Preview-harness overrides (see MintPreview.tsx). Production callers never
-  // pass these; when set they replace the wagmi-derived state so every phase
-  // can be inspected without spending real ETH.
-  previewPhase?: MintPhase
-  previewTxHash?: `0x${string}`
-  previewError?: string
 }
 
 // viem wraps the provider's 4001 into a named error; treat it as "changed my
@@ -58,19 +52,16 @@ function shortHash(hash: string): string {
 export function MintModal({
   ids, totalCost, tokenCost, fee, abcdSvg, balanceWei,
   onMinted, onClose, market,
-  previewPhase, previewTxHash, previewError,
 }: MintModalProps) {
-  const isPreview = previewPhase !== undefined
   const [id0, id1, id2, id3] = ids
 
   const { writeContract, data: writeHash, isPending: isSigning, error: writeError, reset } = useWriteContract()
   const { isLoading: isMining, isSuccess: isMined } = useWaitForTransactionReceipt({ hash: writeHash })
 
-  const txHash = isPreview ? previewTxHash : writeHash
+  const txHash = writeHash
 
-  const phase: MintPhase = isPreview
-    ? previewPhase
-    : isMined ? 'success'
+  const phase: MintPhase =
+    isMined ? 'success'
     : isMining ? 'mining'
     : isSigning ? 'signing'
     // Only before a transaction exists — once signing starts, a late
@@ -81,9 +72,7 @@ export function MintModal({
   // A rejection returns quietly to review; anything else is a real failure the
   // user needs to read.
   const rejected = isUserRejection(writeError)
-  const errorMessage = isPreview
-    ? previewError
-    : writeError && !rejected
+  const errorMessage = writeError && !rejected
       ? (writeError as { shortMessage?: string }).shortMessage ?? writeError.message
       // A failed calldata fetch is the market path's most likely failure —
       // usually a listing that sold since the last price sync.
@@ -111,8 +100,6 @@ export function MintModal({
   }, [onClose, inFlight])
 
   function handleConfirm() {
-    if (isPreview) return
-
     if (market) {
       if (!CHECKS_MARKET_MINTER_ADDRESS) return
       if (!market.seaport || !market.calls?.length || !market.values?.length) return
@@ -159,9 +146,6 @@ export function MintModal({
         <div className="mint-modal__header">
           <h3 className="mint-modal__title">
             {heading}
-            {/* Only ever set by the dev preview harness — never let its fake
-                figures be mistaken for a real quote. */}
-            {isPreview && <span className="mint-modal__sim-badge">preview</span>}
           </h3>
           {!inFlight && (
             <button type="button" className="mint-modal__close" onClick={onClose} aria-label="Close">✕</button>
