@@ -256,13 +256,29 @@
 
 /* ─── Optimal combination ────────────────────────────────── */
 
+/* Price and its variant toggle share a line, toggle right. The price keeps the
+ * baseline it had before the toggle existed, so it still lines up with the
+ * cheapest single in the column beside it. */
+.cm-combination-headline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+/* No price to sit beside — hold the toggle in the same spot so switching into
+ * an empty variant doesn't make the control jump. */
+.cm-combination-headline--empty {
+  justify-content: flex-end;
+  margin-bottom: 0.75rem;
+}
+
 /* Variant toggle: Checks-only (the executable bag) vs with Editions (the
- * market read). Sits above the price so it reads as a qualifier on the number
- * rather than a filter on the tier list below it. */
+ * market read). A qualifier on the number it sits beside, not a filter on the
+ * tier list below it. */
 .cm-variant-toggle {
   display: inline-flex;
+  flex: none;
   gap: 1px;
-  margin-bottom: 0.75rem;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   overflow: hidden;
@@ -270,7 +286,10 @@
 }
 
 .cm-variant-option {
-  min-height: 32px;
+  /* Under the 1.5rem price's line box, so the toggle never drives the row's
+   * height and the price stays level with the cheapest single beside it.
+   * Still clears the 24px WCAG 2.5.8 minimum. */
+  min-height: 26px;
   padding: 0.3rem 0.7rem;
   background: var(--surface);
   border: 0;
