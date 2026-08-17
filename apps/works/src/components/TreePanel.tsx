@@ -217,7 +217,7 @@ export function TreePanel({ result, ids, onClose, dbMode, hideBuy, marketBuy, li
     // Market recipes have no on-chain quote — the header shows the snapshot
     // cost, and the live figure arrives in the modal.
     if (isMarketRecipe) {
-      if (isMined) return `✓ Minted ABCD #${id0}`
+      if (isMined) return `✓ Minted #${id0}`
       return nonMintCostDisplay != null
         ? `Mint Recipe (${nonMintCostDisplay} ETH)`
         : 'Mint Recipe'
@@ -228,7 +228,7 @@ export function TreePanel({ result, ids, onClose, dbMode, hideBuy, marketBuy, li
     // price is real without a wallet. The connect prompt moves to the tooltip.
     if (quoteLoading) return 'Loading price…'
     if (tokensNotListed) return 'Tokens not available'
-    if (isMined) return `✓ Minted ABCD #${id0}`
+    if (isMined) return `✓ Minted #${id0}`
     if (totalCost) return `Mint Recipe (${trimEth(totalCost)} ETH)`
     return 'Mint Recipe'
   })()

@@ -228,7 +228,7 @@ export function MintModal({
         )}
 
         {phase === 'success' && (
-          <p className="mint-modal__success">✓ Minted ABCD #{id0}</p>
+          <p className="mint-modal__success">✓ Minted #{id0}</p>
         )}
 
         {/* The link is live from the moment a hash exists — the whole point of
