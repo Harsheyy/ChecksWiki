@@ -187,4 +187,99 @@ contract ChecksMarketMinterTest is Test {
         assertEq(buyer.balance, 0.5 ether, "excess not refunded");
         assertEq(address(minter).balance, 0, "contract retained ETH");
     }
+
+    function test_mintRecipe_revertsOnNonAllowlistedTarget() public {
+        (bytes[] memory calls, uint256[] memory values) = _listAll();
+        address buyer = makeAddr("buyer");
+        uint256 total = P1 + P2 + P3 + P4 + minter.serviceFee();
+        vm.deal(buyer, total);
+
+        address evil = address(0xBAD);
+        vm.prank(buyer);
+        vm.expectRevert(
+            abi.encodeWithSelector(ChecksMarketMinter.TargetNotAllowed.selector, evil)
+        );
+        minter.mintRecipe{value: total}(evil, calls, values, K1, B1, K2, B2);
+    }
+
+    function test_mintRecipe_revertsOnUnderpayment() public {
+        (bytes[] memory calls, uint256[] memory values) = _listAll();
+        address buyer = makeAddr("buyer");
+        uint256 total = P1 + P2 + P3 + P4 + minter.serviceFee();
+        vm.deal(buyer, total);
+
+        vm.prank(buyer);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                ChecksMarketMinter.InsufficientPayment.selector, total, total - 1
+            )
+        );
+        minter.mintRecipe{value: total - 1}(SEAPORT, calls, values, K1, B1, K2, B2);
+    }
+
+    function test_mintRecipe_revertsOnLengthMismatch() public {
+        (bytes[] memory calls,) = _listAll();
+        uint256[] memory shortValues = new uint256[](3);
+
+        address buyer = makeAddr("buyer");
+        vm.deal(buyer, 10 ether);
+        vm.prank(buyer);
+        vm.expectRevert(ChecksMarketMinter.LengthMismatch.selector);
+        minter.mintRecipe{value: 10 ether}(SEAPORT, calls, shortValues, K1, B1, K2, B2);
+    }
+
+    function test_mintRecipe_revertsOnDuplicateToken() public {
+        (bytes[] memory calls, uint256[] memory values) = _listAll();
+        address buyer = makeAddr("buyer");
+        uint256 total = P1 + P2 + P3 + P4 + minter.serviceFee();
+        vm.deal(buyer, total);
+
+        vm.prank(buyer);
+        vm.expectRevert(ChecksMarketMinter.DuplicateToken.selector);
+        minter.mintRecipe{value: total}(SEAPORT, calls, values, K1, B1, K1, B2);
+    }
+
+    /// @dev A stale order is the most likely real-world failure: someone else
+    ///      bought the token, or the seller cancelled, between our snapshot and
+    ///      the transaction landing. The buyer must keep their ETH.
+    function test_mintRecipe_revertsWhenOneOrderIsStale() public {
+        (bytes[] memory calls, uint256[] memory values) = _listAll();
+
+        // Someone else buys B2 first, invalidating that listing.
+        address frontRunner = makeAddr("frontRunner");
+        vm.deal(frontRunner, 10 ether);
+        vm.prank(frontRunner);
+        (bool ok,) = SEAPORT.call{value: P4}(calls[3]);
+        assertTrue(ok, "front-run fill failed");
+
+        address buyer = makeAddr("buyer");
+        uint256 total = P1 + P2 + P3 + P4 + minter.serviceFee();
+        vm.deal(buyer, total);
+        uint256 buyerBefore = buyer.balance;
+
+        vm.prank(buyer);
+        vm.expectRevert(abi.encodeWithSelector(ChecksMarketMinter.FillFailed.selector, uint256(3)));
+        minter.mintRecipe{value: total}(SEAPORT, calls, values, K1, B1, K2, B2);
+
+        assertEq(buyer.balance, buyerBefore, "buyer lost ETH on a reverted mint");
+        assertEq(address(minter).balance, 0, "contract retained ETH");
+    }
+
+    /// @dev Force-sent ETH must not brick the contract, and must not be
+    ///      sweepable by the next caller beyond their own refund.
+    function test_mintRecipe_toleratesForceSentEth() public {
+        (bytes[] memory calls, uint256[] memory values) = _listAll();
+        vm.deal(address(minter), 1 ether); // simulates a force-send
+
+        address buyer = makeAddr("buyer");
+        uint256 total = P1 + P2 + P3 + P4 + minter.serviceFee();
+        vm.deal(buyer, total);
+
+        vm.prank(buyer);
+        minter.mintRecipe{value: total}(SEAPORT, calls, values, K1, B1, K2, B2);
+
+        assertEq(CHECKS_READ.ownerOf(K1), buyer, "buyer did not receive ABCD");
+        assertEq(address(minter).balance, 1 ether, "force-sent ETH was swept");
+        assertEq(buyer.balance, 0, "buyer over/under charged");
+    }
 }
