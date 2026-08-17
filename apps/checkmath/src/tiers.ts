@@ -3,8 +3,13 @@ import type { CombinationItem, Collection } from './useCheckmathSnapshot'
 const CHECKS_CONTRACT = '0x036721e5a769cc48b3189efbb9cce4471e8a48b1'
 const EDITIONS_CONTRACT = '0x34eebee6942d8def3c125458d1a86e0a897fd6f9'
 
-/** Where Token Works tokens are actually browsable and buyable. */
-const TOKEN_WORKS_URL = 'https://explore.checks.wiki/'
+/**
+ * Where Token Works tokens are actually buyable: the TokenStrategy vault's own
+ * page. The path is the strategy's contract address — the same
+ * 0x2090…b0Dc that `nftForSale()` quotes these tokens from.
+ */
+const TOKEN_WORKS_URL =
+  'https://www.nftstrategy.fun/strategies/0x2090dc81f42f6ddd8deace0d3c3339017417b0dc'
 
 /**
  * Token Works tokens are grouped apart from the rest of their tier: they are
