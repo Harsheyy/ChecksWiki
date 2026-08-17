@@ -238,11 +238,16 @@ export function TreePanel({ result, ids, onClose, dbMode, hideBuy, marketBuy, li
   // comes from the wallet-independent quote, and now that a disconnected user
   // can read "Tokens not available" on the button, that label shouldn't invite
   // a click. The rest are genuinely wallet-dependent.
+  // Being short of ETH deliberately does NOT disable either button. The modal
+  // is where the real cost breakdown lives, and refusing to open it means a
+  // user who cannot afford a recipe cannot even find out what it costs. The
+  // modal's own Confirm stays disabled and shows the shortfall, so nothing can
+  // be signed by accident.
   const buttonDisabled = isMarketRecipe
     // No quote to wait on and no total to compare a balance against yet, so
     // the market button only gates on the things already known here.
     ? pricesStillLoading || !allListed || mintModalOpen || isMined
-    : pricesStillLoading || !allListed || tokensNotListed || mintModalOpen || (isConnected && (quoteLoading || isMined || !totalCost || insufficientBalance))
+    : pricesStillLoading || !allListed || tokensNotListed || mintModalOpen || (isConnected && (quoteLoading || isMined || !totalCost))
 
   async function handleMintOrConnect() {
     if (!allListed) return
