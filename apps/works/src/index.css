@@ -2717,16 +2717,22 @@ body {
   text-align: center;
   overflow: hidden;
 }
-/* A soft pool of light behind the glyph, and nothing else. An earlier pass
-   tiled a hairline grid here; that is generic filler rather than this
-   product's language — the search canvas gets its texture from real drifting
-   check art, not from a synthetic overlay. With no recipe to show, restraint
-   beats decoration. */
+/* Hairline grid under a radial mask, plus a soft pool of light behind the
+   glyph. Kept deliberately — a confirmed design choice, not a default. The
+   36px cell matches the glyph's own viewBox, so the mark sits on the lattice
+   rather than across it. Not animated: this panel is a dead end, not
+   somewhere to hold attention. */
 .locked-panel__body::before {
   content: '';
   position: absolute;
   inset: 0;
-  background: radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.035) 0%, transparent 62%);
+  background-image:
+    radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.035) 0%, transparent 62%),
+    linear-gradient(#181818 1px, transparent 1px),
+    linear-gradient(90deg, #181818 1px, transparent 1px);
+  background-size: 100% 100%, 36px 36px, 36px 36px;
+  mask-image: radial-gradient(circle at 50% 45%, #000 0%, transparent 72%);
+  -webkit-mask-image: radial-gradient(circle at 50% 45%, #000 0%, transparent 72%);
   pointer-events: none;
 }
 .locked-panel__body > * { position: relative; }

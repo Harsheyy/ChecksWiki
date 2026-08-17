@@ -8,6 +8,14 @@
         "value": "instrument sans",
         "createdAt": "2026-08-12T05:12:35.802Z",
         "reason": "User explicitly chose Instrument Sans for checks.wiki after comparing Archivo, Public Sans and system stack"
+      },
+      {
+        "rule": "codex-grid-background",
+        "value": "*",
+        "files": [
+          "apps/works/src/index.css"
+        ],
+        "createdAt": "2026-08-17T18:19:07.562Z"
       }
     ]
   }
