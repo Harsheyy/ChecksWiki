@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
-import { useAccount, useBalance, useReadContract, useReadContracts, useWriteContract, useWaitForTransactionReceipt } from 'wagmi'
-import { formatEther } from 'viem'
+import { useAccount, useBalance, useReadContract, useReadContracts } from 'wagmi'
 import { CheckCard } from './CheckCard'
+import { MintModal } from './MintModal'
 import type { LikeInfo } from './PermutationCard'
 import { supabase } from '@checks-wiki/shared'
 import { checksRecipeMinterAbi, CHECKS_RECIPE_MINTER_ADDRESS } from '../checksRecipeMinterAbi'
 import { tokenStrategyAbi, TOKEN_STRATEGY_ADDRESS } from '../tokenStrategyAbi'
-import { mapCheckAttributes } from '../utils'
+import { mapCheckAttributes, trimEth } from '../utils'
 import type { Attribute, CardState, CheckStruct } from '../utils'
 import type { PermutationResult } from '../useAllPermutations'
 import { generateSVGJS } from '../checksArtJS'
@@ -98,13 +98,7 @@ export function TreePanel({ result, ids, onClose, dbMode, hideBuy, likeInfo, tok
 
   const totalCost = quote?.[0]
   const tokenCost = quote?.[1]
-
-  function trimEth(wei: bigint): string {
-    const s = formatEther(wei)
-    const dot = s.indexOf('.')
-    if (dot === -1) return s
-    return s.slice(dot + 1).length <= 3 ? s : s.slice(0, dot + 4)
-  }
+  const mintFee = quote?.[2]
 
   function checkHref(tokenId: string, idx: number): string {
     const p = tokenPriceMap?.get(tokenId) ?? (tokenPrices?.[idx]?.result as bigint | undefined)
@@ -124,19 +118,12 @@ export function TreePanel({ result, ids, onClose, dbMode, hideBuy, likeInfo, tok
     return p !== undefined && p > 0n ? `${trimEth(p)} ETH` : undefined
   }
 
-  const { writeContract, data: txHash, isPending: isSigning } = useWriteContract()
-  const { isLoading: isMining, isSuccess: isMined } = useWaitForTransactionReceipt({ hash: txHash })
-
-  function handleMint() {
-    if (!totalCost || !CHECKS_RECIPE_MINTER_ADDRESS) return
-    writeContract({
-      address: CHECKS_RECIPE_MINTER_ADDRESS,
-      abi: checksRecipeMinterAbi,
-      functionName: 'mintRecipe',
-      args: [BigInt(id0), BigInt(id1), BigInt(id2), BigInt(id3)],
-      value: totalCost,
-    })
-  }
+  // The transaction itself lives in MintModal — this only tracks whether the
+  // modal is open and, once it reports a receipt, keeps the minted state on
+  // the header button and the Etherscan link below after the modal closes.
+  const [mintModalOpen, setMintModalOpen] = useState(false)
+  const [txHash, setTxHash] = useState<`0x${string}` | undefined>(undefined)
+  const isMined = !!txHash
 
   const tokensNotListed = tokenCost !== undefined && tokenCost === 0n
   const insufficientBalance = isConnected && !!balance && !!totalCost && balance.value < totalCost
@@ -190,8 +177,6 @@ export function TreePanel({ result, ids, onClose, dbMode, hideBuy, likeInfo, tok
     // price is real without a wallet. The connect prompt moves to the tooltip.
     if (quoteLoading) return 'Loading price…'
     if (tokensNotListed) return 'Tokens not available'
-    if (isSigning) return 'Confirm in wallet…'
-    if (isMining) return 'Minting recipe…'
     if (isMined) return `✓ Minted ABCD #${id0}`
     if (totalCost) return `Mint Recipe (${trimEth(totalCost)} ETH)`
     return 'Mint Recipe'
@@ -202,7 +187,7 @@ export function TreePanel({ result, ids, onClose, dbMode, hideBuy, likeInfo, tok
   // comes from the wallet-independent quote, and now that a disconnected user
   // can read "Tokens not available" on the button, that label shouldn't invite
   // a click. The rest are genuinely wallet-dependent.
-  const buttonDisabled = pricesStillLoading || !allListed || tokensNotListed || (isConnected && (quoteLoading || isSigning || isMining || isMined || !totalCost || insufficientBalance))
+  const buttonDisabled = pricesStillLoading || !allListed || tokensNotListed || mintModalOpen || (isConnected && (quoteLoading || isMined || !totalCost || insufficientBalance))
 
   async function handleMintOrConnect() {
     if (!allListed) return
@@ -211,7 +196,7 @@ export function TreePanel({ result, ids, onClose, dbMode, hideBuy, likeInfo, tok
       await openWalletModal('Connect')
       return
     }
-    handleMint()
+    setMintModalOpen(true)
   }
 
   return (
@@ -324,6 +309,19 @@ export function TreePanel({ result, ids, onClose, dbMode, hideBuy, likeInfo, tok
         )}
 
       </div>
+
+      {mintModalOpen && totalCost !== undefined && tokenCost !== undefined && mintFee !== undefined && (
+        <MintModal
+          ids={[id0, id1, id2, id3]}
+          totalCost={totalCost}
+          tokenCost={tokenCost}
+          fee={mintFee}
+          abcdSvg={nodeAbcd.svg}
+          balanceWei={balance?.value}
+          onMinted={setTxHash}
+          onClose={() => setMintModalOpen(false)}
+        />
+      )}
     </div>
   )
 }

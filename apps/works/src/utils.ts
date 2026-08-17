@@ -1,6 +1,7 @@
 // CheckStruct is defined alongside the art port in packages/shared and
 // re-exported here, so this app's `from './utils'` imports are unchanged.
 import type { CheckStruct } from '@checks-wiki/shared/checksArt'
+import { formatEther } from 'viem'
 
 // Attribute name arrays mirror the Solidity source exactly.
 // Source: ChecksMetadata.colorBand() and ChecksMetadata.gradients()
@@ -26,6 +27,16 @@ export function colorBandName(index: number): string {
 
 export function gradientName(index: number): string {
   return GRADIENT_NAMES[index] ?? 'Unknown'
+}
+
+// Wei -> a short ETH string, trimmed to at most 3 decimals but never padded
+// (0.5 stays "0.5", not "0.500"). Shared by TreePanel's price labels and the
+// mint modal's cost breakdown so the two can't drift apart.
+export function trimEth(wei: bigint): string {
+  const s = formatEther(wei)
+  const dot = s.indexOf('.')
+  if (dot === -1) return s
+  return s.slice(dot + 1).length <= 3 ? s : s.slice(0, dot + 4)
 }
 
 export function formatSpeed(speed: number): string {

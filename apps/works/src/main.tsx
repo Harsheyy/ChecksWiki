@@ -7,6 +7,7 @@ import { Analytics } from '@vercel/analytics/react'
 import { wagmiConfig } from './wagmiConfig'
 import './index.css'
 import App from './App.tsx'
+import { MintPreview } from './components/MintPreview'
 
 const queryClient = new QueryClient()
 
@@ -22,6 +23,13 @@ createRoot(document.getElementById('root')!).render(
             <Route path="/search" element={<App />} />
             {/* legacy path from the first release of shareable URLs */}
             <Route path="/tokenworks" element={<Navigate to="/" replace />} />
+            {/* TEMPORARY dev-only preview of the mint confirmation modal — a
+                real mint costs real ETH and its pending phase is too short to
+                inspect. Vite strips this branch from the prod bundle, so the
+                route (and its import) never ship. */}
+            {import.meta.env.DEV && (
+              <Route path="/mint-preview" element={<MintPreview />} />
+            )}
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </BrowserRouter>

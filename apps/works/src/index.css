@@ -2511,3 +2511,201 @@ body {
   cursor: pointer;
   width: 100%;
 }
+
+/* ── Mint confirmation modal ─────────────────────────────────────────────── */
+/* Geometry and palette follow .funding-prompt above — same overlay dim, same
+   #0d0d0d card on #2a2a2a border — so the two transaction surfaces in the app
+   read as the same component family. */
+.mint-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 200;
+}
+.mint-modal {
+  position: relative;
+  overflow: hidden;
+  background: #0d0d0d;
+  border: 1px solid #2a2a2a;
+  border-radius: 10px;
+  padding: 1.5rem;
+  max-width: 380px;
+  width: 90%;
+}
+.mint-modal__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+.mint-modal__title { margin: 0; font-size: 1rem; }
+.mint-modal__sim-badge {
+  margin-left: 0.5rem;
+  padding: 0.1rem 0.35rem;
+  border: 1px solid #7a5c00;
+  border-radius: 4px;
+  background: #241c00;
+  color: #e0b000;
+  font-family: monospace;
+  font-size: 0.6rem;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+.mint-modal__close {
+  background: transparent;
+  border: none;
+  color: #888;
+  cursor: pointer;
+  font-size: 0.85rem;
+  padding: 0 0.2rem;
+}
+.mint-modal__close:hover { color: #fff; }
+.mint-modal__art {
+  width: 160px;
+  margin: 0 auto 0.9rem;
+  line-height: 0;
+}
+.mint-modal__art svg { width: 100%; height: auto; display: block; }
+.mint-modal__ids {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  margin-bottom: 1rem;
+  font-family: monospace;
+  font-size: 0.72rem;
+  color: #999;
+}
+.mint-modal__id {
+  background: #151515;
+  border: 1px solid #2a2a2a;
+  border-radius: 4px;
+  padding: 0.15rem 0.35rem;
+}
+.mint-modal__sep { color: #555; }
+.mint-modal__costs {
+  margin: 0 0 0.8rem;
+  font-size: 0.8rem;
+}
+.mint-modal__cost-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.35rem 0;
+}
+.mint-modal__cost-row dt { color: #999; }
+.mint-modal__cost-row dd {
+  margin: 0;
+  color: #ddd;
+  font-variant-numeric: tabular-nums;
+}
+.mint-modal__cost-row--total {
+  border-top: 1px solid #2a2a2a;
+  margin-top: 0.2rem;
+  padding-top: 0.5rem;
+}
+.mint-modal__cost-row--total dt,
+.mint-modal__cost-row--total dd { color: #fff; font-weight: 600; }
+.mint-modal__balance {
+  font-size: 0.75rem;
+  color: #888;
+  text-align: center;
+  margin: 0 0 1rem;
+}
+.mint-modal__balance--short { color: #ff6b6b; }
+.mint-modal__status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  color: #ccc;
+  text-align: center;
+  padding: 0.8rem;
+  margin: 0 0 1rem;
+  border-radius: 6px;
+  background: #151515;
+  border: 1px solid #2a2a2a;
+}
+.mint-modal__spinner {
+  width: 11px;
+  height: 11px;
+  border: 2px solid #444;
+  border-top-color: #fff;
+  border-radius: 50%;
+  flex-shrink: 0;
+  animation: mint-modal-spin 0.7s linear infinite;
+}
+@keyframes mint-modal-spin { to { transform: rotate(360deg); } }
+.mint-modal__success {
+  font-size: 0.85rem;
+  color: #4DFFB4;
+  text-align: center;
+  padding: 0.8rem;
+  margin: 0 0 1rem;
+  border-radius: 6px;
+  background: #151515;
+  border: 1px solid #4DFFB4;
+}
+.mint-modal__tx {
+  display: block;
+  font-family: monospace;
+  font-size: 0.7rem;
+  color: #4DFFB4;
+  text-align: center;
+  text-decoration: none;
+  margin-bottom: 1rem;
+  word-break: break-all;
+}
+.mint-modal__tx:hover { text-decoration: underline; }
+.mint-modal__error {
+  color: #e88;
+  font-size: 0.75rem;
+  text-align: center;
+  margin: 0 0 1rem;
+  word-break: break-word;
+}
+.mint-modal__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.mint-modal__confirm {
+  background: #fff;
+  color: #000;
+  border: none;
+  border-radius: 6px;
+  padding: 0.55rem 1rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  width: 100%;
+}
+.mint-modal__confirm:disabled { background: #333; color: #888; cursor: not-allowed; }
+.mint-modal__cancel {
+  background: transparent;
+  border: 1px solid #2a2a2a;
+  color: #ddd;
+  border-radius: 6px;
+  padding: 0.5rem 1rem;
+  font-size: 0.78rem;
+  cursor: pointer;
+  width: 100%;
+}
+.mint-modal__cancel:hover { border-color: #444; }
+
+/* Sits over the card, ignores pointer events so the buttons underneath stay
+   clickable while the burst plays. Confetti.tsx renders nothing at all under
+   prefers-reduced-motion, so there is no motion to suppress here. */
+.confetti-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
