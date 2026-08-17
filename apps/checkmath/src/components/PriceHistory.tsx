@@ -5,7 +5,16 @@ interface PriceHistoryProps {
   days: HistoryDay[]
   loading: boolean
   error: string | null
-  /** Latest snapshot, for the live "now" point. Null while it's still loading. */
+  /**
+   * Latest snapshot, for the live "now" point. Null while it's still loading.
+   *
+   * `optimalCombinationCost` is the with-Editions variant, and this chart
+   * plots that one deliberately — it does NOT follow the card's Checks-only
+   * toggle. The with-Editions pool is a superset of the Checks-only pool, so
+   * its minimum is the lower of the two every day; switching series would
+   * both break the comparison and cut the line where the other variant's
+   * history starts (2026-08-17). checkmath_daily aggregates the same variant.
+   */
   current: {
     computedAt: string
     cheapestSinglePrice: number | null
