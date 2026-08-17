@@ -25,6 +25,11 @@ export interface PermutationResult {
   nodeAbcd: CardState
   total_cost?: number | null
   fromTokenWorks?: boolean
+  /** True only when ALL FOUR tokens are OpenSea-listed, which is what the
+   *  market minter can actually fill. Distinct from `fromTokenWorks === false`,
+   *  which is also set on recipes that MIX TokenStrategy and OpenSea tokens —
+   *  those cannot be filled by either minter and stay read-only. */
+  marketMintable?: boolean
   tokenPrices?: Record<string, number | null>
 }
 

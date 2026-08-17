@@ -222,6 +222,9 @@ export function useCuratedOutputs() {
       const outputsTagged = outputs.map(o => ({
         ...o,
         fromTokenWorks: o.def.tokenIds!.every(id => tokenWorksSet.has(Number(id))),
+        // Curated is the one place recipes can mix sources, so all-market has
+        // to be tested separately from "not all Token Works".
+        marketMintable: o.def.tokenIds!.every(id => !tokenWorksSet.has(Number(id))),
       }))
 
       // Every curated_outputs row is a distinct curated pair — show all of

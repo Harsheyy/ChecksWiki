@@ -58,7 +58,13 @@ function applyTraitFilters(query: any, filters: SearchFilters): any {
 // cannot execute for tokens the contract does not hold — so the tag is derived
 // per row rather than defaulted.
 function toResult(row: PermRow & { tokenstr_count: number }): PermutationResult {
-  return { ...rowToPermutationResult(row), fromTokenWorks: row.tokenstr_count === 4 }
+  return {
+    ...rowToPermutationResult(row),
+    fromTokenWorks: row.tokenstr_count === 4,
+    // The searchable view holds only fully-Token-Works (4) and fully-market (0)
+    // rows, so 0 is a safe all-OpenSea signal here.
+    marketMintable: row.tokenstr_count === 0,
+  }
 }
 
 export function useGlobalTraitSearch() {

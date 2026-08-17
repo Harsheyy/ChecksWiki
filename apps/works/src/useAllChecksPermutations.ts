@@ -35,7 +35,7 @@ export function useAllChecksPermutations() {
       const cached = readOpenSeaCache()
       if (cached) {
         setState({
-          permutations: cached.map(r => ({ ...rowToPermutationResult(r), fromTokenWorks: false })),
+          permutations: cached.map(r => ({ ...rowToPermutationResult(r), fromTokenWorks: false, marketMintable: true })),
           loading: false,
           error: '',
           total: cached.length,
@@ -70,7 +70,7 @@ export function useAllChecksPermutations() {
       writeOpenSeaCache(rows)
 
       setState({
-        permutations: rows.map(r => ({ ...rowToPermutationResult(r), fromTokenWorks: false })),
+        permutations: rows.map(r => ({ ...rowToPermutationResult(r), fromTokenWorks: false, marketMintable: true })),
         loading: false,
         error: '',
         total: rows.length,
