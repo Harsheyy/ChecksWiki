@@ -2,6 +2,7 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import { PermutationCard, type LikeInfo } from './PermutationCard'
 import { TreePanel } from './TreePanel'
+import { LockedRecipePanel, type LockReason } from './LockedRecipePanel'
 import type { PermutationResult } from '../useAllPermutations'
 
 const CARD     = 160
@@ -36,7 +37,17 @@ interface Props {
   // Optional gate awaited before a card click reveals TreePanel. Returning
   // false cancels the reveal. Undefined for consumers (Explore, Search) that
   // want the existing free/instant reveal behavior unchanged.
-  onBeforeSelect?: (perm: PermutationResult) => Promise<boolean>
+  /** `true` opens the panel, `false` silently does nothing (the original
+   *  contract, still used by Search and Patterns, which show their own
+   *  banners), and a LockReason opens LockedRecipePanel instead. */
+  onBeforeSelect?: (perm: PermutationResult) => Promise<boolean | LockReason>
+  /** Required alongside a reason-returning onBeforeSelect. */
+  lockedPanelProps?: {
+    priceCredits: number
+    errorMessage?: string
+    onConnect: () => void
+    onBuyCredits: (actionType: 'recipe_view', priceCredits: number) => void
+  }
 }
 
 // Stable identity for a permutation, independent of its position in
@@ -51,7 +62,7 @@ function permKey(p: PermutationResult): string {
   return p.def.tokenIds ? p.def.tokenIds.join(',') : p.def.label
 }
 
-export function InfiniteGrid({ permutations, ids, showFlags, hasFilters, hasError, dbMode, hideBuy, marketBuy, filtersTall, getLikeInfo, tokenPriceMap, topPx, initialSelectedIds, onSelectedChange, disableLoop, onBeforeSelect }: Props) {
+export function InfiniteGrid({ permutations, ids, showFlags, hasFilters, hasError, dbMode, hideBuy, marketBuy, lockedPanelProps, filtersTall, getLikeInfo, tokenPriceMap, topPx, initialSelectedIds, onSelectedChange, disableLoop, onBeforeSelect }: Props) {
   const [selected, setSelected]   = useState<string | null>(null)
   const containerRef               = useRef<HTMLDivElement>(null)
   const [scroll, setScroll]        = useState({ x: 0, y: 0 })
@@ -66,6 +77,8 @@ export function InfiniteGrid({ permutations, ids, showFlags, hasFilters, hasErro
 
   // ── Deep-link bridge: token-ID selection ⇄ key-based selection ───────────
   // Apply the initial ?recipe= selection exactly once, after the feed arrives.
+  const [lock, setLock] = useState<{ reason: LockReason; perm: PermutationResult } | null>(null)
+
   const appliedInitial = useRef(!initialSelectedIds)
   useEffect(() => {
     if (appliedInitial.current || !initialSelectedIds || N === 0) return
@@ -181,7 +194,13 @@ export function InfiniteGrid({ permutations, ids, showFlags, hasFilters, hasErro
                   const clicked = perm
                   if (onBeforeSelect) {
                     const proceed = await onBeforeSelect(clicked)
-                    if (!proceed) return
+                    if (proceed !== true) {
+                      // A reason means "explain why"; plain false keeps the
+                      // original silent behaviour for callers with banners.
+                      setLock(proceed === false ? null : { reason: proceed, perm: clicked })
+                      return
+                    }
+                    setLock(null)
                   }
                   setSelected(permKey(clicked))
                 }}
@@ -190,7 +209,23 @@ export function InfiniteGrid({ permutations, ids, showFlags, hasFilters, hasErro
             ))}
           </div>
         </div>
-        {selectedPerm && (
+        {lock && lockedPanelProps && (
+          <LockedRecipePanel
+            reason={lock.reason}
+            priceCredits={lockedPanelProps.priceCredits}
+            errorMessage={lockedPanelProps.errorMessage}
+            onConnect={lockedPanelProps.onConnect}
+            onBuyCredits={lockedPanelProps.onBuyCredits}
+            onRetry={async () => {
+              if (!onBeforeSelect) return
+              const proceed = await onBeforeSelect(lock.perm)
+              if (proceed === true) { setLock(null); setSelected(permKey(lock.perm)) }
+              else if (proceed !== false) setLock({ reason: proceed, perm: lock.perm })
+            }}
+            onClose={() => setLock(null)}
+          />
+        )}
+        {!lock && selectedPerm && (
           <TreePanel result={selectedPerm} ids={ids} onClose={() => setSelected(null)} dbMode={dbMode} hideBuy={hideBuy} marketBuy={marketBuy} likeInfo={getLikeInfo?.(selectedPerm)} tokenPriceMap={tokenPriceMap} />
         )}
       </>
@@ -244,7 +279,13 @@ export function InfiniteGrid({ permutations, ids, showFlags, hasFilters, hasErro
                   const clicked = perm
                   if (onBeforeSelect) {
                     const proceed = await onBeforeSelect(clicked)
-                    if (!proceed) return
+                    if (proceed !== true) {
+                      // A reason means "explain why"; plain false keeps the
+                      // original silent behaviour for callers with banners.
+                      setLock(proceed === false ? null : { reason: proceed, perm: clicked })
+                      return
+                    }
+                    setLock(null)
                   }
                   setSelected(permKey(clicked))
                 }}
@@ -270,7 +311,23 @@ export function InfiniteGrid({ permutations, ids, showFlags, hasFilters, hasErro
           {cards}
         </div>
       </div>
-      {selectedPerm && (
+      {lock && lockedPanelProps && (
+        <LockedRecipePanel
+          reason={lock.reason}
+          priceCredits={lockedPanelProps.priceCredits}
+          errorMessage={lockedPanelProps.errorMessage}
+          onConnect={lockedPanelProps.onConnect}
+          onBuyCredits={lockedPanelProps.onBuyCredits}
+          onRetry={async () => {
+            if (!onBeforeSelect) return
+            const proceed = await onBeforeSelect(lock.perm)
+            if (proceed === true) { setLock(null); setSelected(permKey(lock.perm)) }
+            else if (proceed !== false) setLock({ reason: proceed, perm: lock.perm })
+          }}
+          onClose={() => setLock(null)}
+        />
+      )}
+      {!lock && selectedPerm && (
         <TreePanel result={selectedPerm} ids={ids} onClose={() => setSelected(null)} dbMode={dbMode} hideBuy={hideBuy} marketBuy={marketBuy} likeInfo={getLikeInfo?.(selectedPerm)} />
       )}
     </>

@@ -27,6 +27,7 @@ import { chargeCredits } from './chargeCredits'
 import { useCreditBalance } from './useCreditBalance'
 import { usePricing } from './usePricing'
 import { FundingPrompt } from './components/FundingPrompt'
+import type { LockReason } from './components/LockedRecipePanel'
 import { useTransientMessage } from './useTransientMessage'
 import { TransientBanner } from './components/TransientBanner'
 
@@ -41,6 +42,9 @@ export default function App() {
   const { prices } = usePricing()
   const [fundingPrompt, setFundingPrompt] = useState<{ actionType: 'search_query' | 'recipe_view'; priceCredits: number } | null>(null)
   const [recipeGateError, setRecipeGateError] = useTransientMessage()
+  // Shown inside LockedRecipePanel rather than as a banner, so it persists
+  // while the panel is open instead of fading out from under the user.
+  const [recipeGateLockError, setRecipeGateLockError] = useState('')
 
   // ── View mode — derived from the URL path ───────────────────────────────────
   const { pathname } = useLocation()
@@ -329,23 +333,21 @@ export default function App() {
   // A ref (not state) is required since it must block the second call
   // synchronously, within the same tick, before any await yields.
   const chargingRef = useRef(false)
-  async function chargeForRecipeView(): Promise<boolean> {
-    if (chargingRef.current) return false
+  // Returns true to open the panel, or a LockReason that opens
+  // LockedRecipePanel explaining what is required. It never opens a wallet
+  // modal itself — the panel's button does that, once the user asks for it.
+  async function chargeForRecipeView(): Promise<true | LockReason> {
+    // A concurrent click is not a lock state; swallow it as before.
+    if (chargingRef.current) return 'error'
     chargingRef.current = true
     try {
       setRecipeGateError('')
-      if (!isConnected || !address) {
-        // Banner only — deliberately no wallet modal. A popup on a card click
-        // is an ambush; state the requirement and let them choose. Names both
-        // requirements so a user who connects does not then discover a second
-        // hurdle they were never told about.
-        setRecipeGateError('Connect a wallet with credits to view this recipe.')
-        return false
-      }
+      if (!isConnected || !address) return 'needs-wallet'
+
       const sessionToken = await siwe.ensureSignedIn()
       if (!sessionToken) {
-        setRecipeGateError('Sign the wallet prompt to continue.')
-        return false
+        setRecipeGateLockError('Sign the wallet prompt to continue.')
+        return 'error'
       }
       // One idempotency key per invocation of this gate (see chargeCredits.ts) —
       // dedups against a lost response for THIS attempt without needing any
@@ -354,14 +356,12 @@ export default function App() {
       const idempotencyKey = crypto.randomUUID()
       const charge = await chargeCredits(address, sessionToken, 'recipe_view', idempotencyKey)
       if (!charge.success) {
-        if (charge.message === 'insufficient_balance') {
-          setFundingPrompt({ actionType: 'recipe_view', priceCredits: prices.recipe_view })
-        } else {
-          setRecipeGateError(`Couldn't charge for this recipe view (${charge.message}).`)
-        }
-        return false
+        if (charge.message === 'insufficient_balance') return 'needs-credits'
+        setRecipeGateLockError(`Couldn't charge for this recipe view (${charge.message}).`)
+        return 'error'
       }
       credits.refresh()
+      setRecipeGateLockError('')
       return true
     } finally {
       chargingRef.current = false
@@ -602,6 +602,12 @@ export default function App() {
             onSelectedChange={dbMode ? handleSelectedRecipeChange : undefined}
             disableLoop={isCuratedMode}
             onBeforeSelect={chargesRecipeView ? chargeForRecipeView : undefined}
+            lockedPanelProps={{
+              priceCredits: prices.recipe_view,
+              errorMessage: recipeGateLockError,
+              onConnect: openConnectModal,
+              onBuyCredits: (actionType, priceCredits) => setFundingPrompt({ actionType, priceCredits }),
+            }}
           />
           )}
           {/* The corner chip is for a background refresh over results already on

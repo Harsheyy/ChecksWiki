@@ -2698,3 +2698,46 @@ body {
   pointer-events: none;
   z-index: 1;
 }
+
+/* ── Locked recipe panel ─────────────────────────────────────────────────── */
+/* Sits where TreePanel would, reusing .tree-panel's chrome so opening a recipe
+   you have not paid for does not shift the layout. Carries no recipe data at
+   all — see LockedRecipePanel.tsx for why it is not a blurred TreePanel. */
+.locked-panel__body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.9rem;
+  padding: 2rem 1.5rem;
+  text-align: center;
+}
+.locked-panel__glyph {
+  font-size: 1.6rem;
+  color: #333;
+  line-height: 1;
+}
+.locked-panel__message {
+  margin: 0;
+  max-width: 22rem;
+  color: #ccc;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+.locked-panel__cta {
+  background: #fff;
+  color: #000;
+  border: none;
+  border-radius: 6px;
+  padding: 0.55rem 1.4rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.locked-panel__cta:hover { opacity: 0.9; }
+.locked-panel__note {
+  margin: 0;
+  color: #777;
+  font-size: 0.72rem;
+}
