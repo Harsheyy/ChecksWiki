@@ -10,6 +10,37 @@ interface IChecksRead {
     function ownerOf(uint256 tokenId) external view returns (address);
 }
 
+/// @dev Mirrors the on-chain `StoredCheck` / `Check` struct layouts from
+///      Source/IChecks.sol exactly (field order/types) so `getCheck`'s ABI
+///      return data decodes correctly. Only `stored.divisorIndex` is read.
+interface IChecksFull {
+    struct StoredCheck {
+        uint16[6] composites;
+        uint8[5] colorBands;
+        uint8[5] gradients;
+        uint8 divisorIndex;
+        uint32 epoch;
+        uint16 seed;
+        uint24 day;
+    }
+
+    struct Check {
+        StoredCheck stored;
+        bool isRevealed;
+        uint256 seed;
+        uint8 checksCount;
+        bool hasManyChecks;
+        uint16 composite;
+        bool isRoot;
+        uint8 colorBand;
+        uint8 gradient;
+        uint8 direction;
+        uint8 speed;
+    }
+
+    function getCheck(uint256 tokenId) external view returns (Check memory check);
+}
+
 contract ChecksMarketMinterTest is Test {
     ChecksMarketMinter minter;
     address owner = address(0x0FFE);
@@ -18,6 +49,7 @@ contract ChecksMarketMinterTest is Test {
 
     SeaportListingHelper helper;
     IChecksRead constant CHECKS_READ = IChecksRead(0x036721e5A769Cc48B3189EFbb9ccE4471E8A48B1);
+    IChecksFull constant CHECKS_FULL = IChecksFull(0x036721e5A769Cc48B3189EFbb9ccE4471E8A48B1);
 
     uint256 constant K1 = 482;
     uint256 constant B1 = 9743;
@@ -122,6 +154,24 @@ contract ChecksMarketMinterTest is Test {
         assertEq(feeRecipient.balance - feeBefore, minter.serviceFee(), "fee not paid");
         assertEq(address(minter).balance, 0, "contract retained ETH");
         assertEq(buyer.balance, 0, "buyer over/under charged");
+
+        // Prove the composite actually happened, not just a transfer of k1:
+        // the three burned tokens must no longer exist (Checks reverts on
+        // ownerOf for a burned id).
+        vm.expectRevert();
+        CHECKS_READ.ownerOf(B1);
+        vm.expectRevert();
+        CHECKS_READ.ownerOf(K2);
+        vm.expectRevert();
+        CHECKS_READ.ownerOf(B2);
+
+        // And k1's divisorIndex must have advanced to 2: k1 (divisorIndex 0)
+        // composites with b1 (divisorIndex 0) -> 1, then with k2 (which
+        // reached divisorIndex 1 via its own b2 composite) -> 2. Checks
+        // requires both sides of a composite to share divisorIndex, so this
+        // also indirectly confirms the k2+b2 composite happened first.
+        IChecksFull.Check memory abcd = CHECKS_FULL.getCheck(K1);
+        assertEq(abcd.stored.divisorIndex, 2, "k1 divisorIndex did not advance");
     }
 
     function test_mintRecipe_refundsExcess() public {

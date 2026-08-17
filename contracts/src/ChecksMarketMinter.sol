@@ -31,6 +31,13 @@ contract ChecksMarketMinter is Ownable, ReentrancyGuard, IERC721Receiver {
     ///      versions before, and a constant would mean redeploying.
     mapping(address => bool) public isSeaport;
 
+    /// @dev In-flight flag so `onERC721Received` can distinguish tokens moved
+    ///      by our own Seaport fills from tokens donated/pushed in by anyone
+    ///      else. Without this, a donated Check sitting in the contract lets
+    ///      an attacker call `mintRecipe` with trivial/empty fills, pass the
+    ///      verify-by-effect check for free, and walk away with it.
+    bool private _minting;
+
     error ZeroAddress();
     error FeeAboveMax(uint256 requested, uint256 max);
     error TargetNotAllowed(address target);
@@ -42,6 +49,7 @@ contract ChecksMarketMinter is Ownable, ReentrancyGuard, IERC721Receiver {
     error FeeTransferFailed();
     error RefundFailed();
     error BalanceNotDrained();
+    error UnexpectedToken();
 
     event RecipeMinted(
         address indexed minter,
@@ -80,7 +88,10 @@ contract ChecksMarketMinter is Ownable, ReentrancyGuard, IERC721Receiver {
         if (!isSeaport[seaport]) revert TargetNotAllowed(seaport);
 
         uint256 n = seaportCalls.length;
+        if (n != 4) revert LengthMismatch();
         if (n != values.length) revert LengthMismatch();
+
+        _minting = true;
 
         // Checks catches tokenId == burnId within a pair, but not a collision
         // across pairs — an unguarded k1 == k2 would burn a token we then try
@@ -134,7 +145,13 @@ contract ChecksMarketMinter is Ownable, ReentrancyGuard, IERC721Receiver {
         }
         if (address(this).balance != startBalance) revert BalanceNotDrained();
 
-        emit RecipeMinted(msg.sender, k1, b1, k2, b2, tokenCost, serviceFee);
+        _minting = false;
+
+        // True spend, not the amount offered: if Seaport refunded excess
+        // native token mid-fill, sum(values) would overstate the real cost.
+        uint256 actualCost = msg.value - serviceFee - refund;
+
+        emit RecipeMinted(msg.sender, k1, b1, k2, b2, actualCost, serviceFee);
     }
 
     function setFeeRecipient(address _newRecipient) external onlyOwner {
@@ -159,9 +176,10 @@ contract ChecksMarketMinter is Ownable, ReentrancyGuard, IERC721Receiver {
 
     function onERC721Received(address, address, uint256, bytes calldata)
         external
-        pure
+        view
         returns (bytes4)
     {
+        if (msg.sender != address(CHECKS) || !_minting) revert UnexpectedToken();
         return IERC721Receiver.onERC721Received.selector;
     }
 
