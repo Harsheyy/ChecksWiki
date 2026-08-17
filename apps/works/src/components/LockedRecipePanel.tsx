@@ -34,14 +34,15 @@ export function LockedRecipePanel({
 
   const { body, cta, action } = reason === 'needs-wallet'
     ? {
-        // Name what IS free, so this reads as a boundary rather than a wall.
-        body: `Recipes for Token Works checks are free to view. Opening one for a check listed on OpenSea costs ${credits}.`,
+        // Leads with what the user gets, then names what stays free, so the
+        // gate reads as a boundary rather than a wall.
+        body: `Unlock this recipe for ${credits}. Recipes on the Token Works feed are always free to open.`,
         cta: 'Connect wallet',
         action: onConnect,
       }
     : reason === 'needs-credits'
       ? {
-          body: `Opening an OpenSea recipe costs ${credits}. Your balance is too low.`,
+          body: `Unlocking this recipe costs ${credits}. Your balance is too low.`,
           cta: 'Buy credits',
           action: () => onBuyCredits('recipe_view', priceCredits),
         }
