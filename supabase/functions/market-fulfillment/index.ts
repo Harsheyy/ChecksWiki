@@ -22,8 +22,9 @@
 
 import { encodeFunctionData, parseAbi } from 'https://esm.sh/viem@2.21.55'
 
-const CHECKS_CONTRACT = '0x036721e5a769cc48b3189efbb9cce4471e8a48b1'
 const OPENSEA_API = 'https://api.opensea.io/api/v2'
+// Same collection sync-market-prices reads.
+const COLLECTION_SLUG = 'vv-checks-originals'
 
 // Called from the browser via supabase.functions.invoke(), which sends
 // Authorization/Content-Type and therefore triggers a CORS preflight.
@@ -43,8 +44,14 @@ const SEAPORT_ABI = parseAbi([
   'struct Order { OrderParameters parameters; bytes signature; }',
   'struct AdvancedOrder { OrderParameters parameters; uint120 numerator; uint120 denominator; bytes signature; bytes extraData; }',
   'struct CriteriaResolver { uint256 orderIndex; uint8 side; uint256 index; uint256 identifier; bytes32[] criteriaProof; }',
+  'struct AdditionalRecipient { uint256 amount; address recipient; }',
+  'struct BasicOrderParameters { address considerationToken; uint256 considerationIdentifier; uint256 considerationAmount; address offerer; address zone; address offerToken; uint256 offerIdentifier; uint256 offerAmount; uint8 basicOrderType; uint256 startTime; uint256 endTime; bytes32 zoneHash; uint256 salt; bytes32 offererConduitKey; bytes32 fulfillerConduitKey; uint256 totalOriginalAdditionalRecipients; AdditionalRecipient[] additionalRecipients; bytes signature; }',
   'function fulfillOrder(Order order, bytes32 fulfillerConduitKey) payable returns (bool)',
   'function fulfillAdvancedOrder(AdvancedOrder advancedOrder, CriteriaResolver[] criteriaResolvers, bytes32 fulfillerConduitKey, address recipient) payable returns (bool)',
+  // What OpenSea actually returns for a plain single-item listing — observed
+  // live 2026-08-17, not documented anywhere obvious.
+  'function fulfillBasicOrder_efficient_6GL6yc(BasicOrderParameters parameters) payable returns (bool)',
+  'function fulfillBasicOrder(BasicOrderParameters parameters) payable returns (bool)',
 ])
 
 interface OpenSeaOrder {
@@ -80,31 +87,34 @@ function positionalArgs(functionName: string, inputData: Record<string, unknown>
   })
 }
 
-/** Cheapest live listing per token, in one call. */
+/** Best live listing per token.
+ *
+ *  Uses the per-NFT `best` endpoint rather than
+ *  /orders/{chain}/seaport/listings — the latter answers 405 for GET, and
+ *  the collection endpoints are the ones sync-market-prices already proves
+ *  work against this collection. One request per token, run concurrently. */
 async function fetchBestListings(tokenIds: string[], apiKey: string): Promise<Map<string, OpenSeaOrder>> {
-  const params = new URLSearchParams({
-    asset_contract_address: CHECKS_CONTRACT,
-    order_by: 'eth_price',
-    order_direction: 'asc',
-    limit: '50',
-  })
-  for (const id of tokenIds) params.append('token_ids', id)
-
-  const res = await fetch(`${OPENSEA_API}/orders/ethereum/seaport/listings?${params}`, {
-    headers: { accept: 'application/json', 'x-api-key': apiKey },
-  })
-  if (!res.ok) {
-    throw new Error(`opensea listings ${res.status}: ${await res.text()}`)
-  }
-
-  const { orders } = (await res.json()) as { orders: OpenSeaOrder[] }
   const best = new Map<string, OpenSeaOrder>()
-  for (const order of orders ?? []) {
-    const id = order.protocol_data?.parameters?.offer?.[0]?.identifierOrCriteria
-    if (!id || !tokenIds.includes(id)) continue
-    const existing = best.get(id)
-    // Results are price-ascending, so the first hit per token is the cheapest.
-    if (!existing) best.set(id, order)
+
+  const results = await Promise.all(
+    tokenIds.map(async (id) => {
+      const res = await fetch(
+        `${OPENSEA_API}/listings/collection/${COLLECTION_SLUG}/nfts/${id}/best`,
+        { headers: { accept: 'application/json', 'x-api-key': apiKey } },
+      )
+      // 404 simply means "nothing listed for this token" — a normal outcome
+      // between the hourly sync and a click, not an error.
+      if (res.status === 404) return { id, order: null }
+      if (!res.ok) {
+        throw new Error(`opensea best-listing ${id} ${res.status}: ${await res.text()}`)
+      }
+      const order = (await res.json()) as OpenSeaOrder
+      return { id, order: order?.order_hash ? order : null }
+    }),
+  )
+
+  for (const { id, order } of results) {
+    if (order) best.set(id, order)
   }
   return best
 }
@@ -152,7 +162,7 @@ async function fetchFulfillment(
   const functionName = tx.function.split('(')[0]
   let call = encodeFunctionData({
     abi: SEAPORT_ABI,
-    functionName: functionName as 'fulfillOrder' | 'fulfillAdvancedOrder',
+    functionName: functionName as never,
     args: positionalArgs(functionName, tx.input_data) as never,
   })
 
