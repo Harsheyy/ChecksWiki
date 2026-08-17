@@ -10,10 +10,14 @@ contract SeaportListingHelperTest is Test {
     IChecksToken constant CHECKS = IChecksToken(0x036721e5A769Cc48B3189EFbb9ccE4471E8A48B1);
     address constant SEAPORT = 0x0000000000000068F116a894984e2DB1123eB395;
 
+    /// @dev An arbitrary Checks token, confirmed to exist at FORK_BLOCK.
     uint256 constant TOKEN = 482;
 
+    /// @dev Pinned so this suite does not drift with mainnet state.
+    uint256 constant FORK_BLOCK = 25_772_000;
+
     function setUp() public {
-        vm.createSelectFork(vm.envString("MAINNET_RPC_URL"));
+        vm.createSelectFork(vm.envString("MAINNET_RPC_URL"), FORK_BLOCK);
         helper = new SeaportListingHelper();
     }
 

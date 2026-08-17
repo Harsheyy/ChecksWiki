@@ -4,7 +4,7 @@ pragma solidity ^0.8.20;
 import {Test} from "forge-std/Test.sol";
 import {ChecksMarketMinter} from "../src/ChecksMarketMinter.sol";
 import {SeaportListingHelper} from "./seaport/SeaportListingHelper.sol";
-import {Order} from "./seaport/SeaportTypes.sol";
+import {Order, IChecksToken} from "./seaport/SeaportTypes.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 
 interface IChecksRead {
@@ -51,6 +51,7 @@ contract ChecksMarketMinterTest is Test {
     SeaportListingHelper helper;
     IChecksRead constant CHECKS_READ = IChecksRead(0x036721e5A769Cc48B3189EFbb9ccE4471E8A48B1);
     IChecksFull constant CHECKS_FULL = IChecksFull(0x036721e5A769Cc48B3189EFbb9ccE4471E8A48B1);
+    IChecksToken constant CHECKS_TOKEN = IChecksToken(0x036721e5A769Cc48B3189EFbb9ccE4471E8A48B1);
 
     uint256 constant K1 = 482;
     uint256 constant B1 = 9743;
@@ -62,10 +63,22 @@ contract ChecksMarketMinterTest is Test {
     uint256 constant P3 = 1.2 ether;
     uint256 constant P4 = 1.3 ether;
 
+    /// @dev Pinned so the suite does not silently depend on today's mainnet
+    ///      state of tokens 482/9743/10668/3343 (ownership, listings, whether
+    ///      they have already been composited away).
+    uint256 constant FORK_BLOCK = 25_772_000;
+
+    /// @dev The `maxFee` most tests pass: they do not exercise the fee ceiling,
+    ///      so they accept whatever the contract currently charges. Read once
+    ///      in setUp rather than inline at the call sites, because an external
+    ///      staticcall in an argument list consumes a pending `vm.prank`.
+    uint256 maxFee;
+
     function setUp() public {
-        vm.createSelectFork(vm.envString("MAINNET_RPC_URL"));
+        vm.createSelectFork(vm.envString("MAINNET_RPC_URL"), FORK_BLOCK);
         vm.prank(owner);
         minter = new ChecksMarketMinter(feeRecipient, SEAPORT);
+        maxFee = minter.serviceFee();
     }
 
     function test_constructor_setsFeeRecipient() public view {
@@ -148,7 +161,7 @@ contract ChecksMarketMinterTest is Test {
         uint256 feeBefore = feeRecipient.balance;
 
         vm.prank(buyer);
-        minter.mintRecipe{value: total}(SEAPORT, calls, values, K1, B1, K2, B2);
+        minter.mintRecipe{value: total}(SEAPORT, calls, values, K1, B1, K2, B2, maxFee);
 
         // k1 is the token that survives all three composites
         assertEq(CHECKS_READ.ownerOf(K1), buyer, "buyer did not receive ABCD");
@@ -183,7 +196,7 @@ contract ChecksMarketMinterTest is Test {
         vm.deal(buyer, total + 0.5 ether);
 
         vm.prank(buyer);
-        minter.mintRecipe{value: total + 0.5 ether}(SEAPORT, calls, values, K1, B1, K2, B2);
+        minter.mintRecipe{value: total + 0.5 ether}(SEAPORT, calls, values, K1, B1, K2, B2, maxFee);
 
         assertEq(buyer.balance, 0.5 ether, "excess not refunded");
         assertEq(address(minter).balance, 0, "contract retained ETH");
@@ -200,7 +213,7 @@ contract ChecksMarketMinterTest is Test {
         vm.expectRevert(
             abi.encodeWithSelector(ChecksMarketMinter.TargetNotAllowed.selector, evil)
         );
-        minter.mintRecipe{value: total}(evil, calls, values, K1, B1, K2, B2);
+        minter.mintRecipe{value: total}(evil, calls, values, K1, B1, K2, B2, maxFee);
     }
 
     function test_mintRecipe_revertsOnUnderpayment() public {
@@ -215,7 +228,7 @@ contract ChecksMarketMinterTest is Test {
                 ChecksMarketMinter.InsufficientPayment.selector, total, total - 1
             )
         );
-        minter.mintRecipe{value: total - 1}(SEAPORT, calls, values, K1, B1, K2, B2);
+        minter.mintRecipe{value: total - 1}(SEAPORT, calls, values, K1, B1, K2, B2, maxFee);
     }
 
     function test_mintRecipe_revertsOnLengthMismatch() public {
@@ -226,7 +239,7 @@ contract ChecksMarketMinterTest is Test {
         vm.deal(buyer, 10 ether);
         vm.prank(buyer);
         vm.expectRevert(ChecksMarketMinter.LengthMismatch.selector);
-        minter.mintRecipe{value: 10 ether}(SEAPORT, calls, shortValues, K1, B1, K2, B2);
+        minter.mintRecipe{value: 10 ether}(SEAPORT, calls, shortValues, K1, B1, K2, B2, maxFee);
     }
 
     function test_mintRecipe_revertsOnDuplicateToken() public {
@@ -237,7 +250,7 @@ contract ChecksMarketMinterTest is Test {
 
         vm.prank(buyer);
         vm.expectRevert(ChecksMarketMinter.DuplicateToken.selector);
-        minter.mintRecipe{value: total}(SEAPORT, calls, values, K1, B1, K1, B2);
+        minter.mintRecipe{value: total}(SEAPORT, calls, values, K1, B1, K1, B2, maxFee);
     }
 
     /// @dev A stale order is the most likely real-world failure: someone else
@@ -260,7 +273,7 @@ contract ChecksMarketMinterTest is Test {
 
         vm.prank(buyer);
         vm.expectRevert(abi.encodeWithSelector(ChecksMarketMinter.FillFailed.selector, uint256(3)));
-        minter.mintRecipe{value: total}(SEAPORT, calls, values, K1, B1, K2, B2);
+        minter.mintRecipe{value: total}(SEAPORT, calls, values, K1, B1, K2, B2, maxFee);
 
         assertEq(buyer.balance, buyerBefore, "buyer lost ETH on a reverted mint");
         assertEq(address(minter).balance, 0, "contract retained ETH");
@@ -277,7 +290,7 @@ contract ChecksMarketMinterTest is Test {
         vm.deal(buyer, total);
 
         vm.prank(buyer);
-        minter.mintRecipe{value: total}(SEAPORT, calls, values, K1, B1, K2, B2);
+        minter.mintRecipe{value: total}(SEAPORT, calls, values, K1, B1, K2, B2, maxFee);
 
         assertEq(CHECKS_READ.ownerOf(K1), buyer, "buyer did not receive ABCD");
         assertEq(address(minter).balance, 1 ether, "force-sent ETH was swept");
@@ -324,8 +337,127 @@ contract ChecksMarketMinterTest is Test {
         // still all divisor 0, so this must SUCCEED. Sanity anchor for the
         // revert case below.
         vm.prank(buyer);
-        minter.mintRecipe{value: total}(SEAPORT, calls, values, K1, K2, B1, B2);
+        minter.mintRecipe{value: total}(SEAPORT, calls, values, K1, K2, B1, B2, maxFee);
         assertEq(CHECKS_READ.ownerOf(K1), buyer);
+    }
+
+    /// @dev The recipe is fixed at exactly 4 fills; 3 (or 5) must be rejected
+    ///      outright rather than reaching the fill loop.
+    function test_mintRecipe_revertsWhenCallCountIsNotFour() public {
+        (bytes[] memory calls, uint256[] memory values) = _listAll();
+
+        bytes[] memory threeCalls = new bytes[](3);
+        uint256[] memory threeValues = new uint256[](3);
+        for (uint256 i; i < 3; ++i) {
+            threeCalls[i] = calls[i];
+            threeValues[i] = values[i];
+        }
+
+        address buyer = makeAddr("buyer");
+        vm.deal(buyer, 10 ether);
+        vm.prank(buyer);
+        vm.expectRevert(ChecksMarketMinter.LengthMismatch.selector);
+        minter.mintRecipe{value: 10 ether}(
+            SEAPORT, threeCalls, threeValues, K1, B1, K2, B2, maxFee
+        );
+    }
+
+    /// @dev The receive hook must never accept a token from a contract that is
+    ///      not the Checks collection, whatever the mint state.
+    function test_onERC721Received_revertsForNonChecksCaller() public {
+        vm.prank(makeAddr("randomNft"));
+        vm.expectRevert(ChecksMarketMinter.UnexpectedToken.selector);
+        minter.onERC721Received(address(this), address(this), 1, "");
+    }
+
+    /// @dev A contract caller that cannot accept ETH must not be able to mint
+    ///      with an overpayment — the refund leg fails and unwinds everything.
+    function test_mintRecipe_revertsWhenRefundIsRejected() public {
+        (bytes[] memory calls, uint256[] memory values) = _listAll();
+
+        EthRejectingBuyer buyer = new EthRejectingBuyer(minter, SEAPORT);
+        uint256 total = P1 + P2 + P3 + P4 + minter.serviceFee();
+        vm.deal(address(buyer), total + 0.5 ether);
+
+        vm.expectRevert(ChecksMarketMinter.RefundFailed.selector);
+        buyer.go(total + 0.5 ether, calls, values, K1, B1, K2, B2, maxFee);
+
+        assertEq(CHECKS_READ.ownerOf(K1), makeAddr("seller482"), "mint was not unwound");
+        assertEq(address(minter).balance, 0, "contract retained ETH");
+    }
+
+    /// @dev A token donated straight into the contract (plain `transferFrom`,
+    ///      which never fires the receive hook) must not be usable to satisfy
+    ///      verify-by-effect: without the pre-fill guard, an attacker pairs 3
+    ///      real fills with a zero-value no-op and takes the 4th for gas.
+    function test_mintRecipe_revertsWhenTokenAlreadyOwned() public {
+        (bytes[] memory calls, uint256[] memory values) = _listAll();
+
+        // Donate K1 into the minter without going through Seaport.
+        address holder = CHECKS_READ.ownerOf(K1);
+        vm.prank(holder);
+        CHECKS_TOKEN.transferFrom(holder, address(minter), K1);
+        assertEq(CHECKS_READ.ownerOf(K1), address(minter), "donation setup failed");
+
+        address buyer = makeAddr("buyer");
+        uint256 total = P1 + P2 + P3 + P4 + minter.serviceFee();
+        vm.deal(buyer, total);
+
+        vm.prank(buyer);
+        vm.expectRevert(abi.encodeWithSelector(ChecksMarketMinter.AlreadyOwned.selector, K1));
+        minter.mintRecipe{value: total}(SEAPORT, calls, values, K1, B1, K2, B2, maxFee);
+    }
+
+    /// @dev The caller signs the fee ceiling, so an owner raising `serviceFee`
+    ///      in a preceding transaction cannot skim a pending mint.
+    function test_mintRecipe_revertsWhenFeeExceedsCallerMax() public {
+        (bytes[] memory calls, uint256[] memory values) = _listAll();
+
+        uint256 signedFee = minter.serviceFee();
+
+        vm.prank(owner);
+        minter.setServiceFee(0.05 ether);
+
+        address buyer = makeAddr("buyer");
+        uint256 total = P1 + P2 + P3 + P4 + 0.05 ether;
+        vm.deal(buyer, total);
+
+        vm.prank(buyer);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                ChecksMarketMinter.FeeAboveCallerMax.selector, 0.05 ether, signedFee
+            )
+        );
+        minter.mintRecipe{value: total}(SEAPORT, calls, values, K1, B1, K2, B2, signedFee);
+    }
+}
+
+/// @dev Accepts the ABCD token but has no `receive`, so the refund leg fails.
+contract EthRejectingBuyer {
+    ChecksMarketMinter immutable minter;
+    address immutable seaport;
+
+    constructor(ChecksMarketMinter _minter, address _seaport) {
+        minter = _minter;
+        seaport = _seaport;
+    }
+
+    function go(
+        uint256 total,
+        bytes[] memory calls,
+        uint256[] memory values,
+        uint256 k1, uint256 b1, uint256 k2, uint256 b2,
+        uint256 maxFee
+    ) external {
+        minter.mintRecipe{value: total}(seaport, calls, values, k1, b1, k2, b2, maxFee);
+    }
+
+    function onERC721Received(address, address, uint256, bytes calldata)
+        external
+        pure
+        returns (bytes4)
+    {
+        return this.onERC721Received.selector;
     }
 }
 
@@ -344,6 +476,7 @@ contract ReentrantBuyer {
     bytes[] calls;
     uint256[] values;
     uint256 k1; uint256 b1; uint256 k2; uint256 b2;
+    uint256 maxFee;
 
     function arm(
         bytes[] memory _calls, uint256[] memory _values,
@@ -351,10 +484,11 @@ contract ReentrantBuyer {
     ) external {
         calls = _calls; values = _values;
         k1 = _k1; b1 = _b1; k2 = _k2; b2 = _b2;
+        maxFee = minter.serviceFee();
     }
 
     function go(uint256 total) external payable {
-        minter.mintRecipe{value: total}(seaport, calls, values, k1, b1, k2, b2);
+        minter.mintRecipe{value: total}(seaport, calls, values, k1, b1, k2, b2, maxFee);
     }
 
     function onERC721Received(address, address, uint256, bytes calldata)
@@ -364,7 +498,7 @@ contract ReentrantBuyer {
         if (!entered) {
             entered = true;
             // Must revert with ReentrancyGuard's error, bubbling up.
-            minter.mintRecipe{value: 0}(seaport, calls, values, k1, b1, k2, b2);
+            minter.mintRecipe{value: 0}(seaport, calls, values, k1, b1, k2, b2, maxFee);
         }
         return this.onERC721Received.selector;
     }
