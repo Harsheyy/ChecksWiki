@@ -97,7 +97,14 @@ contract ChecksMarketMinter is Ownable, ReentrancyGuard, IERC721Receiver {
         if (!isSeaport[seaport]) revert TargetNotAllowed(seaport);
         if (serviceFee > maxFee) revert FeeAboveCallerMax(serviceFee, maxFee);
 
-        if (seaportCalls.length != 4) revert LengthMismatch();
+        // Bounded, not pinned at 4. One bulk `fulfillAvailableOrders` covering
+        // all four listings is the gas-efficient path OpenSea recommends, and
+        // pinning the count to 4 would forbid it. The count was never a safety
+        // control either — four zero-value no-op calls satisfy `== 4` just as
+        // easily. What actually guards the tokens is `AlreadyOwned` plus the
+        // verify-by-effect assertions, and both are indifferent to how many
+        // calls delivered them. The upper bound is only a gas ceiling.
+        if (seaportCalls.length == 0 || seaportCalls.length > 4) revert LengthMismatch();
         if (seaportCalls.length != values.length) revert LengthMismatch();
 
         _minting = true;

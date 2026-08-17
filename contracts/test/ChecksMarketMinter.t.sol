@@ -343,23 +343,47 @@ contract ChecksMarketMinterTest is Test {
 
     /// @dev The recipe is fixed at exactly 4 fills; 3 (or 5) must be rejected
     ///      outright rather than reaching the fill loop.
-    function test_mintRecipe_revertsWhenCallCountIsNotFour() public {
-        (bytes[] memory calls, uint256[] memory values) = _listAll();
-
-        bytes[] memory threeCalls = new bytes[](3);
-        uint256[] memory threeValues = new uint256[](3);
-        for (uint256 i; i < 3; ++i) {
-            threeCalls[i] = calls[i];
-            threeValues[i] = values[i];
-        }
+    function test_mintRecipe_revertsOnZeroCalls() public {
+        bytes[] memory noCalls = new bytes[](0);
+        uint256[] memory noValues = new uint256[](0);
 
         address buyer = makeAddr("buyer");
         vm.deal(buyer, 10 ether);
         vm.prank(buyer);
         vm.expectRevert(ChecksMarketMinter.LengthMismatch.selector);
-        minter.mintRecipe{value: 10 ether}(
-            SEAPORT, threeCalls, threeValues, K1, B1, K2, B2, maxFee
-        );
+        minter.mintRecipe{value: 10 ether}(SEAPORT, noCalls, noValues, K1, B1, K2, B2, maxFee);
+    }
+
+    function test_mintRecipe_revertsOnMoreThanFourCalls() public {
+        bytes[] memory fiveCalls = new bytes[](5);
+        uint256[] memory fiveValues = new uint256[](5);
+
+        address buyer = makeAddr("buyer");
+        vm.deal(buyer, 10 ether);
+        vm.prank(buyer);
+        vm.expectRevert(ChecksMarketMinter.LengthMismatch.selector);
+        minter.mintRecipe{value: 10 ether}(SEAPORT, fiveCalls, fiveValues, K1, B1, K2, B2, maxFee);
+    }
+
+    /// @dev The gas-efficient OpenSea path is a single bulk
+    ///      `fulfillAvailableOrders` covering all four listings, so a call
+    ///      count below 4 must reach the fill loop rather than be rejected up
+    ///      front. Filling only K1 proves the length gate let it through: the
+    ///      revert comes from verify-by-effect on the first unowned token, not
+    ///      from `LengthMismatch`.
+    function test_mintRecipe_allowsFewerCallsForBulkFulfillment() public {
+        (bytes[] memory calls, uint256[] memory values) = _listAll();
+
+        bytes[] memory oneCall = new bytes[](1);
+        uint256[] memory oneValue = new uint256[](1);
+        oneCall[0] = calls[0];
+        oneValue[0] = values[0];
+
+        address buyer = makeAddr("buyer");
+        vm.deal(buyer, 10 ether);
+        vm.prank(buyer);
+        vm.expectRevert(abi.encodeWithSelector(ChecksMarketMinter.NotAcquired.selector, B1));
+        minter.mintRecipe{value: 10 ether}(SEAPORT, oneCall, oneValue, K1, B1, K2, B2, maxFee);
     }
 
     /// @dev The receive hook must never accept a token from a contract that is
