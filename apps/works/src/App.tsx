@@ -317,9 +317,10 @@ export default function App() {
     }
   }
 
-  // Charges recipe_view credits before a Curated card's TreePanel is allowed
-  // to open. Passed as InfiniteGrid's onBeforeSelect only for curated mode —
-  // Explore/Search never pass this prop, so their reveal stays free/instant.
+  // Charges recipe_view credits before a card's TreePanel is allowed to open.
+  // Passed as InfiniteGrid's onBeforeSelect for Curated and the OpenSea feed;
+  // the Token Works feed never passes it, so its reveal stays free/instant.
+  // (Search and Patterns run their own copies of this gate.)
   // chargingRef is a synchronous re-entrancy guard (same pattern as
   // SearchPage.tsx's submittingRef): a rapid double-click on a curated card
   // fires two concurrent onBeforeSelect calls before either awaited call
@@ -367,6 +368,11 @@ export default function App() {
   const isExploreMode    = dbMode && viewMode === 'explore'
   const isSearchMode     = dbMode && viewMode === 'search'
   const isCuratedMode    = dbMode && viewMode === 'curated'
+  // Opening a recipe costs credits on Curated and on the OpenSea feed. Token
+  // Works stays free: it is the default landing view, and putting a paywall on
+  // the first thing a visitor clicks would gate the product on a wallet before
+  // anyone has seen what it does.
+  const chargesRecipeView = isCuratedMode || (isExploreMode && feedSource === 'opensea')
 
   // Feed for the Explore tab
   const feedPermutations = useMemo<PermutationResult[]>(() => {
@@ -591,7 +597,7 @@ export default function App() {
             initialSelectedIds={dbMode ? initialRecipeIds : null}
             onSelectedChange={dbMode ? handleSelectedRecipeChange : undefined}
             disableLoop={isCuratedMode}
-            onBeforeSelect={isCuratedMode ? chargeForRecipeView : undefined}
+            onBeforeSelect={chargesRecipeView ? chargeForRecipeView : undefined}
           />
           )}
           {/* The corner chip is for a background refresh over results already on
