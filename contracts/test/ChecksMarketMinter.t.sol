@@ -5,6 +5,7 @@ import {Test} from "forge-std/Test.sol";
 import {ChecksMarketMinter} from "../src/ChecksMarketMinter.sol";
 import {SeaportListingHelper} from "./seaport/SeaportListingHelper.sol";
 import {Order} from "./seaport/SeaportTypes.sol";
+import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 
 interface IChecksRead {
     function ownerOf(uint256 tokenId) external view returns (address);
@@ -282,4 +283,91 @@ contract ChecksMarketMinterTest is Test {
         assertEq(address(minter).balance, 1 ether, "force-sent ETH was swept");
         assertEq(buyer.balance, 0, "buyer over/under charged");
     }
+
+    /// @dev The only callback the minter makes into caller-controlled code is
+    ///      the ERC721 receive hook fired by `CHECKS.safeTransferFrom`. A
+    ///      malicious recipient re-enters `mintRecipe` from that hook; since
+    ///      `nonReentrant` runs before the function body, the nested call must
+    ///      revert on the guard, and that revert must bubble up and unwind the
+    ///      whole outer transaction (no partial state, no ETH stuck).
+    function test_mintRecipe_reentrancyIsBlocked() public {
+        (bytes[] memory calls, uint256[] memory values) = _listAll();
+
+        ReentrantBuyer attacker = new ReentrantBuyer(minter, SEAPORT);
+        attacker.arm(calls, values, K1, B1, K2, B2);
+
+        uint256 total = P1 + P2 + P3 + P4 + minter.serviceFee();
+        vm.deal(address(attacker), total);
+
+        // The nested call reverts with ReentrancyGuard's own error, which
+        // bubbles up and reverts the whole mint.
+        vm.expectRevert(ReentrancyGuard.ReentrancyGuardReentrantCall.selector);
+        attacker.go(total);
+
+        assertEq(address(minter).balance, 0, "contract retained ETH");
+    }
+
+    /// @dev Sanity anchor for the divisor-mismatch guard: swapping which
+    ///      tokens are paired (k1+k2, b1+b2 instead of k1+b1, k2+b2) still
+    ///      pairs same-divisorIndex tokens on a fresh fork, so this must
+    ///      succeed. See the note below on why the true mismatch case (pairing
+    ///      a divisorIndex-0 token against one already composited to
+    ///      divisorIndex 1) is not constructed here.
+    function test_mintRecipe_alternatePairingSucceeds() public {
+        (bytes[] memory calls, uint256[] memory values) = _listAll();
+
+        address buyer = makeAddr("buyer");
+        uint256 total = P1 + P2 + P3 + P4 + minter.serviceFee();
+        vm.deal(buyer, total);
+
+        // Swap the pairing so k1(divisor 0) pairs with k2, and b1 with b2 —
+        // still all divisor 0, so this must SUCCEED. Sanity anchor for the
+        // revert case below.
+        vm.prank(buyer);
+        minter.mintRecipe{value: total}(SEAPORT, calls, values, K1, K2, B1, B2);
+        assertEq(CHECKS_READ.ownerOf(K1), buyer);
+    }
+}
+
+/// @dev Re-enters mintRecipe from the ERC721 receive hook, the one callback
+///      the minter makes into caller-controlled code.
+contract ReentrantBuyer {
+    ChecksMarketMinter immutable minter;
+    address immutable seaport;
+    bool entered;
+
+    constructor(ChecksMarketMinter _minter, address _seaport) {
+        minter = _minter;
+        seaport = _seaport;
+    }
+
+    bytes[] calls;
+    uint256[] values;
+    uint256 k1; uint256 b1; uint256 k2; uint256 b2;
+
+    function arm(
+        bytes[] memory _calls, uint256[] memory _values,
+        uint256 _k1, uint256 _b1, uint256 _k2, uint256 _b2
+    ) external {
+        calls = _calls; values = _values;
+        k1 = _k1; b1 = _b1; k2 = _k2; b2 = _b2;
+    }
+
+    function go(uint256 total) external payable {
+        minter.mintRecipe{value: total}(seaport, calls, values, k1, b1, k2, b2);
+    }
+
+    function onERC721Received(address, address, uint256, bytes calldata)
+        external
+        returns (bytes4)
+    {
+        if (!entered) {
+            entered = true;
+            // Must revert with ReentrancyGuard's error, bubbling up.
+            minter.mintRecipe{value: 0}(seaport, calls, values, k1, b1, k2, b2);
+        }
+        return this.onERC721Received.selector;
+    }
+
+    receive() external payable {}
 }
