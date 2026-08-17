@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react'
 import { useAccount, useBalance, useReadContract, useReadContracts } from 'wagmi'
+import { parseEther } from 'viem'
 import { CheckCard } from './CheckCard'
 import { MintModal } from './MintModal'
 import type { LikeInfo } from './PermutationCard'
 import { supabase } from '@checks-wiki/shared'
 import { checksRecipeMinterAbi, CHECKS_RECIPE_MINTER_ADDRESS } from '../checksRecipeMinterAbi'
+import { checksMarketMinterAbi, CHECKS_MARKET_MINTER_ADDRESS } from '../checksMarketMinterAbi'
+import { useMarketFulfillment } from '../useMarketFulfillment'
 import { tokenStrategyAbi, TOKEN_STRATEGY_ADDRESS } from '../tokenStrategyAbi'
 import { mapCheckAttributes, trimEth } from '../utils'
 import type { Attribute, CardState, CheckStruct } from '../utils'
@@ -20,6 +23,7 @@ interface TreePanelProps {
   onClose: () => void
   dbMode?: boolean
   hideBuy?: boolean
+  marketBuy?: boolean
   likeInfo?: LikeInfo
   tokenPriceMap?: Map<string, bigint>
 }
@@ -28,7 +32,7 @@ function cardProps(card: CardState, svgOverride?: string, attrsOverride?: Attrib
   return { name: card.name, svg: svgOverride ?? card.svg, attributes: attrsOverride ?? card.attributes, loading: card.loading, error: card.error }
 }
 
-export function TreePanel({ result, ids, onClose, dbMode, hideBuy, likeInfo, tokenPriceMap }: TreePanelProps) {
+export function TreePanel({ result, ids, onClose, dbMode, hideBuy, marketBuy, likeInfo, tokenPriceMap }: TreePanelProps) {
   const { def, nodeA, nodeB, nodeC, nodeD, nodeL1a, nodeL1b, nodeAbcd } = result
   const [p0, p1, p2, p3] = def.indices
   const [id0, id1, id2, id3] = def.tokenIds ?? [ids[p0], ids[p1], ids[p2], ids[p3]]
@@ -125,6 +129,45 @@ export function TreePanel({ result, ids, onClose, dbMode, hideBuy, likeInfo, tok
   const [txHash, setTxHash] = useState<`0x${string}` | undefined>(undefined)
   const isMined = !!txHash
 
+  // ── Market (OpenSea) minting ───────────────────────────────────────────────
+  // Same recipe shape, different funding source: Seaport listings instead of
+  // TokenStrategy. There is no on-chain quote to read, so cost only becomes
+  // known once the edge function returns live fulfillment data — which is why
+  // the fetch is tied to the modal being open rather than the panel.
+  const isMarketRecipe = !!dbMode && !!marketBuy && isOpenSea && !!CHECKS_MARKET_MINTER_ADDRESS
+  const marketFulfillment = useMarketFulfillment(
+    [id0, id1, id2, id3],
+    isMarketRecipe && mintModalOpen,
+  )
+
+  const { data: marketFee } = useReadContract({
+    address: CHECKS_MARKET_MINTER_ADDRESS,
+    abi: checksMarketMinterAbi,
+    functionName: 'serviceFee',
+    query: { enabled: isMarketRecipe },
+  })
+
+  const marketTokenCost = marketFulfillment.tokenCostWei
+  const marketTotal = marketTokenCost !== undefined && marketFee !== undefined
+    ? marketTokenCost + marketFee
+    : undefined
+
+  // A market recipe has no on-chain quote, so before the modal opens the only
+  // cost available is the hourly snapshot. That is close enough to warn a user
+  // they cannot afford it — the exact figure appears in the modal once the
+  // live fulfillment lands.
+  const marketSnapshotWei = isMarketRecipe && result.total_cost != null
+    ? parseEther(result.total_cost.toFixed(9))
+    : undefined
+  const marketRequired = marketSnapshotWei !== undefined && marketFee !== undefined
+    ? marketSnapshotWei + marketFee
+    : undefined
+  const marketInsufficient = !!isConnected && !!balance && marketRequired !== undefined
+    && balance.value < marketRequired
+  const marketShortfall = marketInsufficient && balance && marketRequired !== undefined
+    ? marketRequired - balance.value
+    : undefined
+
   const tokensNotListed = tokenCost !== undefined && tokenCost === 0n
   const insufficientBalance = isConnected && !!balance && !!totalCost && balance.value < totalCost
   const ethShortfall = insufficientBalance && balance && totalCost ? totalCost - balance.value : undefined
@@ -171,13 +214,21 @@ export function TreePanel({ result, ids, onClose, dbMode, hideBuy, likeInfo, tok
   const buttonLabel = (() => {
     if (pricesStillLoading) return 'Loading…'
     if (!allListed) return `${listedCount}/4 tokens listed`
+    // Market recipes have no on-chain quote — the header shows the snapshot
+    // cost, and the live figure arrives in the modal.
+    if (isMarketRecipe) {
+      if (isMined) return `✓ Minted #${id0}`
+      return nonMintCostDisplay != null
+        ? `Mint Recipe (${nonMintCostDisplay} ETH)`
+        : 'Mint Recipe'
+    }
     // Disconnected deliberately falls through to the priced label rather than
     // returning a connect prompt: `quote`'s enabled flag doesn't include
     // isConnected, so wagmi resolves it through the public client and the
     // price is real without a wallet. The connect prompt moves to the tooltip.
     if (quoteLoading) return 'Loading price…'
     if (tokensNotListed) return 'Tokens not available'
-    if (isMined) return `✓ Minted ABCD #${id0}`
+    if (isMined) return `✓ Minted #${id0}`
     if (totalCost) return `Mint Recipe (${trimEth(totalCost)} ETH)`
     return 'Mint Recipe'
   })()
@@ -187,7 +238,11 @@ export function TreePanel({ result, ids, onClose, dbMode, hideBuy, likeInfo, tok
   // comes from the wallet-independent quote, and now that a disconnected user
   // can read "Tokens not available" on the button, that label shouldn't invite
   // a click. The rest are genuinely wallet-dependent.
-  const buttonDisabled = pricesStillLoading || !allListed || tokensNotListed || mintModalOpen || (isConnected && (quoteLoading || isMined || !totalCost || insufficientBalance))
+  const buttonDisabled = isMarketRecipe
+    // No quote to wait on and no total to compare a balance against yet, so
+    // the market button only gates on the things already known here.
+    ? pricesStillLoading || !allListed || mintModalOpen || isMined
+    : pricesStillLoading || !allListed || tokensNotListed || mintModalOpen || (isConnected && (quoteLoading || isMined || !totalCost || insufficientBalance))
 
   async function handleMintOrConnect() {
     if (!allListed) return
@@ -218,7 +273,7 @@ export function TreePanel({ result, ids, onClose, dbMode, hideBuy, likeInfo, tok
           )}
         </div>
         <div className="tree-panel-header-actions">
-          {isMintable ? (
+          {isMintable || isMarketRecipe ? (
             <span className="tree-panel__mint-btn-wrap">
               <button
                 className="tree-panel__mint-button"
@@ -227,12 +282,16 @@ export function TreePanel({ result, ids, onClose, dbMode, hideBuy, likeInfo, tok
               >
                 {buttonLabel}
               </button>
-              <div className={`tree-panel__mint-tooltip${insufficientBalance ? ' tree-panel__mint-tooltip--warning' : ''}`}>
+              <div className={`tree-panel__mint-tooltip${(isMarketRecipe ? marketInsufficient : insufficientBalance) ? ' tree-panel__mint-tooltip--warning' : ''}`}>
                 {!isConnected
                   ? 'Connect wallet to mint'
-                  : insufficientBalance && ethShortfall
-                    ? `Need ${trimEth(ethShortfall)} more ETH`
-                    : 'All minting includes a flat 0.005 ETH fee'}
+                  : isMarketRecipe
+                    ? marketShortfall !== undefined
+                      ? `Need ~${trimEth(marketShortfall)} more ETH`
+                      : 'Bought from OpenSea listings — includes a flat 0.005 ETH fee'
+                    : insufficientBalance && ethShortfall
+                      ? `Need ${trimEth(ethShortfall)} more ETH`
+                      : 'All minting includes a flat 0.005 ETH fee'}
               </div>
             </span>
           ) : (
@@ -310,7 +369,23 @@ export function TreePanel({ result, ids, onClose, dbMode, hideBuy, likeInfo, tok
 
       </div>
 
-      {mintModalOpen && totalCost !== undefined && tokenCost !== undefined && mintFee !== undefined && (
+      {/* Market recipes open the modal immediately — costs are unknown until
+          the fulfillment fetch returns, so the modal itself shows that wait. */}
+      {mintModalOpen && isMarketRecipe && (
+        <MintModal
+          ids={[id0, id1, id2, id3]}
+          totalCost={marketTotal ?? 0n}
+          tokenCost={marketTokenCost ?? 0n}
+          fee={marketFee ?? 0n}
+          abcdSvg={nodeAbcd.svg}
+          balanceWei={balance?.value}
+          market={marketFulfillment}
+          onMinted={setTxHash}
+          onClose={() => setMintModalOpen(false)}
+        />
+      )}
+
+      {mintModalOpen && !isMarketRecipe && totalCost !== undefined && tokenCost !== undefined && mintFee !== undefined && (
         <MintModal
           ids={[id0, id1, id2, id3]}
           totalCost={totalCost}

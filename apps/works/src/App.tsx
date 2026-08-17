@@ -584,6 +584,7 @@ export default function App() {
             hasError={!!navbarError}
             dbMode={dbMode}
             hideBuy={isExploreMode && feedSource !== 'token-works'}
+            marketBuy={isExploreMode && feedSource === 'opensea'}
             filtersTall={false}
             getLikeInfo={dbMode ? getLikeInfo : undefined}
             tokenPriceMap={tokenPriceMap}

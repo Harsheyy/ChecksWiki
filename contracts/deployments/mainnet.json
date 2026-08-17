@@ -6,5 +6,13 @@
     "deployedAt": "2026-05-17",
     "txHash": "0x2955cc0b3a2d5b440efe3de4ebad0169b2e702530617cfad9a6fe446f6ca00d0",
     "blockNumber": 25119081
+  },
+  "ChecksMarketMinter": {
+    "address": "0x0506FBa01d2e88cD232Ed9AE141f6c5F7570EAB9",
+    "feeRecipient": "0xb7b14847a686db0C9bE10c22A203836E47b5EbC5",
+    "owner": "0xb7b14847a686db0C9bE10c22A203836E47b5EbC5",
+    "seaport": "0x0000000000000068F116a894984e2DB1123eB395",
+    "deployedAt": "2026-08-17",
+    "verified": true
   }
 }

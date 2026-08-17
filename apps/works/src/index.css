@@ -1215,7 +1215,10 @@ body {
 
 .tree-panel-header {
   display: flex;
-  align-items: flex-start;
+  /* Centered, not flex-start: the left block is two lines (label + id chips)
+     while the right cluster is one, so top-aligning left the cost badge and
+     buttons visually high against it. */
+  align-items: center;
   justify-content: space-between;
   padding: 0.65rem 1rem;
   border-bottom: 1px solid #222;
@@ -2542,20 +2545,6 @@ body {
   margin-bottom: 1rem;
 }
 .mint-modal__title { margin: 0; font-size: 1rem; }
-.mint-modal__sim-badge {
-  margin-left: 0.5rem;
-  padding: 0.1rem 0.35rem;
-  border: 1px solid #7a5c00;
-  border-radius: 4px;
-  background: #241c00;
-  color: #e0b000;
-  font-family: monospace;
-  font-size: 0.6rem;
-  font-weight: 400;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  vertical-align: middle;
-}
 .mint-modal__close {
   background: transparent;
   border: none;
