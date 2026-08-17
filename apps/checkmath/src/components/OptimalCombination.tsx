@@ -1,17 +1,38 @@
 import { useId, useState } from 'react'
-import type { CombinationItem } from '../useCheckmathSnapshot'
-import { groupIntoTiers, openSeaUrl, tierCountLabel, tierLabel } from '../tiers'
+import type { CombinationVariant } from '../useCheckmathSnapshot'
+import { groupIntoTiers, marketUrl, tierCountLabel, tierLabel } from '../tiers'
+
+export type VariantKey = 'noEditions' | 'withEditions'
 
 interface OptimalCombinationProps {
-  totalCost: number | null
-  items: CombinationItem[]
+  withEditions: CombinationVariant
+  noEditions: CombinationVariant
+  variant: VariantKey
+  onVariantChange: (variant: VariantKey) => void
   checksSvgByTokenId: Map<number, string>
   editionsImageByTokenId: Map<number, string>
 }
 
+/**
+ * The build side of buy-vs-compose, in two variants.
+ *
+ * Editions are a separate, non-mergeable collection. Pooling them in as
+ * weight-1 pieces is a fair read of the market, but not a plan anyone can
+ * execute: an Edition has to be minted into a Checks Original first, a step
+ * the combination never models. So the default position is the Editions-free
+ * number — the honest answer to "the cheapest way to own a Check" — and the
+ * Editions view is opt-in.
+ *
+ * The toggle is card-local on purpose. The history chart below keeps plotting
+ * the with-Editions series regardless (its pool is a superset, so it is the
+ * lower of the two every single day, which is what keeps that line
+ * continuous across its full history).
+ */
 export function OptimalCombination({
-  totalCost,
-  items,
+  withEditions,
+  noEditions,
+  variant,
+  onVariantChange,
   checksSvgByTokenId,
   editionsImageByTokenId,
 }: OptimalCombinationProps) {
@@ -20,11 +41,50 @@ export function OptimalCombination({
   const [openTiers, setOpenTiers] = useState<ReadonlySet<string>>(() => new Set())
   const panelIdBase = useId()
 
-  if (totalCost === null) {
-    return <p className="cm-empty">Not enough is listed to compose a single right now.</p>
+  const active = variant === 'withEditions' ? withEditions : noEditions
+  // Both variants priced and equal means no Edition was cheap enough to be
+  // selected this hour. Saying so beats showing the same number twice and
+  // letting the reader wonder if the toggle is broken.
+  const variantsAgree =
+    withEditions.totalCost !== null &&
+    noEditions.totalCost !== null &&
+    withEditions.totalCost === noEditions.totalCost
+
+  const toggle = (
+    <div className="cm-variant-toggle" role="group" aria-label="Editions in the combination">
+      <button
+        type="button"
+        className="cm-variant-option"
+        aria-pressed={variant === 'noEditions'}
+        onClick={() => onVariantChange('noEditions')}
+      >
+        Checks only
+      </button>
+      <button
+        type="button"
+        className="cm-variant-option"
+        aria-pressed={variant === 'withEditions'}
+        onClick={() => onVariantChange('withEditions')}
+      >
+        With Editions
+      </button>
+    </div>
+  )
+
+  if (active.totalCost === null) {
+    return (
+      <div className="cm-combination">
+        {toggle}
+        <p className="cm-empty">
+          {variant === 'noEditions'
+            ? 'No Checks-only number for this snapshot — not enough Checks are listed to compose a single without Editions.'
+            : 'Not enough is listed to compose a single right now.'}
+        </p>
+      </div>
+    )
   }
 
-  const tiers = groupIntoTiers(items)
+  const tiers = groupIntoTiers(active.items)
 
   function toggleTier(key: string) {
     setOpenTiers(prev => {
@@ -36,9 +96,11 @@ export function OptimalCombination({
 
   return (
     <div className="cm-combination">
-      <p className="cm-combination-total">{totalCost.toFixed(3)} ETH</p>
+      {toggle}
+      <p className="cm-combination-total">{active.totalCost.toFixed(3)} ETH</p>
       <p className="cm-combination-sub">
-        {items.length} tokens across {tiers.length} tiers
+        {active.items.length} tokens across {tiers.length} tiers
+        {variantsAgree ? ' — same either way; no Edition was cheap enough to be picked' : ''}
       </p>
 
       <div className="cm-tiers">
@@ -57,7 +119,7 @@ export function OptimalCombination({
                   onClick={() => toggleTier(tier.key)}
                 >
                   <span className="cm-tier-name">
-                    {tierCountLabel(tier.checksCount, tier.collection, tier.items.length)}
+                    {tierCountLabel(tier.checksCount, tier.collection, tier.items.length, tier.tokenWorks)}
                   </span>
                   <span className="cm-tier-subtotal">{tier.subtotal.toFixed(3)} ETH</span>
                   <span className="cm-tier-chevron" aria-hidden="true" />
@@ -75,10 +137,10 @@ export function OptimalCombination({
                       <li key={`${item.collection}-${item.tokenId}`}>
                         <a
                           className="cm-tier-item"
-                          href={openSeaUrl(item)}
+                          href={marketUrl(item)}
                           target="_blank"
                           rel="noopener noreferrer"
-                          aria-label={`${tierLabel(item.checksCount, item.collection)} #${item.tokenId}, ${item.ethPrice.toFixed(3)} ETH — view on OpenSea (opens in a new tab)`}
+                          aria-label={`${tierLabel(item.checksCount, item.collection, item.tokenWorks)} #${item.tokenId}, ${item.ethPrice.toFixed(3)} ETH — view on ${item.tokenWorks ? 'Token Works' : 'OpenSea'} (opens in a new tab)`}
                         >
                           {image ? (
                             item.collection === 'editions' ? (

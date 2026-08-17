@@ -256,6 +256,36 @@
 
 /* ─── Optimal combination ────────────────────────────────── */
 
+/* Variant toggle: Checks-only (the executable bag) vs with Editions (the
+ * market read). Sits above the price so it reads as a qualifier on the number
+ * rather than a filter on the tier list below it. */
+.cm-variant-toggle {
+  display: inline-flex;
+  gap: 1px;
+  margin-bottom: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--border);
+}
+
+.cm-variant-option {
+  min-height: 32px;
+  padding: 0.3rem 0.7rem;
+  background: var(--surface);
+  border: 0;
+  color: var(--text-dim);
+  font-family: inherit;
+  font-size: 0.72rem;
+  cursor: pointer;
+  transition: background-color 160ms var(--ease-out), color 160ms var(--ease-out);
+}
+.cm-variant-option:hover { background: var(--surface-raised); color: var(--text); }
+.cm-variant-option[aria-pressed='true'] {
+  background: var(--surface-raised);
+  color: var(--text);
+}
+
 .cm-combination-total {
   font-size: 1.5rem;
   font-variant-numeric: tabular-nums;
