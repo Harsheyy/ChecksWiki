@@ -792,6 +792,7 @@ export function SearchPage({ getLikeInfo }: SearchPageProps) {
           hasError={!!errorBanner}
           dbMode={true}
           hideBuy={true}
+          marketBuy={true}
           filtersTall={false}
           getLikeInfo={wrappedGetLikeInfo}
           topPx={gridTop}

@@ -134,7 +134,12 @@ export function TreePanel({ result, ids, onClose, dbMode, hideBuy, marketBuy, li
   // TokenStrategy. There is no on-chain quote to read, so cost only becomes
   // known once the edge function returns live fulfillment data — which is why
   // the fetch is tied to the modal being open rather than the panel.
-  const isMarketRecipe = !!dbMode && !!marketBuy && isOpenSea && !!CHECKS_MARKET_MINTER_ADDRESS
+  // `marketBuy` is the per-view opt-in; `marketMintable` is the per-row truth.
+  // Both are required: a mixed-source recipe is `fromTokenWorks === false` but
+  // NOT fillable by the market minter, and offering a button that always fails
+  // is worse than offering none.
+  const isMarketRecipe = !!dbMode && !!marketBuy && !!result.marketMintable
+    && isOpenSea && !!CHECKS_MARKET_MINTER_ADDRESS
   const marketFulfillment = useMarketFulfillment(
     [id0, id1, id2, id3],
     isMarketRecipe && mintModalOpen,
@@ -192,8 +197,14 @@ export function TreePanel({ result, ids, onClose, dbMode, hideBuy, marketBuy, li
   // total_cost, so those rows must fall back to the same live per-leaf
   // check as Search.
   const hasMarketSnapshot = isOpenSea && result.total_cost != null
-  const pricesStillLoading = pricesEnabled && pricesLoading && !hasMarketSnapshot
-  const listedCount = hasMarketSnapshot
+  // TokenStrategy reads say nothing about an OpenSea listing, so for a
+  // known all-market recipe they would count 0/4 and wrongly disable the
+  // button. Those rows are listed by construction — whether a listing is
+  // still live is settled by the fulfillment fetch at mint time, which is
+  // the only source that can actually answer it.
+  const marketListed = hasMarketSnapshot || !!result.marketMintable
+  const pricesStillLoading = pricesEnabled && pricesLoading && !marketListed
+  const listedCount = marketListed
     ? 4
     : [id0, id1, id2, id3].reduce(
         (count, tid, idx) => count + (priceLabel(tid, idx) ? 1 : 0), 0
@@ -238,11 +249,16 @@ export function TreePanel({ result, ids, onClose, dbMode, hideBuy, marketBuy, li
   // comes from the wallet-independent quote, and now that a disconnected user
   // can read "Tokens not available" on the button, that label shouldn't invite
   // a click. The rest are genuinely wallet-dependent.
+  // Being short of ETH deliberately does NOT disable either button. The modal
+  // is where the real cost breakdown lives, and refusing to open it means a
+  // user who cannot afford a recipe cannot even find out what it costs. The
+  // modal's own Confirm stays disabled and shows the shortfall, so nothing can
+  // be signed by accident.
   const buttonDisabled = isMarketRecipe
     // No quote to wait on and no total to compare a balance against yet, so
     // the market button only gates on the things already known here.
     ? pricesStillLoading || !allListed || mintModalOpen || isMined
-    : pricesStillLoading || !allListed || tokensNotListed || mintModalOpen || (isConnected && (quoteLoading || isMined || !totalCost || insufficientBalance))
+    : pricesStillLoading || !allListed || tokensNotListed || mintModalOpen || (isConnected && (quoteLoading || isMined || !totalCost))
 
   async function handleMintOrConnect() {
     if (!allListed) return
