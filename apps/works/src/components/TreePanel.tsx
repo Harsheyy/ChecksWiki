@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useAccount, useBalance, useReadContract, useReadContracts } from 'wagmi'
+import { parseEther } from 'viem'
 import { CheckCard } from './CheckCard'
 import { MintModal } from './MintModal'
 import type { LikeInfo } from './PermutationCard'
@@ -22,6 +23,7 @@ interface TreePanelProps {
   onClose: () => void
   dbMode?: boolean
   hideBuy?: boolean
+  marketBuy?: boolean
   likeInfo?: LikeInfo
   tokenPriceMap?: Map<string, bigint>
 }
@@ -30,7 +32,7 @@ function cardProps(card: CardState, svgOverride?: string, attrsOverride?: Attrib
   return { name: card.name, svg: svgOverride ?? card.svg, attributes: attrsOverride ?? card.attributes, loading: card.loading, error: card.error }
 }
 
-export function TreePanel({ result, ids, onClose, dbMode, hideBuy, likeInfo, tokenPriceMap }: TreePanelProps) {
+export function TreePanel({ result, ids, onClose, dbMode, hideBuy, marketBuy, likeInfo, tokenPriceMap }: TreePanelProps) {
   const { def, nodeA, nodeB, nodeC, nodeD, nodeL1a, nodeL1b, nodeAbcd } = result
   const [p0, p1, p2, p3] = def.indices
   const [id0, id1, id2, id3] = def.tokenIds ?? [ids[p0], ids[p1], ids[p2], ids[p3]]
@@ -132,7 +134,7 @@ export function TreePanel({ result, ids, onClose, dbMode, hideBuy, likeInfo, tok
   // TokenStrategy. There is no on-chain quote to read, so cost only becomes
   // known once the edge function returns live fulfillment data — which is why
   // the fetch is tied to the modal being open rather than the panel.
-  const isMarketRecipe = !!dbMode && !hideBuy && isOpenSea && !!CHECKS_MARKET_MINTER_ADDRESS
+  const isMarketRecipe = !!dbMode && !!marketBuy && isOpenSea && !!CHECKS_MARKET_MINTER_ADDRESS
   const marketFulfillment = useMarketFulfillment(
     [id0, id1, id2, id3],
     isMarketRecipe && mintModalOpen,
@@ -148,6 +150,22 @@ export function TreePanel({ result, ids, onClose, dbMode, hideBuy, likeInfo, tok
   const marketTokenCost = marketFulfillment.tokenCostWei
   const marketTotal = marketTokenCost !== undefined && marketFee !== undefined
     ? marketTokenCost + marketFee
+    : undefined
+
+  // A market recipe has no on-chain quote, so before the modal opens the only
+  // cost available is the hourly snapshot. That is close enough to warn a user
+  // they cannot afford it — the exact figure appears in the modal once the
+  // live fulfillment lands.
+  const marketSnapshotWei = isMarketRecipe && result.total_cost != null
+    ? parseEther(result.total_cost.toFixed(9))
+    : undefined
+  const marketRequired = marketSnapshotWei !== undefined && marketFee !== undefined
+    ? marketSnapshotWei + marketFee
+    : undefined
+  const marketInsufficient = !!isConnected && !!balance && marketRequired !== undefined
+    && balance.value < marketRequired
+  const marketShortfall = marketInsufficient && balance && marketRequired !== undefined
+    ? marketRequired - balance.value
     : undefined
 
   const tokensNotListed = tokenCost !== undefined && tokenCost === 0n
@@ -264,12 +282,16 @@ export function TreePanel({ result, ids, onClose, dbMode, hideBuy, likeInfo, tok
               >
                 {buttonLabel}
               </button>
-              <div className={`tree-panel__mint-tooltip${insufficientBalance ? ' tree-panel__mint-tooltip--warning' : ''}`}>
+              <div className={`tree-panel__mint-tooltip${(isMarketRecipe ? marketInsufficient : insufficientBalance) ? ' tree-panel__mint-tooltip--warning' : ''}`}>
                 {!isConnected
                   ? 'Connect wallet to mint'
-                  : insufficientBalance && ethShortfall
-                    ? `Need ${trimEth(ethShortfall)} more ETH`
-                    : 'All minting includes a flat 0.005 ETH fee'}
+                  : isMarketRecipe
+                    ? marketShortfall !== undefined
+                      ? `Need ~${trimEth(marketShortfall)} more ETH`
+                      : 'Bought from OpenSea listings — includes a flat 0.005 ETH fee'
+                    : insufficientBalance && ethShortfall
+                      ? `Need ${trimEth(ethShortfall)} more ETH`
+                      : 'All minting includes a flat 0.005 ETH fee'}
               </div>
             </span>
           ) : (

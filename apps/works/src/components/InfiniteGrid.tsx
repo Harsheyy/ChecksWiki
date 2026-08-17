@@ -18,6 +18,10 @@ interface Props {
   hasError?: boolean
   dbMode?: boolean
   hideBuy?: boolean
+  /** Opt-in for OpenSea (Seaport) minting. Separate from `hideBuy` on
+   *  purpose: hideBuy still suppresses the Token Works quote here, and
+   *  Curated's mixed-source recipes must NOT become mintable. */
+  marketBuy?: boolean
   filtersTall?: boolean
   // Bounded lists (e.g. Curated) should render once, not tile/loop like the
   // effectively-infinite Explore permutation universe.
@@ -47,7 +51,7 @@ function permKey(p: PermutationResult): string {
   return p.def.tokenIds ? p.def.tokenIds.join(',') : p.def.label
 }
 
-export function InfiniteGrid({ permutations, ids, showFlags, hasFilters, hasError, dbMode, hideBuy, filtersTall, getLikeInfo, tokenPriceMap, topPx, initialSelectedIds, onSelectedChange, disableLoop, onBeforeSelect }: Props) {
+export function InfiniteGrid({ permutations, ids, showFlags, hasFilters, hasError, dbMode, hideBuy, marketBuy, filtersTall, getLikeInfo, tokenPriceMap, topPx, initialSelectedIds, onSelectedChange, disableLoop, onBeforeSelect }: Props) {
   const [selected, setSelected]   = useState<string | null>(null)
   const containerRef               = useRef<HTMLDivElement>(null)
   const [scroll, setScroll]        = useState({ x: 0, y: 0 })
@@ -187,7 +191,7 @@ export function InfiniteGrid({ permutations, ids, showFlags, hasFilters, hasErro
           </div>
         </div>
         {selectedPerm && (
-          <TreePanel result={selectedPerm} ids={ids} onClose={() => setSelected(null)} dbMode={dbMode} hideBuy={hideBuy} likeInfo={getLikeInfo?.(selectedPerm)} tokenPriceMap={tokenPriceMap} />
+          <TreePanel result={selectedPerm} ids={ids} onClose={() => setSelected(null)} dbMode={dbMode} hideBuy={hideBuy} marketBuy={marketBuy} likeInfo={getLikeInfo?.(selectedPerm)} tokenPriceMap={tokenPriceMap} />
         )}
       </>
     )
@@ -267,7 +271,7 @@ export function InfiniteGrid({ permutations, ids, showFlags, hasFilters, hasErro
         </div>
       </div>
       {selectedPerm && (
-        <TreePanel result={selectedPerm} ids={ids} onClose={() => setSelected(null)} dbMode={dbMode} hideBuy={hideBuy} likeInfo={getLikeInfo?.(selectedPerm)} />
+        <TreePanel result={selectedPerm} ids={ids} onClose={() => setSelected(null)} dbMode={dbMode} hideBuy={hideBuy} marketBuy={marketBuy} likeInfo={getLikeInfo?.(selectedPerm)} />
       )}
     </>
   )

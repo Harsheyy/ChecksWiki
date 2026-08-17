@@ -1215,7 +1215,10 @@ body {
 
 .tree-panel-header {
   display: flex;
-  align-items: flex-start;
+  /* Centered, not flex-start: the left block is two lines (label + id chips)
+     while the right cluster is one, so top-aligning left the cost badge and
+     buttons visually high against it. */
+  align-items: center;
   justify-content: space-between;
   padding: 0.65rem 1rem;
   border-bottom: 1px solid #222;

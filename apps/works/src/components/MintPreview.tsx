@@ -20,6 +20,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '@checks-wiki/shared'
 import { MintModal, type MintPhase } from './MintModal'
+import type { MarketFulfillment } from '../useMarketFulfillment'
 import { simulateCompositeJS, computeL2, buildL2RenderMap, generateSVGJS } from '../checksArtJS'
 import { fromJSON, type CheckStructJSON } from '../usePermutationsDB'
 
@@ -29,6 +30,27 @@ interface Scenario {
   txHash?: `0x${string}`
   error?: string
   balanceWei?: bigint
+  /** Present for the OpenSea variant, which reaches the contract through
+   *  live Seaport calldata instead of an on-chain quote. */
+  market?: MarketFulfillment
+}
+
+// Stand-in for what the market-fulfillment edge function returns. The bytes
+// are truncated — nothing here is sent anywhere, and Confirm is inert in
+// preview — but the shape matches so the modal renders the real market path.
+const FAKE_MARKET: MarketFulfillment = {
+  fetching: false,
+  error: '',
+  seaport: '0x0000000000000068F116a894984e2DB1123eB395',
+  calls: ['0x00000000', '0x00000000', '0x00000000', '0x00000000'],
+  values: [
+    154_790_000_000_000_000n,
+    155_800_000_000_000_000n,
+    198_000_000_000_000_000n,
+    240_000_000_000_000_000n,
+  ],
+  tokenCostWei: 748_590_000_000_000_000n,
+  retry: () => {},
 }
 
 const TX = '0xa41f9c3b7e2d4a8f1c05b6e9d3427af8c1029b5e6d4f3a2c8b7091e5d6c3a49c2' as const
@@ -46,6 +68,40 @@ const SCENARIOS: Scenario[] = [
   { label: 'Signing', phase: 'signing', balanceWei: RICH },
   { label: 'Mining', phase: 'mining', txHash: TX, balanceWei: RICH },
   { label: 'Success + confetti', phase: 'success', txHash: TX, balanceWei: RICH },
+
+  // ── OpenSea variant ──────────────────────────────────────────────────────
+  {
+    label: 'OpenSea — checking listings',
+    phase: 'preparing',
+    balanceWei: RICH,
+    market: { ...FAKE_MARKET, fetching: true },
+  },
+  {
+    label: 'OpenSea — review',
+    phase: 'review',
+    balanceWei: RICH,
+    market: FAKE_MARKET,
+  },
+  {
+    label: 'OpenSea — insufficient balance',
+    phase: 'review',
+    balanceWei: 100_000_000_000_000_000n,
+    market: FAKE_MARKET,
+  },
+  {
+    label: 'OpenSea — a listing sold',
+    phase: 'review',
+    balanceWei: RICH,
+    error: 'No longer listed: #11625',
+    market: { ...FAKE_MARKET, error: 'No longer listed: #11625' },
+  },
+  {
+    label: 'OpenSea — success + confetti',
+    phase: 'success',
+    txHash: TX,
+    balanceWei: RICH,
+    market: FAKE_MARKET,
+  },
 ]
 
 interface Recipe {
@@ -190,11 +246,12 @@ export function MintPreview() {
         <MintModal
           key={nonce}
           ids={recipe.ids}
-          totalCost={TOTAL}
-          tokenCost={TOKEN_COST}
+          totalCost={scenario.market ? FAKE_MARKET.tokenCostWei! + FEE : TOTAL}
+          tokenCost={scenario.market ? FAKE_MARKET.tokenCostWei! : TOKEN_COST}
           fee={FEE}
           abcdSvg={recipe.svg}
           balanceWei={scenario.balanceWei}
+          market={scenario.market}
           previewPhase={scenario.phase}
           previewTxHash={scenario.txHash}
           previewError={scenario.error}
