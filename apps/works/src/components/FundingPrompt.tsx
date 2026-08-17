@@ -10,6 +10,7 @@
 // for a short window afterward and reflects the update reactively
 // (useCreditBalance's shared cache means Navbar's chip picks it up too).
 import { useState, useEffect, useRef } from 'react'
+import { supabase } from '@checks-wiki/shared'
 import { useAccount, useSendTransaction, useWaitForTransactionReceipt } from 'wagmi'
 import { parseEther } from 'viem'
 import { useEthUsdPrice } from '../useEthUsdPrice'
@@ -32,11 +33,38 @@ const ACTION_LABELS: Record<ActionType, string> = {
   shuffle: 'a shuffle',
 }
 
-const PACKAGES = [
+// Read from pricing_packages rather than hardcoded, because credits-webhook
+// matches an incoming transfer against that same table and credits NOTHING on
+// no match — a package offered here but missing there takes the user's ETH and
+// gives back nothing. Only the three cheapest tiers are offered: a $5 entry
+// point converts better than $10, while larger rows stay in the table so a
+// transfer at any listed amount still credits.
+const PACKAGES_SHOWN = 3
+const FALLBACK_PACKAGES = [
+  { usd: 5, credits: 5 },
   { usd: 10, credits: 10 },
   { usd: 25, credits: 25 },
-  { usd: 50, credits: 50 },
 ]
+
+function usePackages() {
+  const [packages, setPackages] = useState(FALLBACK_PACKAGES)
+  useEffect(() => {
+    if (!supabase) return
+    let cancelled = false
+    supabase
+      .from('pricing_packages')
+      .select('usd_amount, credits')
+      .order('usd_amount', { ascending: true })
+      .limit(PACKAGES_SHOWN)
+      .then(({ data }) => {
+        if (cancelled || !data?.length) return
+        setPackages((data as { usd_amount: number; credits: number }[])
+          .map(r => ({ usd: Number(r.usd_amount), credits: Number(r.credits) })))
+      })
+    return () => { cancelled = true }
+  }, [])
+  return packages
+}
 
 // How long to keep polling the balance after a payment confirms on-chain,
 // waiting for credits-webhook to process it — typically a block or two.
@@ -47,6 +75,7 @@ export function FundingPrompt({ actionType, priceCredits, receivingAddress, onCl
   const [buyingUsd, setBuyingUsd] = useState<number | null>(null)
   const [buyError, setBuyError] = useState('')
   const [awaitingCredit, setAwaitingCredit] = useState(false)
+  const packages = usePackages()
   const ethUsdPrice = useEthUsdPrice()
   const { address } = useAccount()
   const credits = useCreditBalance(address)
@@ -110,7 +139,7 @@ export function FundingPrompt({ actionType, priceCredits, receivingAddress, onCl
               : 'Pick a package below to top up your balance, paid directly from your connected wallet.'}
           </p>
           <div className="funding-prompt-packages">
-            {PACKAGES.map(pkg => {
+            {packages.map(pkg => {
               const isThisBuying = buyingUsd === pkg.usd && (isSending || (txHash && !isConfirmed))
               return (
                 <div key={pkg.usd} className="funding-prompt-package">

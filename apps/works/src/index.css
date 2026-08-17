@@ -2702,28 +2702,48 @@ body {
 /* ── Locked recipe panel ─────────────────────────────────────────────────── */
 /* Sits where TreePanel would, reusing .tree-panel's chrome so opening a recipe
    you have not paid for does not shift the layout. Carries no recipe data at
-   all — see LockedRecipePanel.tsx for why it is not a blurred TreePanel. */
+   all — see LockedRecipePanel.tsx for why it is not a blurred TreePanel.
+   Borrows the feed's visual language: the checks glyph, a faint grid, and the
+   same soft vignette the search background drifts over. */
 .locked-panel__body {
+  position: relative;
   flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.9rem;
+  gap: 1rem;
   padding: 2rem 1.5rem;
   text-align: center;
+  overflow: hidden;
 }
+/* Grid + vignette, echoing the feed's canvas without animating anything —
+   this panel is a dead end, not somewhere to hold attention. */
+.locked-panel__body::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(#181818 1px, transparent 1px),
+    linear-gradient(90deg, #181818 1px, transparent 1px);
+  background-size: 36px 36px;
+  mask-image: radial-gradient(circle at 50% 45%, #000 0%, transparent 72%);
+  -webkit-mask-image: radial-gradient(circle at 50% 45%, #000 0%, transparent 72%);
+  pointer-events: none;
+}
+.locked-panel__body > * { position: relative; }
 .locked-panel__glyph {
-  font-size: 1.6rem;
-  color: #333;
-  line-height: 1;
+  width: 44px;
+  height: 44px;
+  fill: #2e2e2e;
+  filter: drop-shadow(0 0 18px rgba(77, 255, 180, 0.07));
 }
 .locked-panel__message {
   margin: 0;
-  max-width: 22rem;
-  color: #ccc;
-  font-size: 0.9rem;
-  line-height: 1.5;
+  max-width: 23rem;
+  color: #d0d0d0;
+  font-size: 0.88rem;
+  line-height: 1.6;
 }
 .locked-panel__cta {
   background: #fff;
@@ -2734,10 +2754,15 @@ body {
   font-size: 0.82rem;
   font-weight: 600;
   cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
 }
-.locked-panel__cta:hover { opacity: 0.9; }
+.locked-panel__cta:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+}
 .locked-panel__note {
   margin: 0;
-  color: #777;
+  color: #6b6b6b;
   font-size: 0.72rem;
+  letter-spacing: 0.01em;
 }

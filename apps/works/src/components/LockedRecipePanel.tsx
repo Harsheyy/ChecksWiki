@@ -12,6 +12,8 @@
 // The CTA is the reason this exists rather than a banner: a wallet modal that
 // opens by itself on a card click is an ambush, but one behind a button the
 // user chose to press is not.
+import { CHECKS_PATH } from '../checksArtJS'
+
 export type LockReason = 'needs-wallet' | 'needs-credits' | 'error'
 
 interface LockedRecipePanelProps {
@@ -32,13 +34,14 @@ export function LockedRecipePanel({
 
   const { body, cta, action } = reason === 'needs-wallet'
     ? {
-        body: `Connect a wallet and spend ${credits} to view this recipe.`,
+        // Name what IS free, so this reads as a boundary rather than a wall.
+        body: `Recipes for Token Works checks are free to view. Opening one for a check listed on OpenSea costs ${credits}.`,
         cta: 'Connect wallet',
         action: onConnect,
       }
     : reason === 'needs-credits'
       ? {
-          body: `Viewing this recipe costs ${credits}. Your balance is too low.`,
+          body: `Opening an OpenSea recipe costs ${credits}. Your balance is too low.`,
           cta: 'Buy credits',
           action: () => onBuyCredits('recipe_view', priceCredits),
         }
@@ -60,14 +63,18 @@ export function LockedRecipePanel({
       </div>
 
       <div className="locked-panel__body">
-        <span className="locked-panel__glyph" aria-hidden="true">◇</span>
+        <svg className="locked-panel__glyph" viewBox="0 0 36 36" aria-hidden="true">
+          {/* evenodd knocks the tick out of the disc — the same shape the
+              on-chain art draws; nonzero fills it to a featureless blob. */}
+          <path d={CHECKS_PATH} fillRule="evenodd" />
+        </svg>
         <p className="locked-panel__message">{body}</p>
         <button type="button" className="locked-panel__cta" onClick={action}>
           {cta}
         </button>
         {reason === 'needs-wallet' && (
           <p className="locked-panel__note">
-            Browsing stays free — this covers opening a specific recipe.
+            Browsing every feed stays free — credits cover opening a specific recipe.
           </p>
         )}
       </div>
