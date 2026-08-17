@@ -45,9 +45,9 @@ export function LockedRecipePanel({
 
   const { body, cta, action } = reason === 'needs-wallet'
     ? {
-        // Leads with what the user gets, then names what stays free, so the
-        // gate reads as a boundary rather than a wall.
-        body: `Unlock this recipe for ${credits}. Recipes on the Token Works feed are always free to open.`,
+        // Just the ask. What stays free is the footnote's job — keeping it
+        // out of the headline leaves one clear sentence to act on.
+        body: `Unlock this recipe for ${credits}.`,
         cta: 'Connect wallet',
         action: onConnect,
       }
@@ -86,7 +86,7 @@ export function LockedRecipePanel({
         </button>
         {reason === 'needs-wallet' && (
           <p className="locked-panel__note">
-            Browsing every feed stays free — credits cover opening a specific recipe.
+            Browsing every feed is free, and Token Works recipes are always free to open.
           </p>
         )}
       </div>
