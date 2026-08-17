@@ -13,10 +13,12 @@
 import { useEffect } from 'react'
 import { useWriteContract, useWaitForTransactionReceipt } from 'wagmi'
 import { checksRecipeMinterAbi, CHECKS_RECIPE_MINTER_ADDRESS } from '../checksRecipeMinterAbi'
+import { checksMarketMinterAbi, CHECKS_MARKET_MINTER_ADDRESS } from '../checksMarketMinterAbi'
+import type { MarketFulfillment } from '../useMarketFulfillment'
 import { trimEth } from '../utils'
 import { Confetti } from './Confetti'
 
-export type MintPhase = 'review' | 'signing' | 'mining' | 'success'
+export type MintPhase = 'preparing' | 'review' | 'signing' | 'mining' | 'success'
 
 interface MintModalProps {
   ids: [string, string, string, string]
@@ -27,6 +29,10 @@ interface MintModalProps {
   balanceWei?: bigint
   onMinted: (hash: `0x${string}`) => void
   onClose: () => void
+  /** Present for OpenSea recipes. Its calldata is fetched live at mint time,
+   *  so the modal opens in a `preparing` phase while that resolves — the
+   *  Token Works path has an on-chain `quote` and needs no such step. */
+  market?: MarketFulfillment
   // Preview-harness overrides (see MintPreview.tsx). Production callers never
   // pass these; when set they replace the wagmi-derived state so every phase
   // can be inspected without spending real ETH.
@@ -51,7 +57,7 @@ function shortHash(hash: string): string {
 
 export function MintModal({
   ids, totalCost, tokenCost, fee, abcdSvg, balanceWei,
-  onMinted, onClose,
+  onMinted, onClose, market,
   previewPhase, previewTxHash, previewError,
 }: MintModalProps) {
   const isPreview = previewPhase !== undefined
@@ -67,6 +73,9 @@ export function MintModal({
     : isMined ? 'success'
     : isMining ? 'mining'
     : isSigning ? 'signing'
+    // Only before a transaction exists — once signing starts, a late
+    // re-fetch must not drag the modal backwards.
+    : market?.fetching ? 'preparing'
     : 'review'
 
   // A rejection returns quietly to review; anything else is a real failure the
@@ -76,7 +85,9 @@ export function MintModal({
     ? previewError
     : writeError && !rejected
       ? (writeError as { shortMessage?: string }).shortMessage ?? writeError.message
-      : undefined
+      // A failed calldata fetch is the market path's most likely failure —
+      // usually a listing that sold since the last price sync.
+      : market?.error || undefined
 
   const inFlight = phase === 'signing' || phase === 'mining'
   const insufficient = balanceWei !== undefined && balanceWei < totalCost
@@ -100,7 +111,31 @@ export function MintModal({
   }, [onClose, inFlight])
 
   function handleConfirm() {
-    if (isPreview || !CHECKS_RECIPE_MINTER_ADDRESS) return
+    if (isPreview) return
+
+    if (market) {
+      if (!CHECKS_MARKET_MINTER_ADDRESS) return
+      if (!market.seaport || !market.calls?.length || !market.values?.length) return
+      writeContract({
+        address: CHECKS_MARKET_MINTER_ADDRESS,
+        abi: checksMarketMinterAbi,
+        functionName: 'mintRecipe',
+        args: [
+          market.seaport,
+          market.calls,
+          market.values,
+          BigInt(id0), BigInt(id1), BigInt(id2), BigInt(id3),
+          // The fee shown in the breakdown is the ceiling we accept. If the
+          // owner raised it between this read and the transaction landing,
+          // the contract reverts rather than quietly charging more.
+          fee,
+        ],
+        value: totalCost,
+      })
+      return
+    }
+
+    if (!CHECKS_RECIPE_MINTER_ADDRESS) return
     writeContract({
       address: CHECKS_RECIPE_MINTER_ADDRESS,
       abi: checksRecipeMinterAbi,
@@ -109,6 +144,10 @@ export function MintModal({
       value: totalCost,
     })
   }
+
+  const canConfirm = market
+    ? Boolean(market.seaport && market.calls?.length && market.values?.length)
+    : true
 
   const heading = phase === 'success' ? 'Minted' : phase === 'mining' ? 'Minting…' : 'Mint Recipe'
 
@@ -141,7 +180,10 @@ export function MintModal({
           <span className="mint-modal__id">#{id3}</span>
         </div>
 
-        {phase === 'review' && (
+        {/* `totalCost > 0` matters for the market path: if the fulfillment
+            fetch failed there is no cost to show, and rendering a 0.000 ETH
+            breakdown next to an error would be actively misleading. */}
+        {phase === 'review' && totalCost > 0n && (
           <>
             <dl className="mint-modal__costs">
               <div className="mint-modal__cost-row">
@@ -162,6 +204,13 @@ export function MintModal({
               </p>
             )}
           </>
+        )}
+
+        {phase === 'preparing' && (
+          <p className="mint-modal__status">
+            <span className="mint-modal__spinner" aria-hidden="true" />
+            Checking the listings are still live…
+          </p>
         )}
 
         {phase === 'signing' && (
@@ -198,14 +247,29 @@ export function MintModal({
           {phase === 'review' && (
             <>
               {errorMessage ? (
-                <button type="button" className="mint-modal__confirm" onClick={() => { reset(); handleConfirm() }}>
+                <button
+                  type="button"
+                  className="mint-modal__confirm"
+                  onClick={() => {
+                    reset()
+                    // A market failure means the calldata is stale or the
+                    // listings moved — re-fetch rather than resubmitting the
+                    // same payload, which would fail identically.
+                    if (market?.error) market.retry()
+                    else handleConfirm()
+                  }}
+                >
                   Try again
                 </button>
               ) : (
                 <button
                   type="button"
                   className="mint-modal__confirm"
-                  disabled={insufficient || !CHECKS_RECIPE_MINTER_ADDRESS}
+                  disabled={
+                    insufficient
+                    || !canConfirm
+                    || (market ? !CHECKS_MARKET_MINTER_ADDRESS : !CHECKS_RECIPE_MINTER_ADDRESS)
+                  }
                   onClick={handleConfirm}
                 >
                   Confirm &amp; Mint ({trimEth(totalCost)} ETH)
@@ -213,6 +277,9 @@ export function MintModal({
               )}
               <button type="button" className="mint-modal__cancel" onClick={onClose}>Cancel</button>
             </>
+          )}
+          {phase === 'preparing' && (
+            <button type="button" className="mint-modal__cancel" onClick={onClose}>Cancel</button>
           )}
           {phase === 'success' && (
             <button type="button" className="mint-modal__confirm" onClick={onClose}>Done</button>
