@@ -74,7 +74,7 @@ export function OptimalCombination({
   if (active.totalCost === null) {
     return (
       <div className="cm-combination">
-        {toggle}
+        <div className="cm-combination-headline cm-combination-headline--empty">{toggle}</div>
         <p className="cm-empty">
           {variant === 'noEditions'
             ? 'No Checks-only number for this snapshot — not enough Checks are listed to compose a single without Editions.'
@@ -96,8 +96,13 @@ export function OptimalCombination({
 
   return (
     <div className="cm-combination">
-      {toggle}
-      <p className="cm-combination-total">{active.totalCost.toFixed(3)} ETH</p>
+      {/* Toggle rides the price line, right-aligned: it qualifies this number,
+        * and pairing them keeps the price on the same baseline as the cheapest
+        * single in the column beside it. */}
+      <div className="cm-combination-headline">
+        <p className="cm-combination-total">{active.totalCost.toFixed(3)} ETH</p>
+        {toggle}
+      </div>
       <p className="cm-combination-sub">
         {active.items.length} tokens across {tiers.length} tiers
         {variantsAgree ? ' — same either way; no Edition was cheap enough to be picked' : ''}
