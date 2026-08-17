@@ -335,7 +335,11 @@ export default function App() {
     try {
       setRecipeGateError('')
       if (!isConnected || !address) {
-        setRecipeGateError('Connect a wallet to view this recipe.')
+        // Banner only — deliberately no wallet modal. A popup on a card click
+        // is an ambush; state the requirement and let them choose. Names both
+        // requirements so a user who connects does not then discover a second
+        // hurdle they were never told about.
+        setRecipeGateError('Connect a wallet with credits to view this recipe.')
         return false
       }
       const sessionToken = await siwe.ensureSignedIn()
