@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useAccount, useBalance, useReadContract, useReadContracts } from 'wagmi'
 import { parseEther } from 'viem'
 import { CheckCard } from './CheckCard'
@@ -8,6 +8,7 @@ import { supabase } from '@checks-wiki/shared'
 import { checksRecipeMinterAbi, CHECKS_RECIPE_MINTER_ADDRESS } from '../checksRecipeMinterAbi'
 import { checksMarketMinterAbi, CHECKS_MARKET_MINTER_ADDRESS } from '../checksMarketMinterAbi'
 import { useMarketFulfillment } from '../useMarketFulfillment'
+import { useClickOutside } from '../useClickOutside'
 import { tokenStrategyAbi, TOKEN_STRATEGY_ADDRESS } from '../tokenStrategyAbi'
 import { mapCheckAttributes, trimEth } from '../utils'
 import type { Attribute, CardState, CheckStruct } from '../utils'
@@ -126,6 +127,13 @@ export function TreePanel({ result, ids, onClose, dbMode, hideBuy, marketBuy, li
   // modal is open and, once it reports a receipt, keeps the minted state on
   // the header button and the Etherscan link below after the modal closes.
   const [mintModalOpen, setMintModalOpen] = useState(false)
+
+  // Click anywhere outside to dismiss, matching Escape. Disabled while the
+  // mint modal is open: that modal renders inside this panel's subtree, but
+  // its own backdrop covers the screen, and a click on it would otherwise
+  // close the panel out from under a transaction the user is mid-way through.
+  const panelRef = useRef<HTMLDivElement>(null)
+  useClickOutside(panelRef, onClose, !mintModalOpen)
   const [txHash, setTxHash] = useState<`0x${string}` | undefined>(undefined)
   const isMined = !!txHash
 
@@ -271,7 +279,7 @@ export function TreePanel({ result, ids, onClose, dbMode, hideBuy, marketBuy, li
   }
 
   return (
-    <div className="tree-panel">
+    <div className="tree-panel" ref={panelRef}>
       <div className="tree-panel-header">
         <div className="tree-panel-header-content">
           <span className="tree-panel-header-label">Recipe</span>

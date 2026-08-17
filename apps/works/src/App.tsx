@@ -27,6 +27,7 @@ import { chargeCredits } from './chargeCredits'
 import { useCreditBalance } from './useCreditBalance'
 import { usePricing } from './usePricing'
 import { FundingPrompt } from './components/FundingPrompt'
+import type { LockReason } from './components/LockedRecipePanel'
 import { useTransientMessage } from './useTransientMessage'
 import { TransientBanner } from './components/TransientBanner'
 
@@ -41,6 +42,9 @@ export default function App() {
   const { prices } = usePricing()
   const [fundingPrompt, setFundingPrompt] = useState<{ actionType: 'search_query' | 'recipe_view'; priceCredits: number } | null>(null)
   const [recipeGateError, setRecipeGateError] = useTransientMessage()
+  // Shown inside LockedRecipePanel rather than as a banner, so it persists
+  // while the panel is open instead of fading out from under the user.
+  const [recipeGateLockError, setRecipeGateLockError] = useState('')
 
   // ── View mode — derived from the URL path ───────────────────────────────────
   const { pathname } = useLocation()
@@ -317,9 +321,10 @@ export default function App() {
     }
   }
 
-  // Charges recipe_view credits before a Curated card's TreePanel is allowed
-  // to open. Passed as InfiniteGrid's onBeforeSelect only for curated mode —
-  // Explore/Search never pass this prop, so their reveal stays free/instant.
+  // Charges recipe_view credits before a card's TreePanel is allowed to open.
+  // Passed as InfiniteGrid's onBeforeSelect for Curated and the OpenSea feed;
+  // the Token Works feed never passes it, so its reveal stays free/instant.
+  // (Search and Patterns run their own copies of this gate.)
   // chargingRef is a synchronous re-entrancy guard (same pattern as
   // SearchPage.tsx's submittingRef): a rapid double-click on a curated card
   // fires two concurrent onBeforeSelect calls before either awaited call
@@ -328,19 +333,21 @@ export default function App() {
   // A ref (not state) is required since it must block the second call
   // synchronously, within the same tick, before any await yields.
   const chargingRef = useRef(false)
-  async function chargeForRecipeView(): Promise<boolean> {
-    if (chargingRef.current) return false
+  // Returns true to open the panel, or a LockReason that opens
+  // LockedRecipePanel explaining what is required. It never opens a wallet
+  // modal itself — the panel's button does that, once the user asks for it.
+  async function chargeForRecipeView(): Promise<true | LockReason> {
+    // A concurrent click is not a lock state; swallow it as before.
+    if (chargingRef.current) return 'error'
     chargingRef.current = true
     try {
       setRecipeGateError('')
-      if (!isConnected || !address) {
-        setRecipeGateError('Connect a wallet to view this recipe.')
-        return false
-      }
+      if (!isConnected || !address) return 'needs-wallet'
+
       const sessionToken = await siwe.ensureSignedIn()
       if (!sessionToken) {
-        setRecipeGateError('Sign the wallet prompt to continue.')
-        return false
+        setRecipeGateLockError('Sign the wallet prompt to continue.')
+        return 'error'
       }
       // One idempotency key per invocation of this gate (see chargeCredits.ts) —
       // dedups against a lost response for THIS attempt without needing any
@@ -349,14 +356,12 @@ export default function App() {
       const idempotencyKey = crypto.randomUUID()
       const charge = await chargeCredits(address, sessionToken, 'recipe_view', idempotencyKey)
       if (!charge.success) {
-        if (charge.message === 'insufficient_balance') {
-          setFundingPrompt({ actionType: 'recipe_view', priceCredits: prices.recipe_view })
-        } else {
-          setRecipeGateError(`Couldn't charge for this recipe view (${charge.message}).`)
-        }
-        return false
+        if (charge.message === 'insufficient_balance') return 'needs-credits'
+        setRecipeGateLockError(`Couldn't charge for this recipe view (${charge.message}).`)
+        return 'error'
       }
       credits.refresh()
+      setRecipeGateLockError('')
       return true
     } finally {
       chargingRef.current = false
@@ -367,6 +372,11 @@ export default function App() {
   const isExploreMode    = dbMode && viewMode === 'explore'
   const isSearchMode     = dbMode && viewMode === 'search'
   const isCuratedMode    = dbMode && viewMode === 'curated'
+  // Opening a recipe costs credits on Curated and on the OpenSea feed. Token
+  // Works stays free: it is the default landing view, and putting a paywall on
+  // the first thing a visitor clicks would gate the product on a wallet before
+  // anyone has seen what it does.
+  const chargesRecipeView = isCuratedMode || (isExploreMode && feedSource === 'opensea')
 
   // Feed for the Explore tab
   const feedPermutations = useMemo<PermutationResult[]>(() => {
@@ -591,7 +601,13 @@ export default function App() {
             initialSelectedIds={dbMode ? initialRecipeIds : null}
             onSelectedChange={dbMode ? handleSelectedRecipeChange : undefined}
             disableLoop={isCuratedMode}
-            onBeforeSelect={isCuratedMode ? chargeForRecipeView : undefined}
+            onBeforeSelect={chargesRecipeView ? chargeForRecipeView : undefined}
+            lockedPanelProps={{
+              priceCredits: prices.recipe_view,
+              errorMessage: recipeGateLockError,
+              onConnect: openConnectModal,
+              onBuyCredits: (actionType, priceCredits) => setFundingPrompt({ actionType, priceCredits }),
+            }}
           />
           )}
           {/* The corner chip is for a background refresh over results already on
