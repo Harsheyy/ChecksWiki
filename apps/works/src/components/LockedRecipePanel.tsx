@@ -12,7 +12,9 @@
 // The CTA is the reason this exists rather than a banner: a wallet modal that
 // opens by itself on a card click is an ambush, but one behind a button the
 // user chose to press is not.
+import { useEffect, useRef } from 'react'
 import { CHECKS_PATH } from '../checksArtJS'
+import { useClickOutside } from '../useClickOutside'
 
 export type LockReason = 'needs-wallet' | 'needs-credits' | 'error'
 
@@ -31,6 +33,15 @@ export function LockedRecipePanel({
   reason, priceCredits, errorMessage, onConnect, onBuyCredits, onRetry, onClose,
 }: LockedRecipePanelProps) {
   const credits = `${priceCredits} credit${priceCredits === 1 ? '' : 's'}`
+
+  const panelRef = useRef<HTMLDivElement>(null)
+  useClickOutside(panelRef, onClose)
+
+  useEffect(() => {
+    function handleKey(e: KeyboardEvent) { if (e.key === 'Escape') onClose() }
+    document.addEventListener('keydown', handleKey)
+    return () => document.removeEventListener('keydown', handleKey)
+  }, [onClose])
 
   const { body, cta, action } = reason === 'needs-wallet'
     ? {
@@ -53,7 +64,7 @@ export function LockedRecipePanel({
         }
 
   return (
-    <div className="tree-panel locked-panel">
+    <div className="tree-panel locked-panel" ref={panelRef}>
       <div className="tree-panel-header">
         <div className="tree-panel-header-content">
           <span className="tree-panel-header-label">Recipe</span>
