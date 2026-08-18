@@ -136,15 +136,32 @@ describe('execution', () => {
     }
   })
 
-  it('blocks rather than failing when a listing is sniped', () => {
+  it('defers rather than failing when the quoted plan goes stale', () => {
     const id = current().id
-    store.setFundingBps(id, 10_000) // funded, but no sweep attempted yet
+    // Overfund, so losing one listing cannot drop the pool below its target —
+    // otherwise this would test "short" rather than "blocked".
+    store.setFundingBps(id, 12_000)
+    expect(snap().quotedPlan).not.toBeNull()
+
     store.snipeCheapestListing()
 
-    // The sweep deferred: the pool is still Active and still funded, and the
-    // plan has been re-quoted around the missing listing.
+    // Deferred, not failed: still Active, still funded, and flagged so the UI
+    // can say why the sweep has not run.
     expect(current().state).toBe('Active')
-    expect(snap().blockedPoolId === id || current().totalDepositedWei < target()).toBe(true)
+    expect(snap().blockedPoolId).toBe(id)
+    expect(snap().quotedPlan).toBeNull()
+  })
+
+  it('clears the block once it re-quotes', () => {
+    const id = current().id
+    store.setFundingBps(id, 12_000)
+    store.snipeCheapestListing()
+    expect(snap().blockedPoolId).toBe(id)
+
+    // The next attempt prices the market as it is now and sweeps.
+    store.attemptExecution(id)
+    expect(snap().blockedPoolId).toBeNull()
+    expect(snap().pools.find(p => p.id === id)!.state).toBe('Distributed')
   })
 })
 

@@ -229,7 +229,20 @@
   font-variant-numeric: tabular-nums;
 }
 .plan-table td { padding: 0.28rem 0; vertical-align: baseline; }
-.plan-tier { white-space: nowrap; padding-right: 1.25rem; }
+/* Headers were unstyled, so they sat centred over left-aligned cells and the
+ * tier ran straight into the token list. */
+.plan-table th {
+  padding: 0.28rem 0;
+  text-align: left;
+  font-weight: inherit;
+  color: var(--text-dim);
+}
+.plan-table th:last-child { text-align: right; }
+.plan-table th:first-child { padding-right: 1.25rem; }
+/* Qualified with the table, because `.plan-table td` above is more specific
+ * than a bare `.plan-tier` and was silently resetting this to zero — which put
+ * the tier hard against the token list. */
+.plan-table td.plan-tier { white-space: nowrap; padding-right: 1.25rem; }
 .plan-ids { color: var(--text-faint); width: 100%; }
 .plan-cost { text-align: right; white-space: nowrap; }
 .plan-disclaimer { margin-top: 0.9rem; }

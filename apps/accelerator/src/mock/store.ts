@@ -2,7 +2,7 @@ import { BLKCHK_MAX_SUPPLY, SINGLE_CHECK_UNITS, WINDOW_SECONDS } from '../data/c
 import { finalTokenId } from '../data/compose'
 import { cheapestPlan, planIsFillable, type Listing, type Market } from '../data/market'
 import { feeUnitsWithDust, minDepositWei, requiredWei } from '../data/math'
-import type { Pool, PoolState } from '../data/types'
+import type { AcquisitionPlan, Pool, PoolState } from '../data/types'
 import {
   FILLER_HOLDER,
   SEED_NOW,
@@ -32,6 +32,18 @@ export interface StoreState {
    * state — the pool itself stays Active throughout.
    */
   blockedPoolId: number | null
+  /**
+   * The plan the pool intends to execute, captured when it first became
+   * fundable rather than derived fresh at execution time.
+   *
+   * This is the difference between the mock and reality, and it matters: a
+   * plan is built off-chain against listings that were live when it was built,
+   * then submitted. Between those two moments a listing can be sniped. If the
+   * mock re-derived the plan in the same instant it verified it, verification
+   * could never fail and the `blocked` state would be unreachable — the one
+   * state the re-quote path exists to handle.
+   */
+  quotedPlan: AcquisitionPlan | null
   totalSupplyWei: bigint
 }
 
@@ -44,6 +56,7 @@ function initial(): StoreState {
     nowSeconds: SEED_NOW,
     account: DEFAULT_ACCOUNT,
     blockedPoolId: null,
+    quotedPlan: null,
     totalSupplyWei: SEED_TOTAL_SUPPLY,
   }
 }
@@ -168,18 +181,23 @@ export const store = {
     const p = find(id)
     if (p.state !== 'Active') return
 
-    const plan = cheapestPlan(state.market)
+    // Quote once, then verify what was quoted. A plan captured a moment ago is
+    // what a real executor would be holding.
+    const plan = state.quotedPlan ?? cheapestPlan(state.market)
     if (!plan) return
     if (p.totalDepositedWei < requiredWei(plan)) {
-      set({ blockedPoolId: null })
+      set({ blockedPoolId: null, quotedPlan: null })
       return
     }
 
     if (!planIsFillable(plan, state.market)) {
-      // Re-quoting happens implicitly: the plan is derived fresh every read.
-      set({ blockedPoolId: id })
+      // Deferred, not failed: drop the stale quote so the next attempt prices
+      // the market as it is now, and say so rather than burning the window.
+      set({ blockedPoolId: id, quotedPlan: null })
       return
     }
+
+    set({ quotedPlan: plan })
 
     if (!hasHeadroom(state.totalSupplyWei)) throw new Error('No supply headroom remains')
 
@@ -202,6 +220,7 @@ export const store = {
 
     set({
       blockedPoolId: null,
+      quotedPlan: null,
       totalSupplyWei: state.totalSupplyWei + SINGLE_CHECK_UNITS,
       pools: [
         ...state.pools.map(x =>
@@ -237,6 +256,7 @@ export const store = {
     const closingPlan = cheapestPlan(state.market)
     set({
       blockedPoolId: null,
+      quotedPlan: null,
       pools: [
         ...state.pools.map(x =>
           x.id !== id
@@ -298,7 +318,8 @@ export const store = {
       closedAt: null,
       goalAtCloseWei: null,
     }))
-    set({ blockedPoolId: null })
+    // A dev jump to a funding level is a fresh quote, not a held one.
+    set({ blockedPoolId: null, quotedPlan: cheapestPlan(state.market) })
   },
 
   setPoolState(id: number, target: PoolState) {
@@ -386,7 +407,7 @@ export const store = {
     })
   },
 
-  restoreMarket() { set({ market: seedMarket(), blockedPoolId: null }) },
+  restoreMarket() { set({ market: seedMarket(), blockedPoolId: null, quotedPlan: null }) },
 
   setSupplyExhausted(on: boolean) {
     set({ totalSupplyWei: on ? BLKCHK_MAX_SUPPLY - SINGLE_CHECK_UNITS / 2n : SEED_TOTAL_SUPPLY })
