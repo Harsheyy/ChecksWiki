@@ -45,6 +45,13 @@ export interface StoreState {
    * state the re-quote path exists to handle.
    */
   quotedPlan: AcquisitionPlan | null
+  /**
+   * Both real routes from the same checkmath row: buy one outright, or compose
+   * one from pieces. Only the cheaper is what the pool would do, but holding
+   * both lets the page show either — the comparison is the whole question the
+   * accelerator exists to answer.
+   */
+  routeOptions: { single: AcquisitionPlan | null; ladder: AcquisitionPlan | null }
   totalSupplyWei: bigint
 }
 
@@ -58,6 +65,7 @@ function initial(): StoreState {
     account: DEFAULT_ACCOUNT,
     blockedPoolId: null,
     quotedPlan: null,
+    routeOptions: { single: null, ladder: null },
     totalSupplyWei: SEED_TOTAL_SUPPLY,
   }
 }
@@ -82,8 +90,11 @@ function persist() {
   saveTimer = setTimeout(() => {
     // Listed explicitly rather than spread-minus-account, so adding a field to
     // StoreState is a decision about whether to share it, not an accident.
-    const { pools, market, nowSeconds, blockedPoolId, quotedPlan, totalSupplyWei } = state
-    void saveState({ pools, market, nowSeconds, blockedPoolId, quotedPlan, totalSupplyWei })
+    const { pools, market, nowSeconds, blockedPoolId, quotedPlan, routeOptions, totalSupplyWei } =
+      state
+    void saveState({
+      pools, market, nowSeconds, blockedPoolId, quotedPlan, routeOptions, totalSupplyWei,
+    })
   }, 300)
 }
 
@@ -128,6 +139,41 @@ export function applyLiveMarket(listings: Market['listings']): void {
   const current = state.pools.find(p => p.state === 'Inactive' || p.state === 'Active')
   if (current && current.state === 'Active') return
   set({ market: { listings, fetchedAt: state.nowSeconds }, quotedPlan: null })
+}
+
+/**
+ * Adopt the basket sync-checkmath actually computed as the pool's plan.
+ *
+ * This is the bag that will really be swept, so it is what the page should
+ * show — not a local re-derivation that can disagree over a tie or a rounding
+ * step. The listings it names are merged into the market so the cards have
+ * prices and the pre-sweep verification has something to check against.
+ *
+ * Skipped for an Active pool: swapping the plan under a pool people have
+ * already deposited into would restate what they were shown. The local DP
+ * still handles re-quoting after a snipe, which is the case where this stored
+ * basket is the stale one.
+ */
+export function applyOptimalBasket(basket: {
+  single: { plan: AcquisitionPlan; listings: Market['listings'] } | null
+  ladder: { plan: AcquisitionPlan; listings: Market['listings'] } | null
+  cheaper: 'BuySingle' | 'CompositeLadder' | null
+}): void {
+  const current = state.pools.find(p => p.state === 'Inactive' || p.state === 'Active')
+  if (current && current.state === 'Active') return
+
+  const incoming = [...(basket.single?.listings ?? []), ...(basket.ladder?.listings ?? [])]
+  const known = new Set(state.market.listings.map(l => l.tokenId))
+  const chosen = basket.cheaper === 'BuySingle' ? basket.single : basket.ladder
+
+  set({
+    market: {
+      ...state.market,
+      listings: [...state.market.listings, ...incoming.filter(l => !known.has(l.tokenId))],
+    },
+    routeOptions: { single: basket.single?.plan ?? null, ladder: basket.ladder?.plan ?? null },
+    quotedPlan: chosen?.plan ?? state.quotedPlan,
+  })
 }
 
 function patch(id: number, fn: (p: Pool) => Pool) {
@@ -380,7 +426,9 @@ export const store = {
       goalAtCloseWei: null,
     }))
     // A dev jump to a funding level is a fresh quote, not a held one.
-    set({ blockedPoolId: null, quotedPlan: cheapestPlan(state.market) })
+    // Keep whatever plan the pool intends — jumping to a funding level is a
+    // statement about money raised, not about what is being bought.
+    set({ blockedPoolId: null, quotedPlan: state.quotedPlan ?? cheapestPlan(state.market) })
   },
 
   setPoolState(id: number, target: PoolState) {
@@ -437,7 +485,10 @@ export const store = {
   /** Move every listing's price by a percentage, so the target can be seen moving. */
   nudgePrices(percent: number) {
     const factor = BigInt(100 + percent)
+    // Prices moved, so the adopted basket is stale by definition: drop it and
+    // let the local DP re-quote, exactly as it does after a snipe.
     set({
+      quotedPlan: null,
       market: {
         ...state.market,
         listings: state.market.listings.map(l => ({
@@ -456,7 +507,10 @@ export const store = {
   forceRoute(route: 'BuySingle' | 'CompositeLadder') {
     const cheapSingle = 2_000_000_000_000_000_000n
     const dearSingle = 60_000_000_000_000_000_000n
+    // Same reason as nudgePrices: the point of this control is to make the DP
+    // choose again.
     set({
+      quotedPlan: null,
       market: {
         ...state.market,
         listings: state.market.listings.map(l =>
@@ -489,6 +543,21 @@ export const store = {
   },
 
   isShared: () => isDbEnabled(),
+
+  /**
+   * Show the pool as if it were taking the other route. Mock-only: production
+   * takes whichever is cheaper, and this exists so both card layouts can be
+   * reviewed against real data rather than one of them going unseen for weeks.
+   * Refused once a pool is Active — the plan people deposited against is not a
+   * view setting.
+   */
+  setRouteView(route: 'BuySingle' | 'CompositeLadder') {
+    const current = find(currentId())
+    if (current.state === 'Active') throw new Error('A funding pool keeps the plan it was shown')
+    const next = route === 'BuySingle' ? state.routeOptions.single : state.routeOptions.ladder
+    if (!next) throw new Error(`No ${route} plan in the latest snapshot`)
+    set({ quotedPlan: next })
+  },
 }
 
 export type { Listing }

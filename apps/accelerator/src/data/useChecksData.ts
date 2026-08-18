@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { supabase, hasSupabase } from '@checks-wiki/shared'
-import { SINGLE_CHECK_UNITS } from './constants'
+import { BUFFER_BPS_COMPOSITE, BUFFER_BPS_SINGLE, SINGLE_CHECK_UNITS } from './constants'
 import type { Listing } from './market'
-import type { Tier } from './types'
+import type { AcquisitionPlan, Tier } from './types'
 
 /**
  * Real Checks data for the mock.
@@ -135,14 +135,156 @@ export async function fetchLiveListings(): Promise<Listing[] | null> {
   }))
 }
 
-/** Pull live listings into the store once, at startup. */
+/**
+ * Pull the real market and the real basket into the store, once, at startup.
+ *
+ * Order matters: listings first so the market is populated and re-quoting has
+ * somewhere to go, then the stored basket on top as the plan the pool intends.
+ */
 export function useLiveMarketSync(): void {
   useEffect(() => {
     let cancelled = false
-    void fetchLiveListings().then(listings => {
-      if (cancelled || !listings) return
-      void import('../mock/store').then(({ applyLiveMarket }) => applyLiveMarket(listings))
-    })
+    async function sync() {
+      const [listings, basket] = await Promise.all([fetchLiveListings(), fetchOptimalBasket()])
+      if (cancelled) return
+      const store = await import('../mock/store')
+      if (listings) store.applyLiveMarket(listings)
+      if (basket) store.applyOptimalBasket(basket)
+    }
+    void sync()
     return () => { cancelled = true }
   }, [])
+}
+
+/**
+ * The basket production actually computed.
+ *
+ * `cheapestPlan` runs the same DP as sync-checkmath, but "the same algorithm
+ * over listings fetched a moment apart" is not the same answer — prices move,
+ * float-to-wei rounding differs, and a tie breaks either way. Since this bag
+ * is what the pool will really sweep, the page should show the row the cron
+ * wrote rather than a local re-derivation of it.
+ *
+ * The local DP still earns its place: it is what re-quotes when a listing is
+ * sniped, which is exactly the case where the stored basket is stale.
+ */
+export interface RouteOption {
+  plan: AcquisitionPlan
+  listings: Listing[]
+}
+
+export interface OptimalBasket {
+  /** Buy one outright, if a single is listed at all. */
+  single: RouteOption | null
+  /** Compose one from smaller pieces, if inventory can reach weight 64. */
+  ladder: RouteOption | null
+  /** The one production would take: whichever is cheaper. */
+  cheaper: 'BuySingle' | 'CompositeLadder' | null
+  computedAt: string
+}
+
+interface BasketItem {
+  tokenId: number
+  checksCount: number
+  ethPrice: number
+  tokenWorks?: boolean
+}
+
+interface SnapshotRow {
+  computed_at: string
+  cheapest_single_price: number | null
+  cheapest_single_token_id: number | null
+  cheapest_single_is_tokenworks: boolean | null
+  optimal_combination_no_editions_cost: number | null
+  optimal_combination_no_editions: { items: BasketItem[] } | null
+}
+
+/** eth_price is a float in Postgres; wei is exact. Round through gwei. */
+const toWei = (eth: number): bigint => BigInt(Math.round(eth * 1e9)) * 1_000_000_000n
+
+export async function fetchOptimalBasket(): Promise<OptimalBasket | null> {
+  if (!hasSupabase() || !supabase) return null
+
+  const { data } = await supabase
+    .from('checkmath_snapshots')
+    .select(
+      'computed_at, cheapest_single_price, cheapest_single_token_id, cheapest_single_is_tokenworks, optimal_combination_no_editions_cost, optimal_combination_no_editions',
+    )
+    .order('computed_at', { ascending: false })
+    .limit(1)
+    .maybeSingle<SnapshotRow>()
+
+  if (!data) return null
+
+  const items = data.optimal_combination_no_editions?.items ?? []
+  const combinationCost = data.optimal_combination_no_editions_cost
+  const singlePrice = data.cheapest_single_price
+  const singleId = data.cheapest_single_token_id
+
+  // Both routes are built whether or not they win. Only one is what the pool
+  // will do, but seeing the other is how you tell whether it is close.
+  let single: RouteOption | null = null
+  if (singlePrice !== null && singleId !== null) {
+    const priceWei = toWei(singlePrice)
+    single = {
+      plan: {
+        route: 'BuySingle',
+        quoteWei: priceWei,
+        bufferBps: BUFFER_BPS_SINGLE,
+        items: [{ tier: 1, tokenIds: [singleId], subtotalWei: priceWei }],
+        resultingUnits: SINGLE_CHECK_UNITS,
+      },
+      listings: [{
+        tokenId: singleId,
+        tier: 1,
+        priceWei,
+        source: data.cheapest_single_is_tokenworks ? 'tokenworks' : 'opensea',
+        available: true,
+      }],
+    }
+  }
+
+  let ladder: RouteOption | null = null
+  if (items.length > 0 && combinationCost !== null) {
+    const byTier = new Map<Tier, BasketItem[]>()
+    for (const item of items) {
+      const tier = item.checksCount as Tier
+      byTier.set(tier, [...(byTier.get(tier) ?? []), item])
+    }
+    ladder = {
+      plan: {
+        route: 'CompositeLadder',
+        // Summed from the items rather than read from the cost column, so the
+        // quote and the shopping list can never disagree.
+        quoteWei: items.reduce((sum, i) => sum + toWei(i.ethPrice), 0n),
+        bufferBps: BUFFER_BPS_COMPOSITE,
+        items: [...byTier.entries()]
+          .sort((a, b) => b[0] - a[0])
+          .map(([tier, group]) => ({
+            tier,
+            tokenIds: group.map(i => i.tokenId).sort((a, b) => a - b),
+            subtotalWei: group.reduce((sum, i) => sum + toWei(i.ethPrice), 0n),
+          })),
+        resultingUnits: SINGLE_CHECK_UNITS,
+      },
+      listings: items.map(i => ({
+        tokenId: i.tokenId,
+        tier: i.checksCount as Tier,
+        priceWei: toWei(i.ethPrice),
+        source: i.tokenWorks ? 'tokenworks' : 'opensea',
+        available: true,
+      })),
+    }
+  }
+
+  if (!single && !ladder) return null
+
+  // The DP deliberately excludes existing singles from its own pool, so the
+  // caller takes the minimum itself — this is that comparison.
+  const cheaper: OptimalBasket['cheaper'] =
+    single && ladder
+      ? single.plan.quoteWei <= ladder.plan.quoteWei ? 'BuySingle' : 'CompositeLadder'
+      : single ? 'BuySingle' : 'CompositeLadder'
+
+  return { single, ladder, cheaper, computedAt: data.computed_at }
 }

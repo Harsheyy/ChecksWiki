@@ -59,10 +59,12 @@ export function useAccelerator() {
     .filter(p => p.state === 'Distributed' || p.state === 'Refunding')
     .sort((a, b) => b.id - a.id)
 
-  // Derived fresh on every read: the quote floats and settles only at
-  // execution, so a stored plan would be a stale plan. `executedPlan` on a
-  // closed pool is the snapshot; this is the live one.
-  const plan: AcquisitionPlan | null = cheapestPlan(state.market)
+  // The plan the pool intends: production's own basket when it has been
+  // adopted (see applyOptimalPlan), otherwise the local DP over the market.
+  // The fallback is what re-quotes after a snipe, when the stored basket is
+  // the stale one. `executedPlan` on a closed pool is the settled snapshot;
+  // this is the live one.
+  const plan: AcquisitionPlan | null = state.quotedPlan ?? cheapestPlan(state.market)
 
   const blocked = currentPool !== null && state.blockedPoolId === currentPool.id
   const status: FundingStatus | null =
@@ -147,6 +149,8 @@ export function useAccelerator() {
 
     priceByTokenId,
     sourceByTokenId,
+    routeOptions: state.routeOptions,
+    setRouteView: (route: 'BuySingle' | 'CompositeLadder') => store.setRouteView(route),
     headroomWei,
     poolsRemaining: poolsRemainingEver(headroomWei, SINGLE_CHECK_UNITS),
     positionFor: (pool: Pool, address: string | null) => positionFor(pool, address, plan),

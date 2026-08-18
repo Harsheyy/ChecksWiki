@@ -2,7 +2,7 @@ import { useCheckSvgs } from '../data/useChecksData'
 import { usePredictedCheck } from '../data/usePredictedCheck'
 import { CheckCard } from './CheckCard'
 import { formatEth, formatUnits } from '../data/format'
-import type { PredictedOutput } from '../data/useAccelerator'
+import { useAccelerator, type PredictedOutput } from '../data/useAccelerator'
 import type { AcquisitionPlan, Tier } from '../data/types'
 
 interface WhatItBuysProps {
@@ -29,6 +29,47 @@ export function WhatItBuys({
   sourceByTokenId,
   executed = false,
 }: WhatItBuysProps) {
+  const { routeOptions, setRouteView, currentPool } = useAccelerator()
+
+  /**
+   * Both routes come from the same checkmath row, so this switches between two
+   * real plans rather than showing an invented one. Production takes whichever
+   * is cheaper; this is how the other one gets looked at.
+   *
+   * Hidden once a pool is funding: the plan people deposited against is not a
+   * view setting.
+   */
+  const canToggle =
+    !executed &&
+    currentPool?.state !== 'Active' &&
+    routeOptions.single !== null &&
+    routeOptions.ladder !== null
+
+  const cheaper =
+    routeOptions.single && routeOptions.ladder
+      ? routeOptions.single.quoteWei <= routeOptions.ladder.quoteWei ? 'BuySingle' : 'CompositeLadder'
+      : null
+
+  const toggle = canToggle ? (
+    <div className="route-toggle" role="group" aria-label="Acquisition route">
+      {(['BuySingle', 'CompositeLadder'] as const).map(route => {
+        const option = route === 'BuySingle' ? routeOptions.single : routeOptions.ladder
+        return (
+          <button
+            key={route}
+            type="button"
+            className="route-option"
+            aria-pressed={plan.route === route}
+            onClick={() => setRouteView(route)}
+          >
+            {route === 'BuySingle' ? 'Buy one' : 'Compose one'}
+            <span className="route-option-cost">{formatEth(option!.quoteWei, 2)} Ξ</span>
+            {cheaper === route && <span className="route-option-flag">cheaper</span>}
+          </button>
+        )
+      })}
+    </div>
+  ) : null
   const tokenIds = plan.items.flatMap(i => i.tokenIds)
   const outputId = predicted?.tokenId ?? null
   const svgs = useCheckSvgs(outputId === null ? tokenIds : [...tokenIds, outputId])
@@ -46,7 +87,7 @@ export function WhatItBuys({
       <section className="panel">
         <div className="panel-head">
           <h2>{executed ? 'What it bought' : 'What it buys'}</h2>
-          <span className="note">One check, bought outright</span>
+          {toggle ?? <span className="note">One check, bought outright</span>}
         </div>
         <div className="buys-single">
           <CheckCard
@@ -79,9 +120,11 @@ export function WhatItBuys({
     <section className="panel">
       <div className="panel-head">
         <h2>{executed ? 'What it bought' : 'What it buys'}</h2>
-        <span className="note">
-          {tokenIds.length} checks · {predicted?.merges ?? 0} merges · {formatEth(plan.quoteWei)} Ξ
-        </span>
+        {toggle ?? (
+          <span className="note">
+            {tokenIds.length} checks · {predicted?.merges ?? 0} merges · {formatEth(plan.quoteWei)} Ξ
+          </span>
+        )}
       </div>
 
       <div className="buys-grid">

@@ -15,6 +15,7 @@ const sample = (): Omit<StoreState, 'account'> => ({
   nowSeconds: 1_786_017_600,
   blockedPoolId: null,
   quotedPlan: null,
+  routeOptions: { single: null, ladder: null },
   totalSupplyWei: 46_386_718_750_000_000n,
 })
 
