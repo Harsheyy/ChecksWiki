@@ -4,13 +4,13 @@ import { composeSteps, mergeCount } from '../data/compose'
 import { surplusWei } from '../data/math'
 import { formatDate, formatEth, formatUnits } from '../data/format'
 import { HolderLedger } from '../components/HolderLedger'
-import { WhatItBuys } from '../components/WhatItBuys'
+import { PlanArt, PlanBag } from '../components/PlanViews'
 
 const pct = (bps: number) => `${(bps / 100).toFixed(0)}%`
 
 export function PoolDetail() {
   const { id } = useParams()
-  const { poolById, account, priceByTokenId, sourceByTokenId } = useAccelerator()
+  const { poolById, account } = useAccelerator()
   const pool = poolById(Number(id))
 
   if (!pool) {
@@ -81,22 +81,25 @@ export function PoolDetail() {
       </section>
 
       {plan && (
-        <WhatItBuys
-          plan={plan}
-          predicted={
-            pool.finalTokenId === null
-              ? null
-              : {
-                  tokenId: pool.finalTokenId,
-                  colorIndex: pool.finalColorIndex ?? 0,
-                  steps,
-                  merges: mergeCount(steps),
-                }
-          }
-          priceByTokenId={priceByTokenId}
-          sourceByTokenId={sourceByTokenId}
-          executed
-        />
+        <section className="panel pool-card">
+          <div className="pool-hero pool-hero--settled">
+            <PlanArt
+              plan={plan}
+              predicted={
+                pool.finalTokenId === null
+                  ? null
+                  : {
+                      tokenId: pool.finalTokenId,
+                      colorIndex: pool.finalColorIndex ?? 0,
+                      steps,
+                      merges: mergeCount(steps),
+                    }
+              }
+              executed
+            />
+          </div>
+          <PlanBag plan={plan} predicted={null} executed />
+        </section>
       )}
 
       <HolderLedger pool={pool} plan={plan} account={account} />

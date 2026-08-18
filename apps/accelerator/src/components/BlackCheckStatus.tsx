@@ -1,4 +1,4 @@
-import { BLKCHK_HOLDERS, CHECKS_FOR_BLACK_CHECK, useBlackCheckStatus } from '../data/useChecksData'
+import { CHECKS_FOR_BLACK_CHECK, useBlackCheckStatus, useBlkchkStats } from '../data/useChecksData'
 import { formatUnits } from '../data/format'
 import { Tooltip } from './Tooltip'
 
@@ -13,6 +13,7 @@ import { Tooltip } from './Tooltip'
  */
 export function BlackCheckStatus() {
   const { checksHeld, mintedWei, loading } = useBlackCheckStatus()
+  const stats = useBlkchkStats()
   const pct = (checksHeld / CHECKS_FOR_BLACK_CHECK) * 100
 
   return (
@@ -35,12 +36,16 @@ export function BlackCheckStatus() {
           <span className="stat-label">◆ $BLKCHK minted</span>
         </div>
         <div className="stat">
-          <span className="stat-value">{BLKCHK_HOLDERS}</span>
+          <span className="stat-value">
+            {stats.loading ? '—' : stats.holders ?? '—'}
+          </span>
           <span className="stat-label">
             $BLKCHK holders
             <Tooltip label="About the holder count">
-              Read from Etherscan on 2026-08-18 and stored as a constant — this app has no chain
-              connection yet, so it cannot update on its own.
+              Counted from the token's full Transfer history — every address left holding a
+              positive balance. Etherscan's own count is behind their paid API, and differs
+              slightly from this one because a holder list depends on whether you filter
+              contracts and dust.
             </Tooltip>
           </span>
         </div>

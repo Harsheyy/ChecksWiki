@@ -460,6 +460,7 @@
 /* Status carries the state in colour as well as words, so a glance is enough. */
 .dash-status {
   display: inline-block;
+  white-space: nowrap;
   font-size: 0.7rem;
   padding: 0.15rem 0.5rem;
   border: 1px solid var(--border-interactive);
@@ -771,3 +772,51 @@
 @keyframes sweep-pulse { 50% { opacity: 0.3; } }
 .sweep-tick { color: var(--accent); font-size: 0.7rem; }
 .check-grid { list-style: none; margin: 0; padding: 0; }
+
+/* ─── Composite-led pool ─────────────────────────────────────────────────── */
+
+/* The produced check leads and the pool's state sits beside it, so the page
+ * says what this is FOR before it says what it costs — and the deposit control
+ * lands next to the hero instead of below sixty thumbnails. */
+.pool-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 400px);
+  gap: 2rem;
+  align-items: start;
+}
+.pool-hero--settled { grid-template-columns: minmax(0, 1fr); }
+
+.plan-art { margin: 0; }
+.plan-art-frame { max-width: 460px; }
+.plan-art-caption {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin-top: 0.7rem;
+  max-width: 460px;
+}
+.plan-art-id { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.plan-art-meta { color: var(--text-dim); font-size: 0.75rem; }
+
+.pool-state { display: flex; flex-direction: column; gap: 1.25rem; }
+.pool-state .pool-card-head { margin: 0; }
+
+/* The shopping list is a dense strip beneath the hero, not a second gallery:
+ * at this size it reads as inventory, which is what it is. */
+.plan-bag { margin-top: 1.75rem; padding-top: 1.5rem; border-top: 1px solid var(--border); }
+.plan-bag-head {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+.plan-bag-title { font-size: 0.85rem; font-weight: 400; }
+.plan-bag-total { margin-left: auto; color: var(--text-dim); font-size: 0.72rem; font-variant-numeric: tabular-nums; }
+.check-grid--strip { grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); gap: 0.5rem; }
+.check-grid--strip .check-card-meta { font-size: 0.62rem; }
+.check-grid--strip .check-card-sub { font-size: 0.58rem; }
+
+@media (max-width: 900px) {
+  .pool-hero { grid-template-columns: minmax(0, 1fr); }
+  .plan-art-frame, .plan-art-caption { max-width: none; }
+}

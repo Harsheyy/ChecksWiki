@@ -4,7 +4,7 @@ import { WINDOW_SECONDS } from '../data/constants'
 import { formatCountdown, formatEth } from '../data/format'
 import { Deposit } from './Deposit'
 import { SweepStatus } from './SweepStatus'
-import { WhatItBuys } from './WhatItBuys'
+import { PlanArt, PlanBag } from './PlanViews'
 import { Tooltip } from './Tooltip'
 import type { Pool } from '../data/types'
 
@@ -18,8 +18,7 @@ import type { Pool } from '../data/types'
  */
 export function PoolCard({ pool }: { pool: Pool }) {
   const {
-    plan, predicted, fundingStatus, requiredWei, windowEndsAt, now,
-    priceByTokenId, sourceByTokenId, expire, sweepNow,
+    plan, predicted, fundingStatus, requiredWei, windowEndsAt, now, expire, sweepNow,
   } = useAccelerator()
 
   const [pending, setPending] = useState(false)
@@ -85,120 +84,123 @@ export function PoolCard({ pool }: { pool: Pool }) {
 
   return (
     <section className="panel pool-card">
-      <div className="pool-card-head">
-        <div>
-          <h2 className="dash-pool-id">Pool #{pool.id}</h2>
-          <span className={`dash-status dash-status--${isInactive ? 'idle' : fundingStatus ?? 'short'}`}>
-            {isInactive
-              ? 'Waiting for the first deposit'
-              : expirable
-                ? 'Window closed'
-                : fundingStatus === 'blocked'
-                  ? 'Funded · sweep deferred'
-                  : fundingStatus === 'funded'
-                    ? 'Funded · ready to sweep'
-                    : 'Funding'}
-          </span>
-        </div>
-        {/* The clock reads the same way in both states — a duration and what it
-          * means — rather than going blank before the pool starts. */}
-        <div className="dash-clock">
-          <span className="dash-clock-value">
-            {isInactive
-              ? formatCountdown(WINDOW_SECONDS)
-              : expirable
-                ? 'closed'
-                : formatCountdown(secondsLeft ?? 0)}
-          </span>
-          <span className="stat-label">
-            {isInactive ? 'clock starts on first deposit' : 'till pool closes'}
-          </span>
-        </div>
-      </div>
+      <div className="pool-hero">
+        {plan ? (
+          <PlanArt plan={plan} predicted={predicted} />
+        ) : (
+          <div className="composite-frame plan-art-frame">
+            <span className="check-card-empty" />
+          </div>
+        )}
 
-      {/* Always drawn, including at zero: the target is the number people are
-        * deciding against, and hiding it until someone else moves first makes
-        * the page unreadable for the person who would have gone first. */}
-      <div className="progress">
-        <div className="progress-head">
-          <span className="label">Raised</span>
-          <span className="value">{formatEth(raised)} Ξ</span>
-          <span className="progress-spacer" />
-          <span className="label">Target</span>
-          <span className="value">{formatEth(target)} Ξ</span>
-        </div>
-        <div className={`progress-track${isInactive ? ' progress-track--idle' : ''}`}>
-          <div
-            className={`progress-fill${overshoot ? ' progress-fill--over' : ''}`}
-            style={{ transform: `scaleX(${Math.min(pct, 100) / 100})` }}
-            role="progressbar"
-            aria-valuenow={Math.round(pct)}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-label="Funding progress"
-          />
-        </div>
-        <div className="progress-foot">
-          <span className="note">
-            {isInactive ? 'Nothing raised yet' : `${pct.toFixed(1)}% of target`}
-            <Tooltip label="About the target">
-              The target is the quote plus a buffer — {plan ? plan.bufferBps / 100 : 10}% here — which
-              covers the gas of the sweep and any drift in listing prices. It moves with the market,
-              so progress can go down without anyone withdrawing. Anything unspent comes back to
-              depositors pro-rata.
-            </Tooltip>
-          </span>
-          {plan && (
-            <span className="note">
-              {formatEth(plan.quoteWei)} Ξ quote + {plan.bufferBps / 100}%
-            </span>
+        <div className="pool-state">
+          <div className="pool-card-head">
+            <div>
+              <h2 className="dash-pool-id">Pool #{pool.id}</h2>
+              <span
+                className={`dash-status dash-status--${isInactive ? 'idle' : fundingStatus ?? 'short'}`}
+              >
+                {isInactive
+                  ? 'Awaiting first deposit'
+                  : expirable
+                    ? 'Window closed'
+                    : fundingStatus === 'blocked'
+                      ? 'Funded · sweep deferred'
+                      : fundingStatus === 'funded'
+                        ? 'Funded · ready to sweep'
+                        : 'Funding'}
+              </span>
+            </div>
+            {/* The clock reads the same way in both states — a duration and
+              * what it means — rather than going blank before the pool starts. */}
+            <div className="dash-clock">
+              <span className="dash-clock-value">
+                {isInactive
+                  ? formatCountdown(WINDOW_SECONDS)
+                  : expirable
+                    ? 'closed'
+                    : formatCountdown(secondsLeft ?? 0)}
+              </span>
+              <span className="stat-label">
+                {isInactive ? 'clock starts on first deposit' : 'till pool closes'}
+              </span>
+            </div>
+          </div>
+
+          {/* Always drawn, including at zero: the target is the number people
+            * are deciding against, and hiding it until someone else moves
+            * first makes the page unreadable for whoever would have gone
+            * first. */}
+          <div className="progress">
+            <div className="progress-head">
+              <span className="label">Raised</span>
+              <span className="value">{formatEth(raised)} Ξ</span>
+              <span className="progress-spacer" />
+              <span className="label">Target</span>
+              <span className="value">{formatEth(target)} Ξ</span>
+            </div>
+            <div className={`progress-track${isInactive ? ' progress-track--idle' : ''}`}>
+              <div
+                className={`progress-fill${overshoot ? ' progress-fill--over' : ''}`}
+                style={{ transform: `scaleX(${Math.min(pct, 100) / 100})` }}
+                role="progressbar"
+                aria-valuenow={Math.round(pct)}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label="Funding progress"
+              />
+            </div>
+            <div className="progress-foot">
+              <span className="note">
+                {isInactive ? 'Nothing raised yet' : `${pct.toFixed(1)}% of target`}
+                <Tooltip label="About the target">
+                  The target is the quote plus a buffer — {plan ? plan.bufferBps / 100 : 10}% here —
+                  which covers the gas of the sweep and any drift in listing prices. It moves with
+                  the market, so progress can go down without anyone withdrawing. Anything unspent
+                  comes back to depositors pro-rata.
+                </Tooltip>
+              </span>
+              {plan && (
+                <span className="note">
+                  {formatEth(plan.quoteWei)} Ξ quote + {plan.bufferBps / 100}%
+                </span>
+              )}
+            </div>
+            {overshoot && (
+              <p className="note">Overfunded — the surplus refunds pro-rata after the sweep.</p>
+            )}
+          </div>
+
+          {expirable ? (
+            <div className="pool-card-expired">
+              {/* A pool that hit its target and still expired did NOT fail to
+                * fund — saying so would be false on the face of the same card
+                * showing 100%. */}
+              <p className="note">
+                {funded
+                  ? 'The window closed with the pool funded but never swept — its plan could not be filled in time. Anyone can settle it now, and every deposit is returned in full.'
+                  : 'The window closed before the pool reached its target. Anyone can settle it, and every deposit is returned in full — no fee is charged on a pool that never swept.'}
+              </p>
+              <button className="btn" disabled={pending} onClick={() => { void onExpire() }}>
+                {pending ? 'Settling…' : 'Refund the pool'}
+              </button>
+            </div>
+          ) : funded && plan ? (
+            <SweepStatus
+              status={fundingStatus ?? 'funded'}
+              plan={plan}
+              merges={predicted?.merges ?? 0}
+              activeStep={sweepStep}
+            />
+          ) : (
+            <Deposit pool={pool} />
           )}
+          {error && <p className="note note-warn">{error}</p>}
         </div>
-        {fundingStatus === 'blocked' && (
-          <p className="note note-warn">
-            Funded, but a listing in the plan was taken or repriced before the sweep ran. The plan
-            has been re-quoted and the sweep will retry — the window is not burned.
-          </p>
-        )}
-        {overshoot && (
-          <p className="note">Overfunded — the surplus refunds pro-rata after the sweep.</p>
-        )}
       </div>
-
-      {expirable ? (
-        <div className="pool-card-expired">
-          {/* A pool that hit its target and still expired did NOT fail to
-            * fund — saying so would be false on the face of the same card
-            * that shows 100%. It reached the money and never got a clean
-            * sweep, which is a different story and a rarer one. */}
-          <p className="note">
-            {funded
-              ? 'The window closed with the pool funded but never swept — its plan could not be filled in time. Anyone can settle it now, and every deposit is returned in full.'
-              : 'The window closed before the pool reached its target. Anyone can settle it, and every deposit is returned in full — no fee is charged on a pool that never swept.'}
-          </p>
-          <button className="btn" disabled={pending} onClick={() => { void onExpire() }}>
-            {pending ? 'Settling…' : 'Refund the pool'}
-          </button>
-        </div>
-      ) : funded && plan ? (
-        <SweepStatus
-          status={fundingStatus ?? 'funded'}
-          plan={plan}
-          merges={predicted?.merges ?? 0}
-          activeStep={sweepStep}
-        />
-      ) : (
-        <Deposit pool={pool} />
-      )}
-      {error && <p className="note note-warn">{error}</p>}
 
       {plan ? (
-        <WhatItBuys
-          plan={plan}
-          predicted={predicted}
-          priceByTokenId={priceByTokenId}
-          sourceByTokenId={sourceByTokenId}
-        />
+        <PlanBag plan={plan} predicted={predicted} />
       ) : (
         <p className="note note-warn">
           Not enough is listed right now to compose a single check, so there is no quote to fund

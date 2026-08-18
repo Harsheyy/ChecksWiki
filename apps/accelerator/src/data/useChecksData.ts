@@ -20,14 +20,72 @@ const BLACK_CHECK = '0x718477C471B335ee0ca29B9f4b95Edd26d2eDE54'
 export const CHECKS_FOR_BLACK_CHECK = 64
 
 /**
- * Holders of $BLKCHK.
+ * Holders of $BLKCHK, derived rather than hardcoded.
  *
- * A constant, read from Etherscan on 2026-08-18. The token's holder count is
- * not in our database and this app has no RPC connection, so there is nowhere
- * to derive it from — it will go stale, and the tooltip beside it says so.
- * Replace with a chain read or an indexed column when either exists.
+ * Etherscan's own holder count is behind API Pro, so the blkchk-stats edge
+ * function replays the token's Transfer history (free `getLogs`) and counts
+ * the addresses left holding a positive balance. This reads the number it
+ * cached.
+ *
+ * It does not match Etherscan's exactly — 132 against their 130 — because a
+ * holder list depends on whether you filter contracts, dust or rounding.
+ * Ours is stated exactly: balance > 0, zero address excluded.
  */
-export const BLKCHK_HOLDERS = 130
+export interface BlkchkStats {
+  holders: number | null
+  computedAt: string | null
+  loading: boolean
+}
+
+export function useBlkchkStats(): BlkchkStats {
+  const [state, setState] = useState<BlkchkStats>({
+    holders: null,
+    computedAt: null,
+    loading: true,
+  })
+
+  useEffect(() => {
+    let cancelled = false
+    async function load() {
+      if (!hasSupabase() || !supabase) {
+        if (!cancelled) setState(s => ({ ...s, loading: false }))
+        return
+      }
+      // Invoke the function rather than reading its table: it serves the
+      // cached row while fresh and recomputes when stale, so the number stays
+      // current without a cron job to keep alive. Falls back to the cache if
+      // the function is unreachable.
+      const { data, error } = await supabase.functions.invoke<{
+        holders: number
+        computed_at: string
+      }>('blkchk-stats')
+
+      if (cancelled) return
+
+      if (!error && data) {
+        setState({ holders: data.holders, computedAt: data.computed_at, loading: false })
+        return
+      }
+
+      const { data: cached } = await supabase
+        .from('blkchk_stats')
+        .select('holders, computed_at')
+        .eq('id', 1)
+        .maybeSingle<{ holders: number; computed_at: string }>()
+
+      if (cancelled) return
+      setState({
+        holders: cached?.holders ?? null,
+        computedAt: cached?.computed_at ?? null,
+        loading: false,
+      })
+    }
+    void load()
+    return () => { cancelled = true }
+  }, [])
+
+  return state
+}
 
 export interface BlackCheckStatus {
   /** Single checks the contract holds right now. */
