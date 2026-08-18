@@ -76,6 +76,22 @@ export interface Pool {
   refundReason: RefundReason
   /** Unix seconds the pool reached Distributed or Refunding. */
   closedAt: number | null
+
+  /**
+   * The funding target when the pool closed, and the highest raised/target
+   * ratio it ever reached, in basis points (8900 = 89%).
+   *
+   * Neither can be reconstructed after the fact: the target floats hour by
+   * hour, so a closed pool's goal history is gone unless it was sampled while
+   * the pool was live. In production these are indexer state, not chain state
+   * — the contract never knows a target (see spec 3). The mock maintains them
+   * so the history UI can be built against real shapes.
+   *
+   * They exist to keep two failures apart: a pool that expired at 89% of its
+   * goal lost to a moving market, and must not read like one nobody wanted.
+   */
+  goalAtCloseWei: bigint | null
+  peakFundingBps: number
 }
 
 /** One wallet's stake in one pool, as the UI needs it. */

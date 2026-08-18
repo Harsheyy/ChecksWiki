@@ -1,14 +1,18 @@
 import { useState } from 'react'
 import { useAccelerator } from '../data/useAccelerator'
-import { formatCountdown, formatUnits } from '../data/format'
+import { formatCountdown, formatEth, formatUnits } from '../data/format'
 import { ProgressBar } from '../components/ProgressBar'
 import { AcquisitionPlanPanel } from '../components/AcquisitionPlan'
-import { BuyTickets } from '../components/BuyTickets'
+import { PredictedOutput } from '../components/PredictedOutput'
+import { Deposit } from '../components/Deposit'
 import { HolderLedger } from '../components/HolderLedger'
 import { Explainer } from '../components/Explainer'
 
 export function LivePool() {
-  const { livePool, now, headroomWei, poolsRemaining, expire } = useAccelerator()
+  const {
+    currentPool, plan, predicted, fundingStatus, requiredWei, windowEndsAt,
+    now, account, headroomWei, poolsRemaining, expire,
+  } = useAccelerator()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -24,83 +28,102 @@ export function LivePool() {
     }
   }
 
-  if (!livePool) {
+  if (!currentPool) {
     return (
       <section className="panel">
         <h1 className="screen-title">No pool is open</h1>
         <p className="note">
-          Pools run one at a time. The next opens once the current sweep has settled.
+          Pools run one at a time. A new one opens the moment the last closes.
           {poolsRemaining === 0 && ' $BLKCHK supply is exhausted — there will be no more pools.'}
         </p>
       </section>
     )
   }
 
-  const deadline = livePool.state === 'Open' ? livePool.saleDeadline : livePool.executeDeadline
-  const secondsLeft = deadline - now
+  if (!plan) {
+    return (
+      <section className="panel">
+        <h1 className="screen-title">Pool #{currentPool.id}</h1>
+        <p className="note note-warn">
+          Not enough is listed right now to compose a single check, so there is no quote to
+          fund against. The pool waits.
+        </p>
+      </section>
+    )
+  }
+
+  const secondsLeft = windowEndsAt === null ? null : windowEndsAt - now
   // Matches the store's expire() guard exactly: it throws unless
-  // nowSeconds > deadline, i.e. strictly past the deadline second.
-  const expirable = secondsLeft < 0
-  const saleExpired = livePool.state === 'Open' && expirable
+  // nowSeconds > windowEndsAt, i.e. strictly past that second.
+  const expirable = secondsLeft !== null && secondsLeft < 0
+  const isInactive = currentPool.state === 'Inactive'
 
   return (
     <>
       <header className="pool-head">
         <h1 className="screen-title">
-          Pool #{livePool.id} · {livePool.state.toUpperCase()}
+          Pool #{currentPool.id} · {isInactive ? 'WAITING' : 'FUNDING'}
         </h1>
         <span className="note">
-          {expirable
-            ? (livePool.state === 'Open' ? 'Sale closed' : 'Sweep deadline passed')
-            : `${livePool.state === 'Open' ? 'Sale closes in ' : 'Sweep deadline in '}${formatCountdown(secondsLeft)}`}
+          {isInactive
+            ? 'No clock yet — the first deposit starts it'
+            : expirable
+              ? 'Window closed'
+              : `Closes in ${formatCountdown(secondsLeft ?? 0)}`}
         </span>
       </header>
 
-      <section className="panel">
-        <ProgressBar pool={livePool} />
-      </section>
-
-      {livePool.state === 'Filled' && (
+      {isInactive ? (
         <section className="panel">
           <p className="note">
-            The pool is full and waiting on the sweep. If it is not executed before the
-            deadline, anyone can move it to refunding and every ticket is returned in full.
+            This pool is priced but not running. It costs{' '}
+            <strong>{formatEth(plan.quoteWei)} Ξ</strong> to buy the pieces right now, and it
+            asks for <strong>{formatEth(requiredWei ?? 0n)} Ξ</strong> to cover gas and market
+            drift. Nothing is committed until someone deposits — and whoever does starts a
+            72-hour clock for everyone else.
           </p>
-          {expirable && (
-            <button
-              className="btn"
-              disabled={pending}
-              onClick={() => { void onExpire(livePool.id) }}
-            >
-              {pending ? 'Expiring…' : 'Expire pool and refund'}
-            </button>
-          )}
+        </section>
+      ) : (
+        <section className="panel">
+          <ProgressBar
+            pool={currentPool}
+            plan={plan}
+            requiredWei={requiredWei ?? 0n}
+            status={fundingStatus ?? 'short'}
+          />
         </section>
       )}
 
-      {saleExpired && (
+      {expirable && (
         <section className="panel">
           <p className="note">
-            The sale did not fill before its deadline. The pool can now be moved to refunding
-            by anyone, and every ticket is returned in full.
+            The window closed without the pool funding. Anyone can settle it now, and every
+            deposit is returned in full — no fee is charged on a pool that never swept.
           </p>
           <button
             className="btn"
             disabled={pending}
-            onClick={() => { void onExpire(livePool.id) }}
+            onClick={() => { void onExpire(currentPool.id) }}
           >
-            {pending ? 'Expiring…' : 'Expire pool and refund'}
+            {pending ? 'Settling…' : 'Refund the pool'}
           </button>
         </section>
       )}
 
       {error && <p className="note note-warn">{error}</p>}
 
-      <AcquisitionPlanPanel pool={livePool} />
+      {!expirable && <Deposit pool={currentPool} />}
 
-      <HolderLedger pool={livePool} />
+      <AcquisitionPlanPanel
+        plan={plan}
+        steps={predicted?.steps ?? []}
+        merges={predicted?.merges ?? 0}
+        finalTokenId={predicted?.tokenId ?? null}
+      />
 
-      {livePool.state === 'Open' && <BuyTickets pool={livePool} />}
+      {predicted && <PredictedOutput predicted={predicted} />}
+
+      <HolderLedger pool={currentPool} plan={plan} account={account} />
 
       <p className="note supply-line">
         {formatUnits(headroomWei)} ◆ $BLKCHK remains unminted — {poolsRemaining} pools left, ever.

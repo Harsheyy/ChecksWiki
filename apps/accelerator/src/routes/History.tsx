@@ -1,8 +1,17 @@
 import { Link } from 'react-router'
 import { useAccelerator } from '../data/useAccelerator'
-import { refundPerTicketWei, ticketPriceWei } from '../data/math'
 import { formatDate, formatEth, formatUnits } from '../data/format'
 
+const pct = (bps: number) => `${(bps / 100).toFixed(0)}%`
+
+/**
+ * Every pool that closed, and how close it got.
+ *
+ * "Raised 6.5 of 7.3" reads like a pool nobody wanted. The same pool at 89% of
+ * its goal reads like one that lost to a moving market — which is what
+ * actually happened. The peak column is the difference between those two
+ * stories, and it is why the goal has to be sampled while a pool is live.
+ */
 export function History() {
   const { pastPools } = useAccelerator()
 
@@ -25,9 +34,9 @@ export function History() {
               <tr>
                 <th scope="col">Pool</th>
                 <th scope="col">Closed</th>
-                <th scope="col">Route</th>
-                <th scope="col" className="num">Spent / ceiling</th>
-                <th scope="col" className="num">Refund / ticket</th>
+                <th scope="col" className="num">Goal at close</th>
+                <th scope="col" className="num">Raised</th>
+                <th scope="col" className="num">Peak</th>
                 <th scope="col" className="num">$BLKCHK</th>
                 <th scope="col" className="num">Holders</th>
               </tr>
@@ -42,16 +51,12 @@ export function History() {
                       {refunded && <span className="tag-refunded">refunded</span>}
                     </th>
                     <td>{p.closedAt ? formatDate(p.closedAt) : '—'}</td>
-                    <td>{p.plan.route === 'BuySingle' ? 'single' : 'composite'}</td>
                     <td className="num">
-                      {refunded ? '—' : `${formatEth(p.ethSpentWei)} / ${formatEth(p.maxCostWei)} Ξ`}
+                      {p.goalAtCloseWei === null ? '—' : `${formatEth(p.goalAtCloseWei)} Ξ`}
                     </td>
-                    <td className="num">
-                      {refunded
-                        ? `${formatEth(ticketPriceWei(p), 4)} Ξ`
-                        : `${formatEth(refundPerTicketWei(p), 4)} Ξ`}
-                    </td>
-                    <td className="num">{formatUnits(p.blkchkMinted)}</td>
+                    <td className="num">{formatEth(p.totalDepositedWei)} Ξ</td>
+                    <td className="num">{p.peakFundingBps > 0 ? pct(p.peakFundingBps) : '—'}</td>
+                    <td className="num">{refunded ? '—' : formatUnits(p.blkchkMinted)}</td>
                     <td className="num">{p.holders.length}</td>
                   </tr>
                 )
@@ -60,6 +65,11 @@ export function History() {
           </table>
         </div>
       </section>
+
+      <p className="note">
+        A refunded pool returned every deposit in full. Its peak says how close it came before
+        the target moved out of reach.
+      </p>
     </>
   )
 }

@@ -1,0 +1,330 @@
+@import '@checks-wiki/shared/theme.css';
+
+/* The accelerator is a ledger. Courier from theme.css carries every number and
+ * label; the system sans is reserved for prose in the explainer, matching the
+ * two-voice split established in apps/landing. */
+:root {
+  --sans: system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;
+  --ok: #63c23c;
+}
+
+.navbar {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  height: 48px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0 28px;
+  z-index: 10;
+}
+
+.nav-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  letter-spacing: 0.08em;
+  color: #ccc;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.nav-brand-icon { display: inline-block; flex-shrink: 0; }
+
+.nav-collection {
+  display: flex;
+  align-items: baseline;
+  gap: 0.85rem;
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+}
+.nav-collection a {
+  color: var(--text-dim);
+  text-decoration: none;
+  transition: color 0.15s var(--ease-out);
+}
+.nav-collection a:hover { color: var(--accent); }
+.nav-collection a.is-active { color: var(--text); }
+
+.page {
+  max-width: 980px;
+  margin: 0 auto;
+  /* 48px navbar, 60px dev strip + footer */
+  padding: calc(48px + 2.5rem) 1.5rem 6rem;
+}
+
+.screen-title {
+  font-size: 0.75rem;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  margin-bottom: 1rem;
+}
+
+.panel {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: 1.25rem 1.5rem;
+  margin-bottom: 1.25rem;
+}
+
+.rowset { display: flex; flex-direction: column; gap: 0.4rem; }
+.row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  font-size: 0.8rem;
+}
+.row dt, .row .label {
+  color: var(--text-dim);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-size: 0.7rem;
+}
+.row dd, .row .value { color: var(--text); font-variant-numeric: tabular-nums; }
+
+.btn {
+  font: inherit;
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--border-interactive);
+  border-radius: var(--radius);
+  padding: 0.55rem 1.1rem;
+  cursor: pointer;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-size: 0.72rem;
+  transition: border-color 0.15s var(--ease-out), color 0.15s var(--ease-out);
+}
+.btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.btn-primary { border-color: var(--accent); color: var(--accent); }
+
+.note {
+  font-size: 0.72rem;
+  line-height: 1.5;
+  color: var(--text-faint);
+}
+.note-warn { color: var(--stale); }
+
+/* Fixed above the footer. Deliberately ugly — it must never be mistaken for UI. */
+.devstrip {
+  position: fixed;
+  bottom: 32px; left: 0; right: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 1rem;
+  padding: 6px 12px;
+  background: #1c1408;
+  border-top: 1px dashed var(--stale);
+  font-size: 0.65rem;
+  z-index: 11;
+}
+.devstrip-tag {
+  color: var(--stale);
+  letter-spacing: 0.16em;
+  font-weight: bold;
+}
+.devstrip-group { display: flex; align-items: center; gap: 0.3rem; }
+.devstrip-label {
+  color: var(--text-faint);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  margin-right: 0.15rem;
+}
+.devstrip-btn {
+  font: inherit;
+  background: transparent;
+  color: var(--text-dim);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  padding: 2px 6px;
+  cursor: pointer;
+}
+.devstrip-btn:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); }
+.devstrip-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+.devstrip-btn.is-on { color: var(--stale); border-color: var(--stale); }
+/* A store guard refused the jump — shown, not swallowed. */
+.devstrip-error { color: var(--stale); text-transform: none; letter-spacing: 0; }
+
+.pool-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+.pool-head .screen-title { margin-bottom: 0; }
+
+/* Progress: fill is ETH raised, the marker is the quote, the track end is the
+ * ceiling. The hatched span between marker and end is the refundable buffer. */
+.progress-head, .progress-foot {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 0.72rem;
+}
+.progress-head { margin-bottom: 0.6rem; }
+.progress-spacer { flex: 1; }
+.progress-foot {
+  margin-top: 0.6rem;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.progress-track {
+  position: relative;
+  height: 14px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.progress-fill {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.35s var(--ease-out);
+}
+.progress-buffer {
+  position: absolute;
+  top: 0; right: 0; bottom: 0;
+  background: repeating-linear-gradient(
+    45deg, transparent, transparent 3px, var(--border) 3px, var(--border) 6px
+  );
+}
+.progress-marker {
+  position: absolute;
+  top: -3px; bottom: -3px;
+  width: 2px;
+  background: var(--text);
+}
+
+.panel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.9rem;
+}
+.panel-head .screen-title { margin-bottom: 0; }
+
+.plan-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+.plan-table td { padding: 0.28rem 0; vertical-align: baseline; }
+.plan-tier { white-space: nowrap; padding-right: 1.25rem; }
+.plan-ids { color: var(--text-faint); width: 100%; }
+.plan-cost { text-align: right; white-space: nowrap; }
+.plan-disclaimer { margin-top: 0.9rem; }
+
+.buy-stepper {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+.buy-count { font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+.buy-summary { margin-bottom: 1rem; }
+.buy-action { width: 100%; }
+.buy .note { margin-top: 0.6rem; }
+
+.supply-line {
+  text-align: center;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border);
+}
+
+/* The ledger is wide by nature; it scrolls inside its panel rather than
+ * forcing the page to scroll sideways. */
+.table-scroll { overflow-x: auto; }
+
+.ledger {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ledger th, .ledger td { padding: 0.34rem 0.75rem 0.34rem 0; text-align: left; }
+.ledger th[scope='col'] {
+  font-weight: 400;
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 0.5rem;
+}
+.ledger th[scope='row'] { font-weight: 400; color: var(--text); }
+.ledger .num { text-align: right; padding-right: 0; }
+.ledger td.num:not(:last-child) { padding-right: 1.5rem; }
+.ledger th.num:not(:last-child) { padding-right: 1.5rem; }
+.ledger tbody tr.is-you { color: var(--accent); }
+.ledger tbody tr.is-you th[scope='row'] { color: var(--accent); }
+.ledger tfoot tr {
+  border-top: 1px solid var(--border);
+  color: var(--text-dim);
+}
+.ledger tfoot th, .ledger tfoot td { padding-top: 0.55rem; }
+
+.you-tag {
+  margin-left: 0.5rem;
+  font-size: 0.6rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+/* Prose voice: the explainer is the one place on the site that argues rather
+ * than reports, so it drops Courier for the system sans. */
+.explainer h3 {
+  font-family: var(--sans);
+  font-size: 0.9rem;
+  font-weight: 600;
+  margin: 1.4rem 0 0.4rem;
+}
+.explainer h3:first-of-type { margin-top: 0.6rem; }
+.explainer p {
+  font-family: var(--sans);
+  font-size: 0.85rem;
+  line-height: 1.6;
+  color: var(--text-dim);
+  max-width: 62ch;
+}
+.explainer code {
+  font-family: 'Courier New', Courier, monospace;
+  color: var(--text);
+}
+
+.ledger a { color: var(--text); text-decoration: none; border-bottom: 1px solid var(--border); }
+.ledger a:hover { color: var(--accent); border-bottom-color: var(--accent); }
+
+.tag-refunded {
+  margin-left: 0.5rem;
+  font-size: 0.6rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--stale);
+}
+
+.position .panel-head .screen-title a {
+  color: var(--text);
+  text-decoration: none;
+  border-bottom: 1px solid var(--border);
+}
+.position .panel-head .screen-title a:hover {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+.position-claim { width: 100%; margin-top: 1rem; }
+.position .note { margin-top: 0.75rem; }

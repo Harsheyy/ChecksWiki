@@ -1,13 +1,17 @@
 import { Link, Navigate, useParams } from 'react-router'
 import { useAccelerator } from '../data/useAccelerator'
-import { refundPerTicketWei, surplusWei, ticketPriceWei } from '../data/math'
-import { formatBps, formatDate, formatEth, formatUnits } from '../data/format'
+import { composeSteps, mergeCount } from '../data/compose'
+import { surplusWei } from '../data/math'
+import { formatDate, formatEth, formatUnits } from '../data/format'
 import { HolderLedger } from '../components/HolderLedger'
 import { AcquisitionPlanPanel } from '../components/AcquisitionPlan'
+import { PredictedOutput } from '../components/PredictedOutput'
+
+const pct = (bps: number) => `${(bps / 100).toFixed(0)}%`
 
 export function PoolDetail() {
   const { id } = useParams()
-  const { poolById } = useAccelerator()
+  const { poolById, account } = useAccelerator()
   const pool = poolById(Number(id))
 
   if (!pool) {
@@ -19,65 +23,87 @@ export function PoolDetail() {
     )
   }
 
-  // This screen is a settlement report: spend, fee, refunds, final ledger. A
-  // pool still in flight has none of those, so a hand-typed /history/:id for the
-  // live pool belongs on the live screen rather than on a page of zeros.
+  // A settlement report: spend, refunds, final ledger. A pool still in flight
+  // has none of those, so a hand-typed /history/:id for the live pool belongs
+  // on the live screen rather than on a page of zeros.
   if (pool.closedAt === null) return <Navigate to="/" replace />
 
   const refunded = pool.state === 'Refunding'
+  const plan = pool.executedPlan
+  const steps = plan && plan.route === 'CompositeLadder' ? composeSteps(plan.items) : []
 
   return (
     <>
       <header className="pool-head">
         <h1 className="screen-title">Pool #{pool.id} · {pool.state.toUpperCase()}</h1>
-        <span className="note">{pool.closedAt ? formatDate(pool.closedAt) : 'in flight'}</span>
+        <span className="note">{formatDate(pool.closedAt)}</span>
       </header>
 
       <section className="panel">
         <dl className="rowset">
-          <div className="row"><dt>Ceiling</dt><dd>{formatEth(pool.maxCostWei)} Ξ</dd></div>
-          <div className="row"><dt>Estimated cost</dt><dd>{formatEth(pool.plan.quoteWei)} Ξ</dd></div>
+          <div className="row">
+            <dt>Goal at close</dt>
+            <dd>{pool.goalAtCloseWei === null ? '—' : `${formatEth(pool.goalAtCloseWei)} Ξ`}</dd>
+          </div>
+          <div className="row"><dt>Raised</dt><dd>{formatEth(pool.totalDepositedWei)} Ξ</dd></div>
+          <div className="row">
+            <dt>Peak funding</dt>
+            <dd>{pool.peakFundingBps > 0 ? pct(pool.peakFundingBps) : '—'}</dd>
+          </div>
+
           {refunded ? (
             <>
               <div className="row"><dt>Outcome</dt><dd>Refunded in full</dd></div>
               <div className="row">
                 <dt>Reason</dt>
-                <dd>
-                  {pool.refundReason === 'sale-deadline'
-                    ? 'The sale did not fill before its deadline'
-                    : 'The sweep was not executed before its deadline'}
-                </dd>
+                <dd>The funding window closed before the pool could afford its plan</dd>
               </div>
               <div className="row"><dt>Fee charged</dt><dd>None</dd></div>
-              <div className="row">
-                <dt>Returned per ticket</dt>
-                <dd>{formatEth(ticketPriceWei(pool), 4)} Ξ</dd>
-              </div>
             </>
           ) : (
             <>
               <div className="row"><dt>Actually spent</dt><dd>{formatEth(pool.ethSpentWei)} Ξ</dd></div>
               <div className="row">
-                <dt>Service fee ({formatBps(pool.serviceFeeBps)})</dt>
-                <dd>{formatEth(pool.feePaidWei, 4)} Ξ</dd>
-              </div>
-              <div className="row"><dt>Refunded to holders</dt><dd>{formatEth(surplusWei(pool))} Ξ</dd></div>
-              <div className="row">
-                <dt>Refund per ticket</dt>
-                <dd>{formatEth(refundPerTicketWei(pool), 4)} Ξ</dd>
+                <dt>Refunded to holders</dt>
+                <dd>{formatEth(surplusWei(pool))} Ξ</dd>
               </div>
               <div className="row"><dt>$BLKCHK minted</dt><dd>{formatUnits(pool.blkchkMinted)} ◆</dd></div>
               <div className="row">
-                <dt>Checks acquired</dt>
-                <dd>{pool.acquiredTokenIds.map(t => `#${t}`).join(' ') || '—'}</dd>
+                <dt>Service fee (1%)</dt>
+                <dd>{formatUnits(pool.feeUnits)} ◆</dd>
+              </div>
+              <div className="row">
+                <dt>Merges</dt>
+                <dd>{steps.length > 0 ? `${mergeCount(steps)} across ${steps.length} rungs` : 'None — bought outright'}</dd>
               </div>
             </>
           )}
         </dl>
       </section>
 
-      {!refunded && <AcquisitionPlanPanel pool={pool} />}
-      <HolderLedger pool={pool} />
+      {!refunded && pool.finalTokenId !== null && pool.finalColorIndex !== null && (
+        <PredictedOutput
+          predicted={{
+            tokenId: pool.finalTokenId,
+            colorIndex: pool.finalColorIndex,
+            steps,
+            merges: mergeCount(steps),
+          }}
+          settled
+        />
+      )}
+
+      {plan && (
+        <AcquisitionPlanPanel
+          plan={plan}
+          steps={steps}
+          merges={mergeCount(steps)}
+          finalTokenId={pool.finalTokenId}
+          executed
+        />
+      )}
+
+      <HolderLedger pool={pool} plan={plan} account={account} />
 
       <p className="note supply-line"><Link to="/history">← All pools</Link></p>
     </>

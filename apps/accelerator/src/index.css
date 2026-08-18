@@ -192,6 +192,13 @@
   background: var(--accent);
   transition: width 0.35s var(--ease-out);
 }
+.progress-fill--over {
+  /* Overfunded: the bar is pinned at 100% and hatched, so a pool at 120% does
+   * not look identical to one at exactly 100%. */
+  background: repeating-linear-gradient(
+    45deg, var(--accent), var(--accent) 4px, var(--bg) 4px, var(--bg) 7px
+  );
+}
 .progress-buffer {
   position: absolute;
   top: 0; right: 0; bottom: 0;
@@ -226,6 +233,57 @@
 .plan-ids { color: var(--text-faint); width: 100%; }
 .plan-cost { text-align: right; white-space: nowrap; }
 .plan-disclaimer { margin-top: 0.9rem; }
+
+/* Deposit: a free-form ETH amount, not a stepper. No maximum — overshoot
+ * refunds pro-rata rather than being rejected. */
+.buy-action {
+  display: flex;
+  align-items: stretch;
+  gap: 0.75rem;
+  margin-bottom: 0.4rem;
+}
+.buy-count {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1;
+  padding: 0.4rem 0.75rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+}
+.buy-input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 1.1rem;
+  font-variant-numeric: tabular-nums;
+}
+.buy-input:focus { outline: none; }
+.buy-count:focus-within { border-color: var(--border-strong, var(--text)); }
+
+/* The check the pool will produce, beside its colour. */
+.predicted {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+}
+.predicted-swatch {
+  flex: none;
+  width: 72px;
+  height: 72px;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+}
+.predicted-body { flex: 1; min-width: 0; }
+.predicted-token {
+  font-size: 1.1rem;
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 0.3rem;
+}
 
 .buy-stepper {
   display: flex;

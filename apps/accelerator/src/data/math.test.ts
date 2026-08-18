@@ -47,6 +47,8 @@ function pool(over: Partial<Pool> = {}): Pool {
     claimedBy: [],
     refundReason: null,
     closedAt: null,
+    goalAtCloseWei: null,
+    peakFundingBps: 0,
     ...over,
   }
 }

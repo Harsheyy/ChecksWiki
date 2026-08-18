@@ -1,16 +1,27 @@
-import { bufferWei, raisedWei, ticketsRemaining } from '../data/math'
 import { formatBps, formatEth } from '../data/format'
-import { TICKETS } from '../data/constants'
-import type { Pool } from '../data/types'
+import type { AcquisitionPlan, FundingStatus, Pool } from '../data/types'
+
+interface ProgressBarProps {
+  pool: Pool
+  plan: AcquisitionPlan
+  requiredWei: bigint
+  status: FundingStatus
+}
 
 /**
- * Three quantities on one track, because their differences are the product:
- * how much is raised, what the sweep is expected to cost, and the ceiling.
- * The span between the quote marker and the end is the refundable buffer.
+ * Raised against a target that moves.
+ *
+ * The old bar filled toward a ceiling fixed at pool creation. Nothing is fixed
+ * now: the quote floats with the market and the target floats with it, so this
+ * bar's denominator changes under it and progress can go *down* without anyone
+ * withdrawing. That is the honest picture, and the caption says so rather than
+ * letting a shrinking bar read as a bug.
  */
-export function ProgressBar({ pool }: { pool: Pool }) {
-  const raised = raisedWei(pool)
-  const pct = (v: bigint) => Number((v * 10_000n) / pool.maxCostWei) / 100
+export function ProgressBar({ pool, plan, requiredWei, status }: ProgressBarProps) {
+  const raised = pool.totalDepositedWei
+  const pct = requiredWei === 0n ? 0 : Number((raised * 10_000n) / requiredWei) / 100
+  const clamped = Math.min(pct, 100)
+  const overshoot = pct > 100
 
   return (
     <div className="progress">
@@ -18,29 +29,37 @@ export function ProgressBar({ pool }: { pool: Pool }) {
         <span className="label">Raised</span>
         <span className="value">{formatEth(raised)} Ξ</span>
         <span className="progress-spacer" />
-        <span className="label">Ceiling</span>
-        <span className="value">{formatEth(pool.maxCostWei)} Ξ</span>
+        <span className="label">Target</span>
+        <span className="value">{formatEth(requiredWei)} Ξ</span>
       </div>
 
       <div className="progress-track">
-        <div className="progress-fill" style={{ width: `${pct(raised)}%` }} />
-        <div className="progress-buffer" style={{ left: `${pct(pool.plan.quoteWei)}%` }} />
         <div
-          className="progress-marker"
-          style={{ left: `${pct(pool.plan.quoteWei)}%` }}
-          aria-hidden="true"
+          className={`progress-fill${overshoot ? ' progress-fill--over' : ''}`}
+          style={{ width: `${clamped}%` }}
         />
       </div>
 
       <div className="progress-foot">
         <span className="note">
-          ▲ {formatEth(pool.plan.quoteWei)} Ξ estimated cost
+          {pct.toFixed(1)}% of a target that moves with the market
         </span>
         <span className="note">
-          {formatEth(bufferWei(pool))} Ξ buffer ({formatBps(pool.plan.bufferBps)}) — refunded
+          {formatEth(plan.quoteWei)} Ξ quote + {formatBps(plan.bufferBps)} for gas and drift
         </span>
-        <span className="note">{ticketsRemaining(pool)} of {Number(TICKETS)} tickets left</span>
       </div>
+
+      {status === 'blocked' && (
+        <p className="note note-warn">
+          Funded, but a listing in the plan was taken or repriced before the sweep ran. The
+          plan has been re-quoted and the sweep will retry — the window is not burned.
+        </p>
+      )}
+      {overshoot && (
+        <p className="note">
+          Overfunded. Nothing is turned away: the surplus refunds pro-rata after the sweep.
+        </p>
+      )}
     </div>
   )
 }

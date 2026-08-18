@@ -1,72 +1,93 @@
-import { useAccelerator } from '../data/useAccelerator'
-import { claimableUnits, expectedUnits, ledgerTotals, ticketPriceWei } from '../data/math'
+import { claimableUnits, expectedUnits, ledgerTotals, sharePpm } from '../data/math'
 import { formatAddress, formatEth, formatUnits } from '../data/format'
-import type { Pool } from '../data/types'
+import type { AcquisitionPlan, Pool } from '../data/types'
+
+const pct = (ppm: number) => `${(ppm / 10_000).toFixed(2)}%`
 
 /**
- * Who is in the pool and for how much. Sorted by stake so the concentration is
- * visible — there is no per-address cap in v1, and hiding that would be a
- * disclosure failure rather than a design simplification.
+ * Who is in, for how much, and what they get.
+ *
+ * Shares are wei contributed rather than ticket counts, so the percentage is
+ * the honest denominator and the fee is shown as its own line — a projection
+ * that quietly omits a 1% haircut and then pays out 1% less reads as a bug.
  */
-export function HolderLedger({ pool }: { pool: Pool }) {
-  const { account } = useAccelerator()
-  // A refunding pool never swept, so it minted nothing — same bucket as
-  // Distributed for display purposes: claimableUnits already resolves to 0n
-  // for any state other than Distributed, so "settled" pools show real
-  // (possibly zero) units instead of a pro-rata "expected" figure they will
-  // never receive.
+export function HolderLedger({
+  pool,
+  plan,
+  account,
+}: {
+  pool: Pool
+  plan: AcquisitionPlan | null
+  account: string | null
+}) {
   const settled = pool.state === 'Distributed' || pool.state === 'Refunding'
-  const price = ticketPriceWei(pool)
-  const totals = ledgerTotals(pool)
-  const rows = [...pool.holders].sort((a, b) => b.tickets - a.tickets)
+  const totals = ledgerTotals(pool, plan)
 
-  if (rows.length === 0) {
+  if (pool.holders.length === 0) {
     return (
       <section className="panel">
-        <h2 className="screen-title">Holders</h2>
-        <p className="note">No tickets sold yet. Be the first.</p>
+        <div className="panel-head"><h2>Holders</h2></div>
+        <p className="note">No deposits yet. The first one starts the clock.</p>
       </section>
     )
   }
 
   return (
     <section className="panel">
-      <h2 className="screen-title">Holders</h2>
+      <div className="panel-head">
+        <h2>Holders</h2>
+        <span className="note">{pool.holders.length} positions</span>
+      </div>
+
       <div className="table-scroll">
         <table className="ledger">
           <thead>
             <tr>
-              <th scope="col">Holder</th>
-              <th scope="col" className="num">Tickets</th>
-              <th scope="col" className="num">{settled ? '$BLKCHK' : 'Expected $BLKCHK'}</th>
-              <th scope="col" className="num">ETH in</th>
+              <th>Wallet</th>
+              <th>Deposited</th>
+              <th>Share</th>
+              <th>{settled ? '$BLKCHK' : 'Projected $BLKCHK'}</th>
             </tr>
           </thead>
           <tbody>
-            {rows.map(h => (
-              <tr key={h.address} className={h.address === account ? 'is-you' : undefined}>
-                <th scope="row">
+            {pool.holders.map(h => (
+              <tr key={h.address}>
+                <td>
                   {formatAddress(h.address, h.ens)}
                   {h.address === account && <span className="you-tag">you</span>}
-                </th>
-                <td className="num">{h.tickets}</td>
-                <td className="num">
-                  {formatUnits(settled ? claimableUnits(pool, h.tickets) : expectedUnits(pool, h.tickets))}
                 </td>
-                <td className="num">{formatEth(price * BigInt(h.tickets))} Ξ</td>
+                <td>{formatEth(h.depositedWei)} Ξ</td>
+                <td>{pct(sharePpm(pool, h.depositedWei))}</td>
+                <td>
+                  {formatUnits(
+                    pool.state === 'Distributed'
+                      ? claimableUnits(pool, h.depositedWei)
+                      : pool.state === 'Refunding'
+                        ? 0n
+                        : plan
+                          ? expectedUnits(pool, plan, h.depositedWei)
+                          : 0n,
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
           <tfoot>
             <tr>
-              <th scope="row">{rows.length} holders</th>
-              <td className="num">{totals.tickets}</td>
-              <td className="num">{formatUnits(totals.units)}</td>
-              <td className="num">{formatEth(totals.ethIn)} Ξ</td>
+              <td>Total</td>
+              <td>{formatEth(totals.depositedWei)} Ξ</td>
+              <td>{pct(totals.sharePpm)}</td>
+              <td>{formatUnits(totals.units)}</td>
             </tr>
           </tfoot>
         </table>
       </div>
+
+      <p className="note">
+        {pool.state === 'Distributed'
+          ? `Net of the 1% service fee — ${formatUnits(pool.feeUnits)} ◆ went to the fee recipient.`
+          : 'Projections are net of the 1% service fee, taken in $BLKCHK. A refunding pool charges nothing and returns every deposit whole.'}
+      </p>
     </section>
   )
 }

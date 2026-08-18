@@ -1,21 +1,29 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { store } from '../mock/store'
-import { BLKCHK_MAX_SUPPLY, SINGLE_CHECK_UNITS } from './constants'
+import { BLKCHK_MAX_SUPPLY, SINGLE_CHECK_UNITS, WINDOW_SECONDS } from './constants'
+import { composeSteps, finalTokenId, mergeCount, type ComposeStep } from './compose'
+import { cheapestPlan } from './market'
 import {
-  claimableEthWei, claimableUnits, expectedUnits, poolsRemainingEver, ticketPriceWei,
+  claimableEthWei,
+  claimableUnits,
+  expectedUnits,
+  fundingBps,
+  fundingStatus,
+  minDepositWei,
+  poolsRemainingEver,
+  requiredWei,
+  windowEndsAt,
 } from './math'
-import type { AcquisitionRoute, Pool, Position } from './types'
+import type { AcquisitionPlan, FundingStatus, Pool, Position } from './types'
 
 /**
  * Fake confirmation latency. Actions are promises here because they will be
  * promises against `writeContract`: if the call sites were synchronous, every
  * try/catch around them would silently stop catching on the day the chain is
- * wired up. Short enough that the dev strip stays quick to work with.
+ * wired up.
  */
 const LATENCY_MS = 200
 
-/** Wrap a synchronous mock mutation as the async, rejecting action a contract
- *  write will be. Errors surface as a rejected promise, not a sync throw. */
 function asAction<A extends unknown[]>(fn: (...args: A) => void) {
   return async (...args: A): Promise<void> => {
     await new Promise(resolve => setTimeout(resolve, LATENCY_MS))
@@ -24,74 +32,117 @@ function asAction<A extends unknown[]>(fn: (...args: A) => void) {
 }
 
 const actions = {
-  buyTickets: asAction((id: number, count: number) => store.buyTickets(id, count)),
+  deposit: asAction((id: number, weiAmount: bigint) => store.deposit(id, weiAmount)),
   claim: asAction((id: number) => store.claim(id)),
   expire: asAction((id: number) => store.expire(id)),
-  execute: asAction((id: number) => store.execute(id)),
-  createPool: asAction(
-    (quoteWei: bigint, route: AcquisitionRoute) => store.createPool(quoteWei, route),
-  ),
+}
+
+/** What the pool will produce, derived from the live plan rather than chosen. */
+export interface PredictedOutput {
+  tokenId: number
+  colorIndex: number
+  steps: ComposeStep[]
+  merges: number
 }
 
 /**
  * The single data seam. Every route and component reads the app through this
- * hook and nothing else, so replacing the mock store with wagmi reads is a
- * change to this file alone.
+ * hook and nothing else — including the market, which components must never
+ * import directly — so wiring the real chain stays a change to this file.
  */
 export function useAccelerator() {
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
 
-  const livePool = state.pools.find(p => p.state === 'Open' || p.state === 'Filled') ?? null
+  const currentPool =
+    state.pools.find(p => p.state === 'Inactive' || p.state === 'Active') ?? null
   const pastPools = state.pools
     .filter(p => p.state === 'Distributed' || p.state === 'Refunding')
     .sort((a, b) => b.id - a.id)
 
+  // Derived fresh on every read: the quote floats and settles only at
+  // execution, so a stored plan would be a stale plan. `executedPlan` on a
+  // closed pool is the snapshot; this is the live one.
+  const plan: AcquisitionPlan | null = cheapestPlan(state.market)
+
+  const blocked = currentPool !== null && state.blockedPoolId === currentPool.id
+  const status: FundingStatus | null =
+    currentPool && plan ? fundingStatus(currentPool, plan, blocked) : null
+
+  const predicted: PredictedOutput | null =
+    plan && plan.items.length > 0
+      ? {
+          tokenId: finalTokenId(plan.items),
+          // Mock-only derivation; see seed.ts. Prediction and execution use the
+          // same function, so what the pool shows is what the pool produces.
+          colorIndex: finalTokenId(plan.items) % 80,
+          steps: plan.route === 'CompositeLadder' ? composeSteps(plan.items) : [],
+          merges: plan.route === 'CompositeLadder' ? mergeCount(composeSteps(plan.items)) : 0,
+        }
+      : null
+
   const headroomWei = BLKCHK_MAX_SUPPLY - state.totalSupplyWei
 
-  const positionFor = useCallback((pool: Pool, address: string | null): Position | null => {
-    if (!address) return null
-    const holder = pool.holders.find(h => h.address === address)
-    if (!holder) return null
-    const settled = pool.state === 'Distributed'
-    const claimed = pool.claimedBy.includes(address)
-    // The entitlement is what the position is owed in total; once claimed, the
-    // contract pays out and reports nothing further as claimable. Splitting the
-    // two keeps "refund due" honest without losing the lifetime "refunded"
-    // total, which needs the amount to survive the claim.
-    const entitlementWei = claimableEthWei(pool, holder.tickets)
-    return {
-      poolId: pool.id,
-      tickets: holder.tickets,
-      ethInWei: ticketPriceWei(pool) * BigInt(holder.tickets),
-      unitsWei: settled
-        ? claimableUnits(pool, holder.tickets)
-        : pool.state === 'Refunding'
-          ? 0n
-          : expectedUnits(pool, holder.tickets),
-      claimableEthWei: claimed ? 0n : entitlementWei,
-      claimedEthWei: claimed ? entitlementWei : 0n,
-      claimed,
-      claimable: !claimed && (pool.state === 'Distributed' || pool.state === 'Refunding'),
-    }
-  }, [])
+  const positionFor = useCallback(
+    (pool: Pool, address: string | null, livePlan: AcquisitionPlan | null): Position | null => {
+      if (!address) return null
+      const holder = pool.holders.find(h => h.address === address)
+      if (!holder) return null
+      const claimed = pool.claimedBy.includes(address)
+      // The entitlement is what the position is owed in total; once claimed the
+      // contract reports nothing further as claimable. Splitting the two keeps
+      // "refund due" honest without losing the lifetime "refunded" total.
+      const entitlementWei = claimableEthWei(pool, holder.depositedWei)
+      return {
+        poolId: pool.id,
+        depositedWei: holder.depositedWei,
+        unitsWei:
+          pool.state === 'Distributed'
+            ? claimableUnits(pool, holder.depositedWei)
+            : pool.state === 'Refunding'
+              ? 0n
+              : livePlan
+                ? expectedUnits(pool, livePlan, holder.depositedWei)
+                : 0n,
+        claimableEthWei: claimed ? 0n : entitlementWei,
+        claimedEthWei: claimed ? entitlementWei : 0n,
+        claimed,
+        claimable: !claimed && (pool.state === 'Distributed' || pool.state === 'Refunding'),
+      }
+    },
+    [],
+  )
 
   const myPositions = state.pools
-    .map(p => positionFor(p, state.account))
+    .map(p => positionFor(p, state.account, plan))
     .filter((p): p is Position => p !== null)
     .sort((a, b) => b.poolId - a.poolId)
 
   return {
     pools: state.pools,
-    livePool,
+    currentPool,
     pastPools,
     poolById: (id: number) => state.pools.find(p => p.id === id) ?? null,
     account: state.account,
     isConnected: state.account !== null,
-    isOperator: state.isOperator,
     now: state.nowSeconds,
+
+    // The live quote and everything derived from it.
+    plan,
+    predicted,
+    fundingStatus: status,
+    blocked,
+    requiredWei: plan ? requiredWei(plan) : null,
+    minDepositWei: plan ? minDepositWei(plan) : null,
+    fundingBps: currentPool && plan ? fundingBps(currentPool, plan) : 0,
+    windowEndsAt: currentPool ? windowEndsAt(currentPool, WINDOW_SECONDS) : null,
+    isExistingHolder:
+      currentPool !== null &&
+      state.account !== null &&
+      currentPool.holders.some(h => h.address === state.account),
+
     headroomWei,
     poolsRemaining: poolsRemainingEver(headroomWei, SINGLE_CHECK_UNITS),
-    positionFor,
+    positionFor: (pool: Pool, address: string | null) => positionFor(pool, address, plan),
     myPositions,
     ...actions,
   }

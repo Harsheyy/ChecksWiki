@@ -1,8 +1,17 @@
-import { BLKCHK_MAX_SUPPLY, BUFFER_BPS_COMPOSITE, BUFFER_BPS_SINGLE, SINGLE_CHECK_UNITS, TICKETS }
-  from '../data/constants'
-import { maxCostFromQuote } from '../data/math'
-import type { AcquisitionPlan, AcquisitionRoute, Pool, PoolState } from '../data/types'
-import { SEED_NOW, SEED_TOTAL_SUPPLY, nextPool, seedPools } from './seed'
+import { BLKCHK_MAX_SUPPLY, SINGLE_CHECK_UNITS, WINDOW_SECONDS } from '../data/constants'
+import { finalTokenId } from '../data/compose'
+import { cheapestPlan, planIsFillable, type Listing, type Market } from '../data/market'
+import { feeUnitsWithDust, minDepositWei, requiredWei } from '../data/math'
+import type { Pool, PoolState } from '../data/types'
+import {
+  FILLER_HOLDER,
+  SEED_NOW,
+  SEED_TOTAL_SUPPLY,
+  inactivePool,
+  mockColorIndex,
+  seedMarket,
+  seedPools,
+} from './seed'
 
 /** Whether another pool's worth of $BLKCHK can still be minted. */
 function hasHeadroom(totalSupplyWei: bigint): boolean {
@@ -11,12 +20,18 @@ function hasHeadroom(totalSupplyWei: bigint): boolean {
 
 export interface StoreState {
   pools: Pool[]
-  /** Mock clock. Deadlines are compared against this, never Date.now(). */
+  /** The listings every quote is derived from. The dev strip mutates this. */
+  market: Market
+  /** Mock clock. The window is compared against this, never Date.now(). */
   nowSeconds: number
   /** null = wallet disconnected. */
   account: string | null
-  isOperator: boolean
-  /** Drives supplyHeadroom() and the "N pools remaining, ever" counter. */
+  /**
+   * Set when an execution attempt found a listing gone or repriced. Cleared on
+   * the next successful attempt or re-quote. Live, never persisted as pool
+   * state — the pool itself stays Active throughout.
+   */
+  blockedPoolId: number | null
   totalSupplyWei: bigint
 }
 
@@ -25,9 +40,10 @@ const DEFAULT_ACCOUNT = '0x0ad9c3f57e4c0297040def86acb22ba9a2da38a1'
 function initial(): StoreState {
   return {
     pools: seedPools(),
+    market: seedMarket(),
     nowSeconds: SEED_NOW,
     account: DEFAULT_ACCOUNT,
-    isOperator: false,
+    blockedPoolId: null,
     totalSupplyWei: SEED_TOTAL_SUPPLY,
   }
 }
@@ -40,7 +56,6 @@ function set(next: Partial<StoreState>) {
   listeners.forEach(l => l())
 }
 
-/** Replace one pool by id, leaving the rest untouched. */
 function patch(id: number, fn: (p: Pool) => Pool) {
   set({ pools: state.pools.map(p => (p.id === id ? fn(p) : p)) })
 }
@@ -51,20 +66,33 @@ function find(id: number): Pool {
   return p
 }
 
-function liveId(): number | null {
-  const p = state.pools.find(x => x.state === 'Open' || x.state === 'Filled')
-  return p ? p.id : null
+function currentId(): number {
+  const p = state.pools.find(x => x.state === 'Inactive' || x.state === 'Active')
+  if (!p) throw new Error('No open pool')
+  return p.id
 }
 
 /**
- * A representative plan for a route, taken from the most recent seeded pool that
- * used it — the newest quote is the one worth comparing a live pool against.
+ * The running max of raised/target, in basis points.
+ *
+ * Never recomputed from current values: the peak may be in the past, and a
+ * pool that hit 89% before the market ran away from it must keep reporting 89
+ * rather than whatever it limped to. In production this is the indexer's job
+ * (spec 3) for exactly the same reason.
  */
-function planFor(route: AcquisitionRoute, base: AcquisitionPlan): AcquisitionPlan {
-  const seeded = seedPools().filter(p => p.plan.route === route)
-  const seedPool = seeded[seeded.length - 1]
-  if (!seedPool) return base
-  return { ...seedPool.plan }
+function withPeak(p: Pool, raised: bigint, targetWei: bigint): number {
+  if (targetWei === 0n) return p.peakFundingBps
+  const now = Number((raised * 10_000n) / targetWei)
+  return Math.max(p.peakFundingBps, now)
+}
+
+function windowEnds(p: Pool): number {
+  return (p.activatedAt ?? 0) + WINDOW_SECONDS
+}
+
+/** The pool that replaces one that just closed, so the product continues. */
+function succeed(closedId: number): Pool {
+  return inactivePool(Math.max(...state.pools.map(p => p.id), closedId) + 1)
 }
 
 export const store = {
@@ -75,29 +103,120 @@ export const store = {
     return () => { listeners.delete(cb) }
   },
 
-  // ── participant actions ───────────────────────────────────────────
+  // ── participant actions ───────────────────────────────────────────────────
 
-  buyTickets(id: number, count: number) {
+  /**
+   * Contribute ETH. The first deposit activates the pool and starts the
+   * 72-hour clock; crossing the funding threshold attempts the sweep.
+   *
+   * The minimum applies only to a deposit that opens a position — it exists to
+   * stop dust positions, not dust additions. Because the target floats, a
+   * first-time deposit sized against an older quote can fall below the current
+   * minimum and be rejected; that is a real failure mode, not a mock artifact.
+   */
+  deposit(id: number, weiAmount: bigint) {
     const p = find(id)
-    if (p.state !== 'Open') throw new Error('Pool is not open')
-    if (state.nowSeconds > p.saleDeadline) throw new Error('Sale is closed')
-    if (count <= 0) throw new Error('Ticket count must be positive')
-    if (p.ticketsSold + count > Number(TICKETS)) throw new Error('Sold out')
     const account = state.account
     if (!account) throw new Error('Connect a wallet first')
+    if (p.state !== 'Inactive' && p.state !== 'Active') throw new Error('Pool is not accepting deposits')
+    if (weiAmount <= 0n) throw new Error('Deposit must be positive')
+
+    const activatedAt = p.state === 'Inactive' ? state.nowSeconds : p.activatedAt
+    if (p.state === 'Active' && state.nowSeconds > windowEnds(p)) {
+      throw new Error('The funding window has closed')
+    }
 
     const existing = p.holders.find(h => h.address === account)
-    const holders = existing
-      ? p.holders.map(h => (h.address === account ? { ...h, tickets: h.tickets + count } : h))
-      : [...p.holders, { address: account, ens: null, tickets: count }]
-    const ticketsSold = p.ticketsSold + count
+    if (!existing) {
+      const plan = cheapestPlan(state.market)
+      if (plan && weiAmount < minDepositWei(plan)) {
+        throw new Error('Below the minimum for a first deposit')
+      }
+    }
 
+    const holders = existing
+      ? p.holders.map(h =>
+          h.address === account ? { ...h, depositedWei: h.depositedWei + weiAmount } : h,
+        )
+      : [...p.holders, { address: account, ens: null, depositedWei: weiAmount }]
+
+    const totalDepositedWei = p.totalDepositedWei + weiAmount
+    const livePlan = cheapestPlan(state.market)
     patch(id, () => ({
       ...p,
+      state: 'Active' as PoolState,
+      activatedAt,
       holders,
-      ticketsSold,
-      state: ticketsSold === Number(TICKETS) ? 'Filled' : 'Open',
+      totalDepositedWei,
+      peakFundingBps: livePlan
+        ? withPeak(p, totalDepositedWei, requiredWei(livePlan))
+        : p.peakFundingBps,
     }))
+
+    store.attemptExecution(id)
+  },
+
+  /**
+   * Sweep if the pool can afford the current plan and every listing in it is
+   * still live at or below its quoted price.
+   *
+   * A failed verification is not a failure of the pool: it re-quotes, stays
+   * Active, and reports `blocked` until the next attempt resolves it either
+   * way. A sniped listing must not burn the window.
+   */
+  attemptExecution(id: number) {
+    const p = find(id)
+    if (p.state !== 'Active') return
+
+    const plan = cheapestPlan(state.market)
+    if (!plan) return
+    if (p.totalDepositedWei < requiredWei(plan)) {
+      set({ blockedPoolId: null })
+      return
+    }
+
+    if (!planIsFillable(plan, state.market)) {
+      // Re-quoting happens implicitly: the plan is derived fresh every read.
+      set({ blockedPoolId: id })
+      return
+    }
+
+    if (!hasHeadroom(state.totalSupplyWei)) throw new Error('No supply headroom remains')
+
+    const acquiredTokenIds = plan.items.flatMap(i => i.tokenIds)
+    const survivor = finalTokenId(plan.items)
+    const settledBase: Pool = {
+      ...p,
+      state: 'Distributed',
+      executedPlan: plan,
+      ethSpentWei: plan.quoteWei,
+      blkchkMinted: SINGLE_CHECK_UNITS,
+      feeUnits: 0n,
+      acquiredTokenIds,
+      finalTokenId: survivor,
+      finalColorIndex: mockColorIndex(survivor),
+      closedAt: state.nowSeconds,
+      goalAtCloseWei: requiredWei(plan),
+      peakFundingBps: withPeak(p, p.totalDepositedWei, requiredWei(plan)),
+    }
+
+    set({
+      blockedPoolId: null,
+      totalSupplyWei: state.totalSupplyWei + SINGLE_CHECK_UNITS,
+      pools: [
+        ...state.pools.map(x =>
+          x.id !== id ? x : { ...settledBase, feeUnits: feeUnitsWithDust(settledBase, SINGLE_CHECK_UNITS) },
+        ),
+        succeed(id),
+      ],
+      // The bought listings leave the market.
+      market: {
+        ...state.market,
+        listings: state.market.listings.map(l =>
+          acquiredTokenIds.includes(l.tokenId) ? { ...l, available: false } : l,
+        ),
+      },
+    })
   },
 
   claim(id: number) {
@@ -113,146 +232,161 @@ export const store = {
   /** Permissionless in the contract, so it is permissionless here too. */
   expire(id: number) {
     const p = find(id)
-    const deadline = p.state === 'Open' ? p.saleDeadline
-      : p.state === 'Filled' ? p.executeDeadline
-      : null
-    if (deadline === null) throw new Error('Pool is not expirable')
-    if (state.nowSeconds <= deadline) throw new Error('Deadline not reached')
-    patch(id, () => ({
-      ...p,
-      state: 'Refunding',
-      refundReason: p.state === 'Open' ? 'sale-deadline' : 'execute-deadline',
-      closedAt: state.nowSeconds,
-    }))
+    if (p.state !== 'Active') throw new Error('Pool is not expirable')
+    if (state.nowSeconds <= windowEnds(p)) throw new Error('The window has not closed')
+    const closingPlan = cheapestPlan(state.market)
+    set({
+      blockedPoolId: null,
+      pools: [
+        ...state.pools.map(x =>
+          x.id !== id
+            ? x
+            : {
+                ...p,
+                state: 'Refunding' as PoolState,
+                refundReason: 'window-expired' as const,
+                closedAt: state.nowSeconds,
+                goalAtCloseWei: closingPlan ? requiredWei(closingPlan) : null,
+              },
+        ),
+        succeed(id),
+      ],
+    })
   },
 
-  // ── operator actions ──────────────────────────────────────────────
+  // ── dev controls ──────────────────────────────────────────────────────────
+
+  connect() { set({ account: DEFAULT_ACCOUNT }) },
+  disconnect() { set({ account: null }) },
+  setAccount(address: string | null) { set({ account: address }) },
 
   /**
-   * Sweep a filled pool: spend under the ceiling, mint the target. Opening the
-   * next pool is a separate, operator-initiated step (see createPool) so the
-   * pool that opens always carries the quote the operator was shown, rather
-   * than a default this function would otherwise have to invent.
+   * Fund the current pool to a share of its target, padding with a filler
+   * wallet. Deliberately does NOT attempt execution, so 100% can be inspected
+   * before the sweep runs.
    */
-  execute(id: number) {
+  setFundingBps(id: number, bps: number) {
     const p = find(id)
-    if (p.state !== 'Filled') throw new Error('Pool is not filled')
-    if (state.nowSeconds > p.executeDeadline) throw new Error('Execute deadline passed')
-    // Minting past MAX_SUPPLY reverts on chain, so the sweep cannot land here
-    // either. Without this the headroom goes negative and every "remains
-    // unminted" line renders a negative balance.
-    if (!hasHeadroom(state.totalSupplyWei)) throw new Error('No supply headroom remains')
+    const plan = cheapestPlan(state.market)
+    if (!plan) return
+    const target = (requiredWei(plan) * BigInt(bps)) / 10_000n
 
-    // Land a little under the quote so there is always a visible surplus to refund.
-    const ethSpentWei = (p.plan.quoteWei * 9_900n) / 10_000n
-    const feePaidWei = (ethSpentWei * BigInt(p.serviceFeeBps)) / 10_000n
-    if (ethSpentWei + feePaidWei > p.maxCostWei) throw new Error('Cost ceiling exceeded')
+    const account = state.account
+    const mine = account ? (p.holders.find(h => h.address === account)?.depositedWei ?? 0n) : 0n
+    const mineKept = mine > target ? target : mine
+    const filler = target - mineKept
 
+    patch(id, () => ({
+      ...p,
+      state: bps > 0 ? ('Active' as PoolState) : ('Inactive' as PoolState),
+      activatedAt: bps > 0 ? (p.activatedAt ?? state.nowSeconds) : null,
+      holders: [
+        ...(mineKept > 0n && account ? [{ address: account, ens: null, depositedWei: mineKept }] : []),
+        ...(filler > 0n ? [{ ...FILLER_HOLDER, depositedWei: filler }] : []),
+      ],
+      totalDepositedWei: target,
+      peakFundingBps: withPeak(p, target, requiredWei(plan)),
+      // A dev jump must not carry settlement figures forward from a prior pass.
+      executedPlan: null,
+      ethSpentWei: 0n,
+      blkchkMinted: 0n,
+      feeUnits: 0n,
+      acquiredTokenIds: [],
+      finalTokenId: null,
+      finalColorIndex: null,
+      claimedBy: [],
+      closedAt: null,
+      goalAtCloseWei: null,
+    }))
+    set({ blockedPoolId: null })
+  },
+
+  setPoolState(id: number, target: PoolState) {
+    if (target === 'Inactive') { store.setFundingBps(id, 0); return }
+    if (target === 'Active') { store.setFundingBps(id, 5_000); return }
+    if (target === 'Distributed') {
+      store.setFundingBps(id, 10_000)
+      store.attemptExecution(id)
+      return
+    }
+    store.setFundingBps(id, 4_000)
+    const p = find(id)
     set({
-      totalSupplyWei: state.totalSupplyWei + SINGLE_CHECK_UNITS,
-      pools: state.pools.map(x => x.id !== id ? x : {
-        ...x,
-        state: 'Distributed' as PoolState,
-        ethSpentWei,
-        feePaidWei,
-        blkchkMinted: SINGLE_CHECK_UNITS,
-        acquiredTokenIds: x.plan.items.flatMap(i => i.tokenIds),
-        closedAt: state.nowSeconds,
-      }),
+      pools: [
+        ...state.pools.map(x =>
+          x.id !== id
+            ? x
+            : {
+                ...p,
+                state: 'Refunding' as PoolState,
+                refundReason: 'window-expired' as const,
+                closedAt: state.nowSeconds,
+                goalAtCloseWei: cheapestPlan(state.market)
+                  ? requiredWei(cheapestPlan(state.market)!)
+                  : null,
+              },
+        ),
+        succeed(id),
+      ],
     })
   },
 
   /**
-   * Open the pool the operator was quoted. The quote and route are passed in
-   * rather than assumed, so the created pool's ceiling and ticket price are the
-   * ones the operator screen showed a click earlier.
+   * Take a listing off the market. The only way to reach the `blocked` state
+   * and the re-quote path, which is why it exists.
    */
-  createPool(quoteWei: bigint, route: AcquisitionRoute) {
-    if (liveId() !== null) throw new Error('A pool is already live')
-    if (!hasHeadroom(state.totalSupplyWei)) throw new Error('No supply headroom remains')
-    const id = Math.max(...state.pools.map(p => p.id)) + 1
-    set({ pools: [...state.pools, nextPool(id, state.nowSeconds, quoteWei, route)] })
+  snipeCheapestListing() {
+    const plan = cheapestPlan(state.market)
+    const target = plan?.items[0]?.tokenIds[0]
+    if (target === undefined) return
+    set({
+      market: {
+        ...state.market,
+        listings: state.market.listings.map(l =>
+          l.tokenId === target ? { ...l, available: false } : l,
+        ),
+      },
+    })
+    // The pool may now be short again, or blocked on a plan it can no longer
+    // fill. Re-evaluating here is what makes that visible without a deposit.
+    try { store.attemptExecution(currentId()) } catch { /* no open pool */ }
   },
 
-  // ── dev controls ──────────────────────────────────────────────────
-
-  connect() { set({ account: DEFAULT_ACCOUNT }) },
-  disconnect() { set({ account: null, isOperator: false }) },
-  setAccount(address: string | null) {
-    set({ account: address, isOperator: address === null ? false : state.isOperator })
-  },
-  /** Operator actions are wallet-signed on chain, so there is no operator
-   *  without an account. */
-  setOperatorMode(on: boolean) {
-    if (on && !state.account) throw new Error('Connect a wallet first')
-    set({ isOperator: on })
-  },
-
-  /** Fill a pool to exactly n tickets, padding with a filler wallet. */
-  setFillLevel(id: number, n: number) {
-    const p = find(id)
-    const account = state.account
-    const mine = account ? (p.holders.find(h => h.address === account)?.tickets ?? 0) : 0
-    const filler = Math.max(0, n - mine)
-    const mineTickets = Math.min(mine, n)
-    const holders = [
-      ...(mineTickets > 0 && account ? [{ address: account, ens: null, tickets: mineTickets }] : []),
-      ...(filler > 0
-        ? [{ address: '0xf111e40000000000000000000000000000000000', ens: 'pool.eth', tickets: filler }]
-        : []),
-    ]
-    patch(id, () => ({
-      ...p,
-      holders,
-      ticketsSold: n,
-      state: n === Number(TICKETS) ? 'Filled' : 'Open',
-      // A dev jump into Open/Filled must not carry settlement figures forward
-      // from a prior Distributed pass — only execute() may set these.
-      ethSpentWei: 0n,
-      feePaidWei: 0n,
-      blkchkMinted: 0n,
-      acquiredTokenIds: [],
-      claimedBy: [],
-      closedAt: null,
-    }))
+  /** Move every listing's price by a percentage, so the target can be seen moving. */
+  nudgePrices(percent: number) {
+    const factor = BigInt(100 + percent)
+    set({
+      market: {
+        ...state.market,
+        listings: state.market.listings.map(l => ({
+          ...l,
+          priceWei: (l.priceWei * factor) / 100n,
+        })),
+      },
+    })
+    try { store.attemptExecution(currentId()) } catch { /* no open pool */ }
   },
 
-  /** Jump straight to a state, filling and settling as that state requires. */
-  setPoolState(id: number, target: PoolState) {
-    if (target === 'Open') { store.setFillLevel(id, 40); return }
-    if (target === 'Filled') { store.setFillLevel(id, Number(TICKETS)); return }
-    if (target === 'Distributed') {
-      store.setFillLevel(id, Number(TICKETS))
-      store.execute(id)
-      return
-    }
-    store.setFillLevel(id, 40)
-    const p = find(id)
-    patch(id, () => ({
-      ...p, state: 'Refunding', refundReason: 'sale-deadline', closedAt: state.nowSeconds,
-    }))
+  /**
+   * Force the plan onto one route by making the other uneconomic. Route is
+   * derived from prices now, so this moves prices rather than setting a flag.
+   */
+  forceRoute(route: 'BuySingle' | 'CompositeLadder') {
+    const cheapSingle = 2_000_000_000_000_000_000n
+    const dearSingle = 60_000_000_000_000_000_000n
+    set({
+      market: {
+        ...state.market,
+        listings: state.market.listings.map(l =>
+          l.tier === 1
+            ? { ...l, priceWei: route === 'BuySingle' ? cheapSingle : dearSingle, available: true }
+            : l,
+        ),
+      },
+    })
   },
 
-  setRoute(id: number, route: AcquisitionRoute) {
-    const p = find(id)
-    const plan: AcquisitionPlan = {
-      ...planFor(route, p.plan),
-      route,
-      bufferBps: route === 'CompositeLadder' ? BUFFER_BPS_COMPOSITE : BUFFER_BPS_SINGLE,
-    }
-    // The ceiling is fixed before the first ticket sells and can never be
-    // raised, so a route swap cannot restate what existing holders already paid.
-    // Reset the fill instead: the dev control opens a fresh pool on the new
-    // route rather than producing a state the product forbids.
-    patch(id, () => ({
-      ...p,
-      plan,
-      maxCostWei: maxCostFromQuote(plan.quoteWei, plan.bufferBps),
-      state: 'Open' as PoolState,
-      holders: [],
-      ticketsSold: 0,
-    }))
-  },
+  restoreMarket() { set({ market: seedMarket(), blockedPoolId: null }) },
 
   setSupplyExhausted(on: boolean) {
     set({ totalSupplyWei: on ? BLKCHK_MAX_SUPPLY - SINGLE_CHECK_UNITS / 2n : SEED_TOTAL_SUPPLY })
@@ -262,3 +396,5 @@ export const store = {
 
   reset() { state = initial(); listeners.forEach(l => l()) },
 }
+
+export type { Listing }
