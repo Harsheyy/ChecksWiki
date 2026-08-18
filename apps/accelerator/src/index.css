@@ -399,3 +399,133 @@
 }
 .position-claim { width: 100%; margin-top: 1rem; }
 .position .note { margin-top: 0.75rem; }
+
+/* ─── Dashboard ──────────────────────────────────────────────────────────── */
+
+/* The Black Check is what every pool is in service of, so it leads the page
+ * and gets the only oversized numbers on it. */
+.dash-hero { padding-bottom: 1.1rem; }
+
+.dash-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.1rem;
+}
+.stat { display: flex; flex-direction: column; gap: 0.2rem; }
+.stat-value {
+  font-size: 1.9rem;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.stat-label {
+  color: var(--text-dim);
+  font-size: 0.7rem;
+  line-height: 1.4;
+}
+.dash-track { margin-bottom: 0.5rem; }
+
+.dash-pool-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+.dash-pool-id { font-size: 1.3rem; margin-bottom: 0.25rem; }
+.dash-clock { text-align: right; display: flex; flex-direction: column; gap: 0.2rem; }
+.dash-clock-value { font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+
+/* Status carries the state in colour as well as words, so a glance is enough. */
+.dash-status {
+  display: inline-block;
+  font-size: 0.7rem;
+  padding: 0.15rem 0.5rem;
+  border: 1px solid var(--border-interactive);
+  border-radius: 2px;
+  color: var(--text-dim);
+}
+.dash-status--funded { color: var(--accent); border-color: var(--accent); }
+.dash-status--blocked { color: #e3b341; border-color: #e3b341; }
+
+/* ─── Checks ─────────────────────────────────────────────────────────────── */
+
+.check-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.check-card-art {
+  aspect-ratio: 1;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  overflow: hidden;
+  background: #000;
+}
+.check-card-art > span { display: block; width: 100%; height: 100%; }
+.check-card-art svg { display: block; width: 100%; height: 100%; }
+.check-card-empty { display: block; width: 100%; height: 100%; background: var(--surface); }
+
+.check-card-meta,
+.check-card-sub {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.4rem;
+  font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.check-card-meta { margin-bottom: -0.2rem; }
+.check-card-id { color: var(--text); }
+.check-card-price { color: var(--text-dim); }
+.check-card-sub { color: var(--text-faint); }
+.check-card-src { color: var(--accent); opacity: 0.75; }
+.check-card--lg .check-card-meta { font-size: 0.8rem; }
+
+/* Enough columns to read the shape of a 54-token bag without scrolling it. */
+.check-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 0.7rem;
+}
+
+.buys-grid {
+  display: grid;
+  grid-template-columns: minmax(200px, 260px) 1fr;
+  gap: 1.5rem;
+  align-items: start;
+}
+.buys-output { position: sticky; top: 1rem; }
+.buys-output-label {
+  display: block;
+  font-size: 0.7rem;
+  color: var(--text-dim);
+  margin-bottom: 0.5rem;
+}
+.buys-output .note { margin-top: 0.6rem; }
+.buys-bag-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.buys-single {
+  display: grid;
+  grid-template-columns: minmax(200px, 260px) 1fr;
+  gap: 1.5rem;
+  align-items: start;
+}
+.buys-single-body .rowset { margin-top: 0.9rem; }
+
+.deposit-preview { margin-top: 0.9rem; }
+
+/* One column on narrow screens: a 260px art column beside a grid stops making
+ * sense long before the viewport does. */
+@media (max-width: 720px) {
+  .buys-grid, .buys-single { grid-template-columns: 1fr; }
+  .buys-output { position: static; }
+  .check-grid { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); }
+}

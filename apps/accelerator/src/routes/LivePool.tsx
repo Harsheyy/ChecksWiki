@@ -1,18 +1,29 @@
 import { useState } from 'react'
 import { useAccelerator } from '../data/useAccelerator'
+import { useLiveMarketSync } from '../data/useChecksData'
 import { formatCountdown, formatEth, formatUnits } from '../data/format'
+import { BlackCheckStatus } from '../components/BlackCheckStatus'
 import { ProgressBar } from '../components/ProgressBar'
-import { AcquisitionPlanPanel } from '../components/AcquisitionPlan'
-import { PredictedOutput } from '../components/PredictedOutput'
+import { WhatItBuys } from '../components/WhatItBuys'
 import { Deposit } from '../components/Deposit'
 import { HolderLedger } from '../components/HolderLedger'
 import { Explainer } from '../components/Explainer'
 
+/**
+ * The dashboard.
+ *
+ * Read top to bottom it answers, in order: what is this for (the Black Check),
+ * what is happening right now (the pool), what is it buying (the checks), how
+ * do I join (deposit), who else is in (the ledger), and how does any of it
+ * work (the rules).
+ */
 export function LivePool() {
   const {
     currentPool, plan, predicted, fundingStatus, requiredWei, windowEndsAt,
-    now, account, headroomWei, poolsRemaining, expire,
+    now, account, headroomWei, poolsRemaining, priceByTokenId, sourceByTokenId, expire,
   } = useAccelerator()
+  useLiveMarketSync()
+
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -30,25 +41,16 @@ export function LivePool() {
 
   if (!currentPool) {
     return (
-      <section className="panel">
-        <h1 className="screen-title">No pool is open</h1>
-        <p className="note">
-          Pools run one at a time. A new one opens the moment the last closes.
-          {poolsRemaining === 0 && ' $BLKCHK supply is exhausted — there will be no more pools.'}
-        </p>
-      </section>
-    )
-  }
-
-  if (!plan) {
-    return (
-      <section className="panel">
-        <h1 className="screen-title">Pool #{currentPool.id}</h1>
-        <p className="note note-warn">
-          Not enough is listed right now to compose a single check, so there is no quote to
-          fund against. The pool waits.
-        </p>
-      </section>
+      <>
+        <BlackCheckStatus />
+        <section className="panel">
+          <h1 className="screen-title">No pool is open</h1>
+          <p className="note">
+            Pools run one at a time. A new one opens the moment the last closes.
+            {poolsRemaining === 0 && ' $BLKCHK supply is exhausted — there will be no more pools.'}
+          </p>
+        </section>
+      </>
     )
   }
 
@@ -60,39 +62,49 @@ export function LivePool() {
 
   return (
     <>
-      <header className="pool-head">
-        <h1 className="screen-title">
-          Pool #{currentPool.id} · {isInactive ? 'WAITING' : 'FUNDING'}
-        </h1>
-        <span className="note">
-          {isInactive
-            ? 'No clock yet — the first deposit starts it'
-            : expirable
-              ? 'Window closed'
-              : `Closes in ${formatCountdown(secondsLeft ?? 0)}`}
-        </span>
-      </header>
+      <BlackCheckStatus />
 
-      {isInactive ? (
-        <section className="panel">
-          <p className="note">
-            This pool is priced but not running. It costs{' '}
-            <strong>{formatEth(plan.quoteWei)} Ξ</strong> to buy the pieces right now, and it
-            asks for <strong>{formatEth(requiredWei ?? 0n)} Ξ</strong> to cover gas and market
-            drift. Nothing is committed until someone deposits — and whoever does starts a
-            72-hour clock for everyone else.
-          </p>
-        </section>
-      ) : (
-        <section className="panel">
+      <section className="panel dash-pool">
+        <div className="dash-pool-head">
+          <div>
+            <h2 className="dash-pool-id">Pool #{currentPool.id}</h2>
+            <span className={`dash-status dash-status--${isInactive ? 'idle' : fundingStatus ?? 'short'}`}>
+              {isInactive
+                ? 'Waiting for the first deposit'
+                : fundingStatus === 'blocked'
+                  ? 'Funded · sweep deferred'
+                  : fundingStatus === 'funded'
+                    ? 'Funded · ready to sweep'
+                    : 'Funding'}
+            </span>
+          </div>
+          <div className="dash-clock">
+            <span className="dash-clock-value">
+              {isInactive ? '—' : expirable ? 'closed' : formatCountdown(secondsLeft ?? 0)}
+            </span>
+            <span className="stat-label">
+              {isInactive ? 'clock starts on first deposit' : 'left in the window'}
+            </span>
+          </div>
+        </div>
+
+        {!isInactive && plan && (
           <ProgressBar
             pool={currentPool}
             plan={plan}
             requiredWei={requiredWei ?? 0n}
             status={fundingStatus ?? 'short'}
           />
-        </section>
-      )}
+        )}
+
+        {isInactive && plan && (
+          <p className="note">
+            Priced but idle. It costs <strong>{formatEth(plan.quoteWei)} Ξ</strong> to buy the
+            pieces right now, and asks <strong>{formatEth(requiredWei ?? 0n)} Ξ</strong> to cover
+            gas and market drift. The first deposit starts a 72-hour clock for everyone.
+          </p>
+        )}
+      </section>
 
       {expirable && (
         <section className="panel">
@@ -109,19 +121,25 @@ export function LivePool() {
           </button>
         </section>
       )}
-
       {error && <p className="note note-warn">{error}</p>}
 
+      {plan ? (
+        <WhatItBuys
+          plan={plan}
+          predicted={predicted}
+          priceByTokenId={priceByTokenId}
+          sourceByTokenId={sourceByTokenId}
+        />
+      ) : (
+        <section className="panel">
+          <p className="note note-warn">
+            Not enough is listed right now to compose a single check, so there is no quote to
+            fund against. The pool waits.
+          </p>
+        </section>
+      )}
+
       {!expirable && <Deposit pool={currentPool} />}
-
-      <AcquisitionPlanPanel
-        plan={plan}
-        steps={predicted?.steps ?? []}
-        merges={predicted?.merges ?? 0}
-        finalTokenId={predicted?.tokenId ?? null}
-      />
-
-      {predicted && <PredictedOutput predicted={predicted} />}
 
       <HolderLedger pool={currentPool} plan={plan} account={account} />
 

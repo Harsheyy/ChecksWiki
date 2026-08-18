@@ -4,14 +4,13 @@ import { composeSteps, mergeCount } from '../data/compose'
 import { surplusWei } from '../data/math'
 import { formatDate, formatEth, formatUnits } from '../data/format'
 import { HolderLedger } from '../components/HolderLedger'
-import { AcquisitionPlanPanel } from '../components/AcquisitionPlan'
-import { PredictedOutput } from '../components/PredictedOutput'
+import { WhatItBuys } from '../components/WhatItBuys'
 
 const pct = (bps: number) => `${(bps / 100).toFixed(0)}%`
 
 export function PoolDetail() {
   const { id } = useParams()
-  const { poolById, account } = useAccelerator()
+  const { poolById, account, priceByTokenId, sourceByTokenId } = useAccelerator()
   const pool = poolById(Number(id))
 
   if (!pool) {
@@ -81,24 +80,21 @@ export function PoolDetail() {
         </dl>
       </section>
 
-      {!refunded && pool.finalTokenId !== null && pool.finalColorIndex !== null && (
-        <PredictedOutput
-          predicted={{
-            tokenId: pool.finalTokenId,
-            colorIndex: pool.finalColorIndex,
-            steps,
-            merges: mergeCount(steps),
-          }}
-          settled
-        />
-      )}
-
       {plan && (
-        <AcquisitionPlanPanel
+        <WhatItBuys
           plan={plan}
-          steps={steps}
-          merges={mergeCount(steps)}
-          finalTokenId={pool.finalTokenId}
+          predicted={
+            pool.finalTokenId === null
+              ? null
+              : {
+                  tokenId: pool.finalTokenId,
+                  colorIndex: pool.finalColorIndex ?? 0,
+                  steps,
+                  merges: mergeCount(steps),
+                }
+          }
+          priceByTokenId={priceByTokenId}
+          sourceByTokenId={sourceByTokenId}
           executed
         />
       )}

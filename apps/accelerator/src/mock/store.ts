@@ -104,7 +104,30 @@ export function hydrateFromDb(): void {
     if (!loaded) return
     state = { ...state, ...loaded }
     listeners.forEach(l => l())
+    // A pool restored in a funded state has nobody about to deposit into it,
+    // so nothing would ever trigger its sweep. Execution is permissionless in
+    // the contract for the same reason: someone has to be able to push it.
+    const current = state.pools.find(p => p.state === 'Active')
+    if (current) {
+      try { store.attemptExecution(current.id) } catch { /* headroom, etc. */ }
+    }
   })
+}
+
+/**
+ * Replace the seeded market with the live listings table.
+ *
+ * With real listings the mock's plan IS the plan: the same tokens, prices and
+ * tier mix the production optimiser would choose, which is what lets the
+ * dashboard show the actual artwork a sweep would buy. Skipped once a pool is
+ * funding, because swapping the market under a live pool would restate what
+ * depositors were shown.
+ */
+export function applyLiveMarket(listings: Market['listings']): void {
+  if (listings.length === 0) return
+  const current = state.pools.find(p => p.state === 'Inactive' || p.state === 'Active')
+  if (current && current.state === 'Active') return
+  set({ market: { listings, fetchedAt: state.nowSeconds }, quotedPlan: null })
 }
 
 function patch(id: number, fn: (p: Pool) => Pool) {

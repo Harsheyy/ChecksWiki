@@ -149,11 +149,13 @@ export function DevStrip() {
       <div className="devstrip-group">
         <span className="devstrip-label">state store</span>
         <span className="devstrip-tag">{store.isShared() ? 'shared' : 'local'}</span>
+        {/* Named for what it does to OTHER people, not what it does to this
+          * tab: in shared mode it drops the row everyone is looking at. */}
         <button
           className="devstrip-btn"
           onClick={() => run(() => { void store.resetShared() })}
         >
-          reset
+          {store.isShared() ? 'wipe shared state' : 'reset'}
         </button>
       </div>
 

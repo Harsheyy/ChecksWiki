@@ -80,6 +80,11 @@ export function useAccelerator() {
         }
       : null
 
+  // Per-token price and venue, for the cards. The plan carries tier subtotals
+  // only, and a grid of checks wants each one's own price.
+  const priceByTokenId = new Map(state.market.listings.map(l => [l.tokenId, l.priceWei]))
+  const sourceByTokenId = new Map(state.market.listings.map(l => [l.tokenId, l.source]))
+
   const headroomWei = BLKCHK_MAX_SUPPLY - state.totalSupplyWei
 
   const positionFor = useCallback(
@@ -140,9 +145,26 @@ export function useAccelerator() {
       state.account !== null &&
       currentPool.holders.some(h => h.address === state.account),
 
+    priceByTokenId,
+    sourceByTokenId,
     headroomWei,
     poolsRemaining: poolsRemainingEver(headroomWei, SINGLE_CHECK_UNITS),
     positionFor: (pool: Pool, address: string | null) => positionFor(pool, address, plan),
+
+    /**
+     * What a deposit of `weiAmount` would be worth if the pool swept right now.
+     *
+     * Computed against the pool AS IT WOULD BE with that deposit added, not as
+     * it is — quoting a share of the current pool would overstate it, since
+     * the depositor's own money dilutes them.
+     */
+    projectedUnitsFor: (weiAmount: bigint): bigint => {
+      if (!plan || !currentPool || weiAmount <= 0n) return 0n
+      const total = currentPool.totalDepositedWei + weiAmount
+      if (total === 0n) return 0n
+      const net = plan.resultingUnits - (plan.resultingUnits * 100n) / 10_000n
+      return (net * weiAmount) / total
+    },
     myPositions,
     ...actions,
   }

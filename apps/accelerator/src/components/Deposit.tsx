@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useAccelerator } from '../data/useAccelerator'
-import { formatEth } from '../data/format'
+import { formatEth, formatUnits } from '../data/format'
 import type { Pool } from '../data/types'
 
 const WEI = 10n ** 18n
@@ -20,7 +20,8 @@ function parseEth(input: string): bigint | null {
  * overshoot refunds pro-rata rather than being rejected.
  */
 export function Deposit({ pool }: { pool: Pool }) {
-  const { deposit, minDepositWei, isExistingHolder, isConnected } = useAccelerator()
+  const { deposit, minDepositWei, isExistingHolder, isConnected, projectedUnitsFor, requiredWei } =
+    useAccelerator()
   const [raw, setRaw] = useState('')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -95,8 +96,28 @@ export function Deposit({ pool }: { pool: Pool }) {
         </p>
       )}
 
+      {/* What the money buys, quoted against the pool as it WOULD be — a share
+        * of the pool as it is now would overstate it, since the deposit
+        * dilutes itself. */}
+      {amount !== null && amount > 0n && !belowMinimum && (
+        <dl className="rowset deposit-preview">
+          <div className="row">
+            <dt>Your share if it sweeps now</dt>
+            <dd>{formatUnits(projectedUnitsFor(amount))} ◆ $BLKCHK</dd>
+          </div>
+          {requiredWei !== null && (
+            <div className="row">
+              <dt>Unspent ETH comes back</dt>
+              <dd>pro-rata, after the sweep</dd>
+            </div>
+          )}
+        </dl>
+      )}
+
       {belowMinimum && (
-        <p className="note note-warn">Below the minimum for a first deposit.</p>
+        <p className="note note-warn">
+          Below the minimum for a first deposit — {formatEth(minDepositWei ?? 0n)} Ξ.
+        </p>
       )}
       {!isConnected && <p className="note note-warn">Connect a wallet to deposit.</p>}
       {error && <p className="note note-warn">{error}</p>}
