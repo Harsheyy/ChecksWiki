@@ -147,7 +147,14 @@ export function DevStrip() {
       </div>
 
       <div className="devstrip-group">
-        <button className="devstrip-btn" onClick={() => run(() => store.reset())}>reset</button>
+        <span className="devstrip-label">state store</span>
+        <span className="devstrip-tag">{store.isShared() ? 'shared' : 'local'}</span>
+        <button
+          className="devstrip-btn"
+          onClick={() => run(() => { void store.resetShared() })}
+        >
+          reset
+        </button>
       </div>
 
       {error && <span className="devstrip-error">{error}</span>}

@@ -1,4 +1,5 @@
 import { BLKCHK_MAX_SUPPLY, SINGLE_CHECK_UNITS, WINDOW_SECONDS } from '../data/constants'
+import { clearState, isDbEnabled, loadState, saveState } from './db'
 import { finalTokenId } from '../data/compose'
 import { cheapestPlan, planIsFillable, type Listing, type Market } from '../data/market'
 import { feeUnitsWithDust, minDepositWei, requiredWei } from '../data/math'
@@ -64,9 +65,46 @@ function initial(): StoreState {
 let state: StoreState = initial()
 const listeners = new Set<() => void>()
 
+/**
+ * Mirror to Supabase when VITE_ACCELERATOR_DB=1, so the mock survives a reload
+ * and two people see the same pool. Debounced because one deposit calls set()
+ * several times, and coalescing keeps that to a single write.
+ *
+ * Fire-and-forget on purpose: persistence is a convenience for reviewing the
+ * mock, and a failed write must never stop the interaction it was recording.
+ * `account` is excluded — your connected wallet is not shared state.
+ */
+let saveTimer: ReturnType<typeof setTimeout> | null = null
+
+function persist() {
+  if (!isDbEnabled()) return
+  if (saveTimer) clearTimeout(saveTimer)
+  saveTimer = setTimeout(() => {
+    // Listed explicitly rather than spread-minus-account, so adding a field to
+    // StoreState is a decision about whether to share it, not an accident.
+    const { pools, market, nowSeconds, blockedPoolId, quotedPlan, totalSupplyWei } = state
+    void saveState({ pools, market, nowSeconds, blockedPoolId, quotedPlan, totalSupplyWei })
+  }, 300)
+}
+
 function set(next: Partial<StoreState>) {
   state = { ...state, ...next }
   listeners.forEach(l => l())
+  persist()
+}
+
+/**
+ * Adopt whatever the shared row holds, once, at startup. Fire-and-forget: the
+ * app renders the seeded state immediately and swaps to the shared one when it
+ * arrives, rather than blocking first paint on a network call.
+ */
+export function hydrateFromDb(): void {
+  if (!isDbEnabled()) return
+  void loadState().then(loaded => {
+    if (!loaded) return
+    state = { ...state, ...loaded }
+    listeners.forEach(l => l())
+  })
 }
 
 function patch(id: number, fn: (p: Pool) => Pool) {
@@ -415,7 +453,19 @@ export const store = {
 
   advanceClock(seconds: number) { set({ nowSeconds: state.nowSeconds + seconds }) },
 
-  reset() { state = initial(); listeners.forEach(l => l()) },
+  reset() {
+    state = initial()
+    listeners.forEach(l => l())
+    persist()
+  },
+
+  /** Drop the shared row as well as the local state. */
+  async resetShared() {
+    await clearState()
+    store.reset()
+  },
+
+  isShared: () => isDbEnabled(),
 }
 
 export type { Listing }
