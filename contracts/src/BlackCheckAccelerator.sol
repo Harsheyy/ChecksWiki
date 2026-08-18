@@ -236,6 +236,7 @@ contract BlackCheckAccelerator is ReentrancyGuard {
     error LadderStalled();
     error CallFailed(uint256 index);
     error BadTarget();
+    error Overspend(uint256 cost, uint256 raised);
 
     constructor(uint256 minDepositWei_) {
         minDepositWei = minDepositWei_;
@@ -318,7 +319,27 @@ contract BlackCheckAccelerator is ReentrancyGuard {
 
         uint256 unitsBefore = BLKCHK.balanceOf(address(this));
 
-        _pools[id].ethSpentWei = _buy(seaportCalls, seaportValues, tokenWorksIds, tokenWorksPrices);
+        /**
+         * A pool may only spend its own money.
+         *
+         * The contract holds every pool's ETH in one balance: deposits for the
+         * pool that is funding, plus surplus and refunds that earlier pools'
+         * depositors have not claimed yet. Claims are pull-based, so those
+         * balances can sit here indefinitely — and nothing about
+         * `address(this).balance` distinguishes them.
+         *
+         * Without this check a pool that raised 6 ETH could fill a 6.7 ETH
+         * plan, paying the difference out of money that belongs to people who
+         * simply had not claimed. It reverted anyway, but only because the
+         * refund arithmetic below underflowed — protection by accident, which
+         * disappears the moment someone reorders these lines. Checked twice:
+         * before, so an unaffordable plan fails without burning gas on fills,
+         * and after, because the declared prices are the caller's claim and
+         * the balance delta is the fact.
+         */
+        _pools[id].ethSpentWei = _spendWithin(
+            _pools[id].totalDepositedWei, seaportCalls, seaportValues, tokenWorksIds, tokenWorksPrices
+        );
         _verifyOwned(tokenIds);
         _acquired[id] = tokenIds;
 
@@ -330,6 +351,28 @@ contract BlackCheckAccelerator is ReentrancyGuard {
         uint256 refund = _reimburseExecutor(_pools[id], gasStart);
         emit Executed(id, msg.sender, _pools[id].ethSpentWei, _pools[id].blkchkMinted, finalId, refund);
         _openNextPool();
+    }
+
+    function _sum(uint256[] calldata values) internal pure returns (uint256 total) {
+        for (uint256 i; i < values.length; i++) total += values[i];
+    }
+
+    /// @dev Buys the plan, refusing to spend more than this pool raised.
+    function _spendWithin(
+        uint256 raised,
+        bytes[] calldata seaportCalls,
+        uint256[] calldata seaportValues,
+        uint256[] calldata tokenWorksIds,
+        uint256[] calldata tokenWorksPrices
+    ) internal returns (uint256 spent) {
+        uint256 planned = _sum(seaportValues) + _sum(tokenWorksPrices);
+        if (planned > raised) revert Overspend(planned, raised);
+
+        spent = _buy(seaportCalls, seaportValues, tokenWorksIds, tokenWorksPrices);
+        // The declared prices are the caller's claim; the balance delta is the
+        // fact. A venue that charged more than it was told to must not be paid
+        // out of another pool's money.
+        if (spent > raised) revert Overspend(spent, raised);
     }
 
     /**

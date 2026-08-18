@@ -294,6 +294,41 @@ contract BlackCheckAcceleratorExecuteTest is Test {
         acc.execute(calls, values, none, none, small);
     }
 
+    /**
+     * A pool may only spend what it raised.
+     *
+     * Every pool's ETH sits in one balance, and claims are pull-based, so an
+     * earlier pool's unclaimed surplus can be here for weeks. This is the case
+     * where a later pool would quietly spend it: a plan that costs more than
+     * the pool holds, with the difference sitting in the contract.
+     *
+     * It reverted before this check existed too — but only because the refund
+     * arithmetic underflowed, which is protection by accident and vanishes the
+     * moment someone reorders those lines.
+     */
+    function test_execute_cannotSpendAnotherPoolsMoney() public {
+        // A neighbouring balance that must not be reachable: simulate an
+        // earlier pool's unclaimed surplus by funding the contract directly.
+        vm.deal(address(acc), 10 ether);
+
+        _fund(1 ether, 1 ether); // 2 ETH raised, against a 0.74859 ETH plan…
+        uint256[] memory bag = _bag();
+        (bytes[] memory calls, uint256[] memory values) = _seaportFillsCostingMoreThan(2 ether);
+        uint256[] memory none = new uint256[](0);
+
+        vm.expectRevert(
+            abi.encodeWithSelector(BlackCheckAccelerator.Overspend.selector, FILL_TOTAL * 4, 2 ether)
+        );
+        acc.execute(calls, values, none, none, bag);
+    }
+
+    /// The same fixture calls, with values inflated past what the pool raised.
+    function _seaportFillsCostingMoreThan(uint256) internal view returns (bytes[] memory, uint256[] memory) {
+        (bytes[] memory calls, uint256[] memory values) = _fills();
+        for (uint256 i; i < values.length; i++) values[i] = values[i] * 4;
+        return (calls, values);
+    }
+
     function test_execute_revertsAfterTheWindow() public {
         _fund(2 ether, 6 ether);
         uint256[] memory bag = _bag();
