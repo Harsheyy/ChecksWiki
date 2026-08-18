@@ -737,7 +737,13 @@
 }
 .rule-title { font-size: 0.85rem; color: var(--text); margin-bottom: 0.25rem; }
 .rule-body { color: var(--text-dim); font-size: 0.78rem; line-height: 1.6; margin: 0; }
-.rules-foot {
+/* Qualified with .explainer, because `.explainer p` is (0,1,1) and a bare
+ * `.rules-foot` is (0,1,0) — it loses on specificity no matter where it sits
+ * in the file. That rule caps prose at a 62ch reading measure, which is right
+ * for the paragraphs it was written for and wrong for this line: it is the
+ * conclusion under a two-column list and has to span both. */
+.explainer .rules-foot {
+  max-width: none;
   margin-top: 1.6rem;
   padding-top: 1.2rem;
   border-top: 1px solid var(--border);
