@@ -41,7 +41,9 @@ Source/
 contracts/lib/forge-std/
 contracts/cache/
 
-# Reroll research — local-only, kept off the public repo
+# Reroll research — local-only. (The repo went private on 2026-08-18, so the
+# original reason for this is gone; it stays ignored until someone decides to
+# bring it in deliberately rather than by deleting a line.)
 apps/reroll/
 contracts/src/RerollHunter.sol
 backend/scripts/_tmp-*.ts

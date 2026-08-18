@@ -9,13 +9,19 @@ A + B → L1a      C + D → L1b
 
 SVG rendering is done entirely client-side via a JS port of `ChecksArt.sol`, producing pixel-identical output to the contract.
 
+The repo also holds the **Black Check Accelerator** — a pool that buys Checks
+together, composites them into one single check, and mints `$BLKCHK` against it.
+Its contract is written and tested but **unaudited and never deployed**; see
+[`contracts/docs/AUDIT-NOTES.md`](contracts/docs/AUDIT-NOTES.md).
+
 ---
 
 ## Features
 
-Three deployed apps: a landing page at checks.wiki, a buy-vs-compose calculator
-at calc.checks.wiki, and the permutation browser at explore.checks.wiki. The
-features below are the browser's unless noted.
+Three deployed apps — a landing page at checks.wiki, a buy-vs-compose calculator
+at calc.checks.wiki, and the permutation browser at explore.checks.wiki — plus
+the accelerator, which runs locally only and has no Vercel project. The features
+below are the browser's unless noted.
 
 - **Landing page** — explains the collection's mechanic (80 checks, halving
   merges, 64 singles sacrificed for the Black Check) and links the tools, with
@@ -31,6 +37,18 @@ features below are the browser's unless noted.
 - **Mint** — purchase all four leaf checks and composite them in one transaction via the ChecksRecipeMinter contract (Token Works)
 - **Infinite torus grid** — seamlessly looping virtualised grid for large result sets
 - **Responsive** — inline filter bar on desktop, collapsible side panel on mobile
+
+### Black Check Accelerator (`apps/accelerator`, not deployed)
+
+- Pools free-form ETH toward the cheapest way to hold one single Check — buying
+  one outright or composing one from smaller pieces, whichever the market makes
+  cheaper that hour
+- Reads the plan from checkmath's own `optimal_combination_no_editions` basket,
+  so the page shows what production would actually buy
+- Renders the exact check the pool will produce, simulated through the real gene
+  function rather than borrowing the surviving token's current artwork
+- Runs against a mock by default; `VITE_CHAIN_MODE=1` points it at the deployed
+  contract on a local mainnet fork
 
 ---
 
@@ -72,7 +90,23 @@ apps/landing/      React + Vite landing page — checks.wiki
     toolArt.tsx                   One animated SVG figure per tool
     useLivePrices.ts              Cheapest single vs. optimal build, over PostgREST
 
-packages/shared/   Supabase client + Footer shared across all three apps
+apps/accelerator/  React + Vite UI (Black Check Accelerator) — local only
+  src/
+    data/useAccelerator.ts        The single data seam: mock store or chain, one shape
+    data/useChainAccelerator.ts   Contract reads and writes (wagmi)
+    data/useSweep.ts              Seaport calldata + vault prices, then execute()
+    data/market.ts                Imports sync-checkmath's DP rather than mirroring it
+    data/compose.ts               The deterministic merge ladder
+    mock/                         Seeded pools, dev strip, optional shared state
+    components/                   PoolCard, PlanViews, Deposit, SweepStatus, CheckCard
+
+contracts/         Foundry — Solidity sources, fork tests, deploy scripts
+  src/BlackCheckAccelerator.sol   Unaudited, undeployed. Start at docs/AUDIT-NOTES.md
+  src/ChecksRecipeMinter.sol      Deployed — see deployments/mainnet.json
+  src/ChecksMarketMinter.sol      Deployed 2026-08-17
+  script/fork-setup.sh            Local mainnet fork + deploy, for trying it for real
+
+packages/shared/   Supabase client + Footer shared across all four apps
                    Import Footer from '@checks-wiki/shared/Footer', not the barrel —
                    the barrel builds a Supabase client at module scope and pulls the
                    whole SDK into any bundle that touches it
@@ -197,7 +231,12 @@ cp apps/works/.env.example apps/works/.env
 npm run dev -w apps/works         # permutation browser  — explore.checks.wiki
 npm run dev -w apps/checkmath     # Buy vs. Compose calc — calc.checks.wiki
 npm run dev -w apps/landing       # landing page         — checks.wiki
+npm run dev -w apps/accelerator   # Black Check Accelerator — local only
 ```
+
+The accelerator runs its mock with no configuration. To point it at the contract
+instead, see *Contracts* below and set `VITE_CHAIN_MODE=1` plus
+`VITE_ACCELERATOR_ADDRESS` in `apps/accelerator/.env`.
 
 ---
 
@@ -206,8 +245,28 @@ npm run dev -w apps/landing       # landing page         — checks.wiki
 | Contract | Address |
 |----------|---------|
 | Checks VV | `0x036721e5a769cc48b3189efbb9cce4471e8a48b1` |
+| Checks Editions | `0x34eebee6942d8def3c125458d1a86e0a897fd6f9` |
+| Black Check | `0x718477C471B335ee0ca29B9f4b95Edd26d2eDE54` |
 | TokenStrategy | `0x2090Dc81F42f6ddD8dEaCE0D3C3339017417b0Dc` |
 | ChecksRecipeMinter | See `contracts/deployments/mainnet.json` |
+| ChecksMarketMinter | See `contracts/deployments/mainnet.json` |
+| **BlackCheckAccelerator** | **not deployed — unaudited** |
+
+### Working on the contracts
+
+```bash
+cd contracts
+forge test                                   # fork-free suites
+forge test --fork-url $MAINNET_RPC_URL       # everything, including real listings
+./script/fork-setup.sh                       # anvil fork + deploy, prints the address
+```
+
+`fork-setup.sh` clears the mainnet bytecode from anvil's default accounts before
+deploying. On a fork those accounts are **not** empty EOAs — all three carry an
+EIP-7702 delegation pointing at a sweeper, so ETH sent to them is forwarded
+straight out. Skip it and payouts appear to vanish: the event fires with the
+right amount, the contract's balance drops, and the recipient's balance does
+not move.
 
 ---
 
