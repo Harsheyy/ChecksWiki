@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useAccelerator } from '../data/useAccelerator'
 import { WINDOW_SECONDS } from '../data/constants'
 import { formatCountdown, formatEth } from '../data/format'
 import { Deposit } from './Deposit'
+import { SweepStatus } from './SweepStatus'
 import { WhatItBuys } from './WhatItBuys'
 import { Tooltip } from './Tooltip'
 import type { Pool } from '../data/types'
@@ -18,11 +19,13 @@ import type { Pool } from '../data/types'
 export function PoolCard({ pool }: { pool: Pool }) {
   const {
     plan, predicted, fundingStatus, requiredWei, windowEndsAt, now,
-    priceByTokenId, sourceByTokenId, expire,
+    priceByTokenId, sourceByTokenId, expire, sweepNow,
   } = useAccelerator()
 
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  /** Which sweep step is running, for the four-step readout. */
+  const [sweepStep, setSweepStep] = useState<number | null>(null)
 
   const isInactive = pool.state === 'Inactive'
   const secondsLeft = windowEndsAt === null ? null : windowEndsAt - now
@@ -32,8 +35,41 @@ export function PoolCard({ pool }: { pool: Pool }) {
 
   const raised = pool.totalDepositedWei
   const target = requiredWei ?? 0n
+  const funded = target > 0n && raised >= target
   const pct = target === 0n ? 0 : Number((raised * 10_000n) / target) / 100
   const overshoot = pct > 100
+
+  /**
+   * A funded pool sweeps itself. Execution is permissionless in the contract
+   * precisely so it does not wait for a privileged caller, and the page is as
+   * good a caller as any — without this, reaching the target through a dev
+   * jump (or a rehydrated pool) leaves it funded and idle forever, which then
+   * expires into a refund for a pool that had the money.
+   */
+  useEffect(() => {
+    if (pool.state !== 'Active' || !funded || expirable || fundingStatus === 'blocked') return
+
+    // Walked one step at a time rather than settled instantly. On chain these
+    // are four phases of a single transaction that takes real seconds; landing
+    // straight on the result would tell nobody what the pool just did with
+    // their money.
+    let cancelled = false
+    const STEP_MS = 700
+
+    async function sweep() {
+      for (let step = 0; step < 4; step++) {
+        if (cancelled) return
+        setSweepStep(step)
+        await new Promise(resolve => setTimeout(resolve, STEP_MS))
+      }
+      if (cancelled) return
+      await sweepNow(pool.id)
+      if (!cancelled) setSweepStep(null)
+    }
+
+    void sweep()
+    return () => { cancelled = true }
+  }, [pool.id, pool.state, funded, expirable, fundingStatus, sweepNow])
 
   async function onExpire() {
     setError(null)
@@ -126,14 +162,26 @@ export function PoolCard({ pool }: { pool: Pool }) {
 
       {expirable ? (
         <div className="pool-card-expired">
+          {/* A pool that hit its target and still expired did NOT fail to
+            * fund — saying so would be false on the face of the same card
+            * that shows 100%. It reached the money and never got a clean
+            * sweep, which is a different story and a rarer one. */}
           <p className="note">
-            The window closed without the pool funding. Anyone can settle it, and every deposit is
-            returned in full — no fee is charged on a pool that never swept.
+            {funded
+              ? 'The window closed with the pool funded but never swept — its plan could not be filled in time. Anyone can settle it now, and every deposit is returned in full.'
+              : 'The window closed before the pool reached its target. Anyone can settle it, and every deposit is returned in full — no fee is charged on a pool that never swept.'}
           </p>
           <button className="btn" disabled={pending} onClick={() => { void onExpire() }}>
             {pending ? 'Settling…' : 'Refund the pool'}
           </button>
         </div>
+      ) : funded && plan ? (
+        <SweepStatus
+          status={fundingStatus ?? 'funded'}
+          plan={plan}
+          merges={predicted?.merges ?? 0}
+          activeStep={sweepStep}
+        />
       ) : (
         <Deposit pool={pool} />
       )}

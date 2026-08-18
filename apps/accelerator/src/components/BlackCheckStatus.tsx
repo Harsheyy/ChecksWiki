@@ -50,9 +50,7 @@ export function BlackCheckStatus() {
         <div className="progress-fill" style={{ width: `${Math.min(pct, 100)}%` }} />
       </div>
       <p className="note">
-        {loading
-          ? ' '
-          : `${CHECKS_FOR_BLACK_CHECK - checksHeld} single checks to go. When the last one lands the Black Check is created and $BLKCHK is fully minted — there is no more after that.`}
+        {loading ? ' ' : `${CHECKS_FOR_BLACK_CHECK - checksHeld} single checks till the first black check.`}
       </p>
     </section>
   )

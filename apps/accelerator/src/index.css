@@ -686,3 +686,51 @@
 .rule-title { font-size: 0.85rem; color: var(--text); margin-bottom: 0.25rem; }
 .rule-body { color: var(--text-dim); font-size: 0.78rem; line-height: 1.6; margin: 0; }
 .rules-foot { margin-top: 1.4rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+
+/* ─── Sweep ──────────────────────────────────────────────────────────────── */
+
+.sweep {
+  padding: 1rem;
+  background: var(--bg);
+  border: 1px solid var(--accent);
+  border-radius: 2px;
+}
+.sweep--blocked { border-color: #e3b341; }
+.sweep-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.8rem;
+}
+.sweep-title { font-size: 0.85rem; color: var(--accent); }
+.sweep--blocked .sweep-title { color: #e3b341; }
+
+.sweep-steps {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0 0 0.8rem;
+  padding: 0;
+  list-style: none;
+  font-size: 0.75rem;
+  color: var(--text-dim);
+}
+.sweep-step { display: flex; align-items: center; gap: 0.55rem; }
+.sweep-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: none;
+}
+.sweep--blocked .sweep-dot { background: #e3b341; }
+.sweep-step--done { color: var(--text-faint); }
+.sweep-step--current { color: var(--text); }
+.sweep-step .sweep-dot { opacity: 0.35; transition: opacity 200ms var(--ease-out); }
+.sweep-step--done .sweep-dot,
+.sweep-step--current .sweep-dot { opacity: 1; }
+/* The running step pulses, so a four-item list reads as progress rather than
+ * a static checklist. */
+.sweep-step--current .sweep-dot { animation: sweep-pulse 1s ease-in-out infinite; }
+@keyframes sweep-pulse { 50% { opacity: 0.3; } }
+.sweep-tick { color: var(--accent); font-size: 0.7rem; }

@@ -210,6 +210,18 @@ function windowEnds(p: Pool): number {
   return (p.activatedAt ?? 0) + WINDOW_SECONDS
 }
 
+/**
+ * The plan a fresh pool starts on: production's cheaper basket, not whatever
+ * the last pool happened to be showing. Without this a pool that closed while
+ * someone was previewing the other route would hand that route to its
+ * successor, which nobody chose.
+ */
+function defaultPlan(): AcquisitionPlan | null {
+  const { single, ladder } = state.routeOptions
+  if (single && ladder) return single.quoteWei <= ladder.quoteWei ? single : ladder
+  return single ?? ladder ?? null
+}
+
 /** The pool that replaces one that just closed, so the product continues. */
 function succeed(closedId: number): Pool {
   return inactivePool(Math.max(...state.pools.map(p => p.id), closedId) + 1)
@@ -327,7 +339,7 @@ export const store = {
 
     set({
       blockedPoolId: null,
-      quotedPlan: null,
+      quotedPlan: defaultPlan(),
       totalSupplyWei: state.totalSupplyWei + SINGLE_CHECK_UNITS,
       pools: [
         ...state.pools.map(x =>
@@ -363,7 +375,7 @@ export const store = {
     const closingPlan = cheapestPlan(state.market)
     set({
       blockedPoolId: null,
-      quotedPlan: null,
+      quotedPlan: defaultPlan(),
       pools: [
         ...state.pools.map(x =>
           x.id !== id

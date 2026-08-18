@@ -33,6 +33,7 @@ function asAction<A extends unknown[]>(fn: (...args: A) => void) {
 
 const actions = {
   deposit: asAction((id: number, weiAmount: bigint) => store.deposit(id, weiAmount)),
+  sweepNow: asAction((id: number) => store.attemptExecution(id)),
   claim: asAction((id: number) => store.claim(id)),
   expire: asAction((id: number) => store.expire(id)),
 }
