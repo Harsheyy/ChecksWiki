@@ -90,9 +90,18 @@ function planFrom(items: { tier: Tier; tokenIds: number[]; subtotalWei: bigint }
 const singlePlan = (quoteWei: bigint, tokenId: number) =>
   planFrom([{ tier: 1, tokenIds: [tokenId], subtotalWei: quoteWei }])
 
-const ladderPlan = (quoteWei: bigint, seedId: number) =>
+/**
+ * A composed plan whose surviving token is a REAL single check.
+ *
+ * The survivor is the lowest id in the bag, and the settled-pool view renders
+ * that token's current artwork — so if the id belongs to an 80-check on
+ * mainnet, the page shows eighty glyphs under the word "single". Passing a
+ * genuine single id as `survivorId` keeps the mock's history honest about what
+ * it claims to have produced.
+ */
+const ladderPlan = (quoteWei: bigint, seedId: number, survivorId: number) =>
   planFrom([
-    { tier: 80, tokenIds: range(seedId, 48), subtotalWei: (quoteWei * 60n) / 100n },
+    { tier: 80, tokenIds: [survivorId, ...range(seedId, 47)], subtotalWei: (quoteWei * 60n) / 100n },
     { tier: 40, tokenIds: range(seedId + 100, 4), subtotalWei: (quoteWei * 25n) / 100n },
     { tier: 20, tokenIds: range(seedId + 200, 2), subtotalWei: quoteWei - (quoteWei * 85n) / 100n },
   ])
@@ -157,7 +166,7 @@ export function mockColorIndex(tokenId: number): number {
 export function seedPools(): Pool[] {
   const p1 = distributed(
     1,
-    singlePlan(7n * ETH + 210_000_000_000_000_000n, 4079),
+    singlePlan(7n * ETH + 210_000_000_000_000_000n, 1),
     7_180_000_000_000_000_000n,
     holders(3n * ETH, 2n * ETH, 1n * ETH + ETH / 2n, ETH, ETH / 2n),
     SEED_NOW - 62 * DAY,
@@ -165,7 +174,7 @@ export function seedPools(): Pool[] {
 
   const p2 = distributed(
     2,
-    singlePlan(7n * ETH + 40_000_000_000_000_000n, 3311),
+    singlePlan(7n * ETH + 40_000_000_000_000_000n, 14),
     6_990_000_000_000_000_000n,
     holders(4n * ETH, 2n * ETH, 1n * ETH, ETH / 2n),
     SEED_NOW - 48 * DAY,
@@ -173,7 +182,7 @@ export function seedPools(): Pool[] {
 
   const p3 = distributed(
     3,
-    ladderPlan(17n * ETH + 900_000_000_000_000_000n, 300),
+    ladderPlan(17n * ETH + 900_000_000_000_000_000n, 300, 9),
     17_640_000_000_000_000_000n,
     holders(6n * ETH, 5n * ETH, 4n * ETH, 3n * ETH, 1n * ETH),
     SEED_NOW - 35 * DAY,
@@ -207,7 +216,7 @@ export function seedPools(): Pool[] {
 
   const p5 = distributed(
     5,
-    singlePlan(6n * ETH + 940_000_000_000_000_000n, 2870),
+    singlePlan(6n * ETH + 940_000_000_000_000_000n, 21),
     6_910_000_000_000_000_000n,
     holders(3n * ETH, 2n * ETH, 2n * ETH, ETH),
     SEED_NOW - 17 * DAY,
@@ -215,7 +224,7 @@ export function seedPools(): Pool[] {
 
   const p6 = distributed(
     6,
-    ladderPlan(15n * ETH + 900_000_000_000_000_000n, 700),
+    ladderPlan(15n * ETH + 900_000_000_000_000_000n, 700, 13),
     15_640_000_000_000_000_000n,
     holders(5n * ETH, 4n * ETH, 4n * ETH, 2n * ETH, 1n * ETH),
     SEED_NOW - 6 * DAY,

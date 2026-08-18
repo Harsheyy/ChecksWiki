@@ -4,7 +4,7 @@ import { composeSteps, mergeCount } from '../data/compose'
 import { surplusWei } from '../data/math'
 import { formatDate, formatEth, formatUnits } from '../data/format'
 import { HolderLedger } from '../components/HolderLedger'
-import { PlanArt, PlanBag } from '../components/PlanViews'
+import { PlanArt } from '../components/PlanViews'
 
 const pct = (bps: number) => `${(bps / 100).toFixed(0)}%`
 
@@ -82,6 +82,14 @@ export function PoolDetail() {
 
       {plan && (
         <section className="panel pool-card">
+          <div className="panel-head">
+            <h2>The check it sent</h2>
+            <span className="note">
+              {plan.route === 'BuySingle'
+                ? 'Bought outright'
+                : `Composed from ${plan.items.reduce((n, i) => n + i.tokenIds.length, 0)} checks`}
+            </span>
+          </div>
           <div className="pool-hero pool-hero--settled">
             <PlanArt
               plan={plan}
@@ -98,7 +106,6 @@ export function PoolDetail() {
               executed
             />
           </div>
-          <PlanBag plan={plan} predicted={null} executed />
         </section>
       )}
 

@@ -68,11 +68,21 @@ export function PlanArt({ plan, predicted, executed = false }: PlanProps) {
   const boughtId = plan.items[0]?.tokenIds[0]
   const outputId = single ? boughtId : predicted?.tokenId ?? null
 
-  const svgs = useCheckSvgs(single && boughtId !== undefined ? [boughtId] : [])
-  // Simulated for a ladder — the surviving token's art today is a different
-  // check from the single it becomes. Bought outright, it is already itself.
-  const composed = usePredictedCheck(single ? [] : predicted?.steps ?? [], single ? null : outputId)
-  const art = single ? svgs.get(boughtId) : composed.svg ?? undefined
+  /**
+   * Where the artwork comes from depends on whether this already happened.
+   *
+   * For a live plan the ladder is simulated: the surviving token is a 40-check
+   * today and renders as one, but the pool will turn it into a single.
+   *
+   * For a settled pool it is read from the chain instead. The merges are done,
+   * so that token IS the single now — and simulating would be worse than
+   * redundant, because half the bag was burned and its structs may no longer
+   * be there to simulate from.
+   */
+  const stored = single || executed
+  const svgs = useCheckSvgs(stored && outputId !== null ? [outputId] : [])
+  const composed = usePredictedCheck(stored ? [] : predicted?.steps ?? [], stored ? null : outputId)
+  const art = stored ? (outputId === null ? undefined : svgs.get(outputId)) : composed.svg ?? undefined
 
   const tokens = plan.items.reduce((n, i) => n + i.tokenIds.length, 0)
 
@@ -89,7 +99,10 @@ export function PlanArt({ plan, predicted, executed = false }: PlanProps) {
         <span className="plan-art-id">#{outputId ?? '—'}</span>
         <span className="plan-art-meta">
           single
-          {!single && ` · ${predicted?.merges ?? 0} merges from ${tokens} checks`}
+          {/* Settled pools say how it was acquired rather than listing what it
+            * was made from: half of those tokens no longer exist. */}
+          {executed && (single ? ' · bought outright' : ` · composed from ${tokens} checks`)}
+          {!executed && !single && ` · ${predicted?.merges ?? 0} merges from ${tokens} checks`}
           {!single && (
             <Tooltip label="How the composition works">
               These {tokens} checks merge in pairs, tier by tier: two 80s make a 40, two 40s make
@@ -105,7 +118,7 @@ export function PlanArt({ plan, predicted, executed = false }: PlanProps) {
             Tracks the plan: if a listing is taken, the bag changes and so does this check.
           </span>
         )}
-        {composed.unavailable && !single && (
+        {composed.unavailable && !stored && (
           <span className="note note-warn">
             Can't render the result — a token in this bag has no stored artwork, and a partial
             simulation would show a check the pool will not produce.
