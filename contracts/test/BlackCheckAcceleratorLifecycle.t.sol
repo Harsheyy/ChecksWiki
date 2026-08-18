@@ -27,13 +27,28 @@ contract BlackCheckAcceleratorLifecycleTest is Test {
 
     address constant CHECKS = 0x036721e5A769Cc48B3189EFbb9ccE4471E8A48B1;
 
+    uint256 preExistingWei;
+
     function setUp() public {
         // The constructor approves BlackCheck on the Checks contract, which
         // would need a fork. Give the address code so the call has something to
         // land on, then stub the one method the constructor uses.
+        // makeAddr's addresses are not guaranteed empty when this suite is run
+        // against a fork: alice's collides with a deployed forwarder that
+        // passes received ETH straight on, which would make a correct refund
+        // look like a lost one.
+        vm.etch(alice, "");
+        vm.etch(bob, "");
+        vm.etch(carol, "");
+
         vm.etch(CHECKS, hex"60006000fd");
         vm.mockCall(CHECKS, abi.encodeWithSignature("setApprovalForAll(address,bool)"), "");
         acc = new BlackCheckAccelerator(MIN_DEPOSIT);
+
+        // Not assumed to be zero: run against a fork, the deterministic deploy
+        // address already holds real mainnet ETH. The contract's accounting is
+        // deltas, so that balance is left alone rather than paid out.
+        preExistingWei = address(acc).balance;
     }
 
     function _deposit(address who, uint256 amount) internal {
@@ -149,7 +164,7 @@ contract BlackCheckAcceleratorLifecycleTest is Test {
         // exactly what it took.
         assertEq(alice.balance, 1 ether);
         assertEq(bob.balance, 3 ether);
-        assertEq(address(acc).balance, 0, "nothing may be stranded in a refund");
+        assertEq(address(acc).balance, preExistingWei, "no deposited ETH may be stranded in a refund");
     }
 
     function test_refusesToPayTwice() public {

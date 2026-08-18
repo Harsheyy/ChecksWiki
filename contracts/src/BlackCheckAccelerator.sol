@@ -356,7 +356,24 @@ contract BlackCheckAccelerator is ReentrancyGuard {
      */
     function _verifyOwned(uint256[] calldata tokenIds) internal view {
         for (uint256 i; i < tokenIds.length; i++) {
-            if (CHECKS.ownerOf(tokenIds[i]) != address(this)) revert NotOwned(tokenIds[i]);
+            if (!_ownedHere(tokenIds[i])) revert NotOwned(tokenIds[i]);
+        }
+    }
+
+    /**
+     * @dev Whether this contract holds `tokenId` right now.
+     *
+     * `ownerOf` REVERTS with ERC721__InvalidToken for a burned or nonexistent
+     * token rather than returning the zero address — and by the second rung of
+     * the ladder most of the bag has been burned by merges. Calling it bare
+     * would therefore revert the entire sweep. The catch turns "no such token"
+     * into the boolean the callers actually want.
+     */
+    function _ownedHere(uint256 tokenId) internal view returns (bool) {
+        try CHECKS.ownerOf(tokenId) returns (address owner) {
+            return owner == address(this);
+        } catch {
+            return false;
         }
     }
 
@@ -449,7 +466,9 @@ contract BlackCheckAccelerator is ReentrancyGuard {
         uint256 n;
         uint256[] memory buf = new uint256[](ids.length);
         for (uint256 i; i < ids.length; i++) {
-            if (CHECKS.ownerOf(ids[i]) != address(this)) continue; // burned by a merge
+            // Burned by a merge on an earlier rung — see _ownedHere for why
+            // this cannot be a bare ownerOf call.
+            if (!_ownedHere(ids[i])) continue;
             if (CHECKS.getCheck(ids[i]).stored.divisorIndex != divisor) continue;
             buf[n++] = ids[i];
         }
