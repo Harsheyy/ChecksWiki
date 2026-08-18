@@ -112,8 +112,19 @@ library SafeUnits {
     }
 }
 
+/**
+ * @dev `sellTargetNFT` takes ONE argument, with the price sent as `value`.
+ *
+ * Etherscan's write tab renders a synthetic `payableAmount (ether)` field above
+ * a payable function's real inputs, and transcribing that as a parameter yields
+ * a two-arg selector (0x7d7e5e66) that does not exist on the deployed
+ * implementation — every call using it reverts. The live proxy's implementation
+ * carries 0x24abf962 = sellTargetNFT(uint256). This contract had the two-arg
+ * form until a fork test against the real vault caught it.
+ */
 interface ITokenStrategy {
-    function sellTargetNFT(uint256 price, uint256 tokenId) external payable;
+    function nftForSale(uint256 tokenId) external view returns (uint256);
+    function sellTargetNFT(uint256 tokenId) external payable;
 }
 
 contract BlackCheckAccelerator is ReentrancyGuard {
@@ -341,9 +352,7 @@ contract BlackCheckAccelerator is ReentrancyGuard {
             if (!ok) revert CallFailed(i);
         }
         for (uint256 i; i < tokenWorksIds.length; i++) {
-            TOKEN_STRATEGY.sellTargetNFT{value: tokenWorksPrices[i]}(
-                tokenWorksPrices[i], tokenWorksIds[i]
-            );
+            TOKEN_STRATEGY.sellTargetNFT{value: tokenWorksPrices[i]}(tokenWorksIds[i]);
         }
 
         spent = balanceBefore - address(this).balance;
