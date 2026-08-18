@@ -867,3 +867,77 @@
 .row-selectable:focus-within td,
 .row-selectable:focus-within th { background: var(--surface-raised); }
 .row-selectable:hover .row-link { color: var(--accent); border-bottom-color: var(--accent); }
+
+/* ─── Wallet ─────────────────────────────────────────────────────────────── */
+
+/* Matches the control on explore.checks.wiki so the two sites feel like one
+ * product, carrying this app's two actions rather than that one's. */
+.nav-wallet-wrap { position: relative; flex-shrink: 0; }
+.nav-wallet {
+  background: transparent;
+  border: 1px solid var(--border-interactive);
+  border-radius: 3px;
+  color: var(--text-dim);
+  font-family: inherit;
+  font-size: 0.75rem;
+  padding: 0.3rem 0.75rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.nav-wallet:hover { border-color: var(--border-strong); color: var(--text); }
+.nav-wallet-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 150px;
+  background: var(--surface-raised);
+  border: 1px solid var(--border-interactive);
+  border-radius: 5px;
+  z-index: 300;
+  overflow: hidden;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+.nav-wallet-menu-item {
+  display: block;
+  width: 100%;
+  text-align: right;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-dim);
+  font-family: inherit;
+  font-size: 0.82rem;
+  padding: 0.65rem 0.9rem;
+  cursor: pointer;
+}
+.nav-wallet-menu-item:last-child { border-bottom: none; }
+.nav-wallet-menu-item:hover { background: var(--surface); color: var(--text); }
+.nav-wallet-menu-item--danger:hover { color: #f77; }
+
+/* ─── Unclaimed ──────────────────────────────────────────────────────────── */
+
+/* Accent border, because this is the only panel on the site that is asking for
+ * an action rather than reporting one. */
+.unclaimed { border-color: var(--accent); }
+.unclaimed-total {
+  font-size: 1.4rem;
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 1rem;
+}
+.unclaimed-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.unclaimed-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.6rem 0;
+  border-top: 1px solid var(--border);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+.unclaimed-pool { min-width: 5rem; }
+.unclaimed-amount { color: var(--text); }
+.unclaimed-row .btn { margin-left: auto; }
+@media (max-width: 560px) {
+  .unclaimed-row { flex-wrap: wrap; gap: 0.4rem 0.8rem; }
+  .unclaimed-row .btn { margin-left: 0; flex: 1 1 100%; }
+}

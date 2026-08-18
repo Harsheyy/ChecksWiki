@@ -1,5 +1,6 @@
 import { Link, useNavigate } from 'react-router'
 import { useAccelerator } from '../data/useAccelerator'
+import { UnclaimedBanner } from '../components/UnclaimedBanner'
 import { formatDate, formatEth, formatUnits } from '../data/format'
 
 const pct = (bps: number) => `${(bps / 100).toFixed(0)}%`
@@ -18,16 +19,22 @@ export function History() {
 
   if (pastPools.length === 0) {
     return (
-      <section className="panel">
-        <h1 className="screen-title">History</h1>
-        <p className="note">No pool has settled yet.</p>
-      </section>
+      <>
+        <UnclaimedBanner />
+        <section className="panel">
+          <h1 className="screen-title">History</h1>
+          <p className="note">No pool has settled yet.</p>
+        </section>
+      </>
     )
   }
 
   return (
     <>
       <h1 className="screen-title">History · {pastPools.length} settled pools</h1>
+      {/* Above the table: an unclaimed balance is the one thing on this page
+        * that needs acting on, and it was previously only visible on /me. */}
+      <UnclaimedBanner />
       <section className="panel">
         <div className="table-scroll">
           <table className="ledger">
