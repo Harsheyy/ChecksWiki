@@ -38,76 +38,93 @@ export function PoolDetail() {
         <span className="note">{formatDate(pool.closedAt)}</span>
       </header>
 
-      <section className="panel">
-        <dl className="rowset">
-          <div className="row">
-            <dt>Goal at close</dt>
-            <dd>{pool.goalAtCloseWei === null ? '—' : `${formatEth(pool.goalAtCloseWei)} ETH`}</dd>
-          </div>
-          <div className="row"><dt>Raised</dt><dd>{formatEth(pool.totalDepositedWei)} ETH</dd></div>
-          <div className="row">
-            <dt>Peak funding</dt>
-            <dd>{pool.peakFundingBps > 0 ? pct(pool.peakFundingBps) : '—'}</dd>
-          </div>
-
-          {refunded ? (
-            <>
-              <div className="row"><dt>Outcome</dt><dd>Refunded in full</dd></div>
-              <div className="row">
-                <dt>Reason</dt>
-                <dd>The funding window closed before the pool could afford its plan</dd>
+      {/* One card: the check on the left, what it cost on the right. They were
+        * two panels, which put a settlement report above the thing it settles
+        * and made the reader hold the numbers in their head while scrolling to
+        * the picture. A refunded pool bought nothing, so it keeps the stats
+        * alone rather than framing an empty space where a check would go. */}
+      <section className="panel pool-card">
+        <div className="pool-hero">
+          {plan && (
+            <div>
+              <div className="panel-head">
+                <h2>The check it sent</h2>
+                <span className="note">
+                  {plan.route === 'BuySingle'
+                    ? 'Bought outright'
+                    : `Composed from ${plan.items.reduce((n, i) => n + i.tokenIds.length, 0)} checks`}
+                </span>
               </div>
-              <div className="row"><dt>Fee charged</dt><dd>None</dd></div>
-            </>
-          ) : (
-            <>
-              <div className="row"><dt>Actually spent</dt><dd>{formatEth(pool.ethSpentWei)} ETH</dd></div>
-              <div className="row">
-                <dt>Refunded to holders</dt>
-                <dd>{formatEth(surplusWei(pool))} ETH</dd>
-              </div>
-              <div className="row"><dt>$BLKCHK minted</dt><dd>{formatUnits(pool.blkchkMinted)} $BLKCHK</dd></div>
-              <div className="row">
-                <dt>Service fee (1%)</dt>
-                <dd>{formatUnits(pool.feeUnits)} $BLKCHK</dd>
-              </div>
-              <div className="row">
-                <dt>Merges</dt>
-                <dd>{steps.length > 0 ? `${mergeCount(steps)} across ${steps.length} rungs` : 'None — bought outright'}</dd>
-              </div>
-            </>
+              <PlanArt
+                plan={plan}
+                predicted={
+                  pool.finalTokenId === null
+                    ? null
+                    : {
+                        tokenId: pool.finalTokenId,
+                        colorIndex: pool.finalColorIndex ?? 0,
+                        steps,
+                        merges: mergeCount(steps),
+                      }
+                }
+                executed
+              />
+            </div>
           )}
-        </dl>
-      </section>
 
-      {plan && (
-        <section className="panel pool-card">
-          <div className="panel-head">
-            <h2>The check it sent</h2>
-            <span className="note">
-              {plan.route === 'BuySingle'
-                ? 'Bought outright'
-                : `Composed from ${plan.items.reduce((n, i) => n + i.tokenIds.length, 0)} checks`}
-            </span>
+          <div className="pool-state">
+            <div className="panel-head">
+              <h2>{refunded ? 'What happened' : 'What it cost'}</h2>
+            </div>
+            <dl className="rowset">
+              <div className="row">
+                <dt>Goal at close</dt>
+                <dd>{pool.goalAtCloseWei === null ? '—' : `${formatEth(pool.goalAtCloseWei)} ETH`}</dd>
+              </div>
+              <div className="row"><dt>Raised</dt><dd>{formatEth(pool.totalDepositedWei)} ETH</dd></div>
+              <div className="row">
+                <dt>Peak funding</dt>
+                <dd>{pool.peakFundingBps > 0 ? pct(pool.peakFundingBps) : '—'}</dd>
+              </div>
+
+              {refunded ? (
+                <>
+                  <div className="row"><dt>Outcome</dt><dd>Refunded in full</dd></div>
+                  <div className="row">
+                    <dt>Reason</dt>
+                    <dd>The window closed before the pool could afford its plan</dd>
+                  </div>
+                  <div className="row"><dt>Fee charged</dt><dd>None</dd></div>
+                </>
+              ) : (
+                <>
+                  <div className="row"><dt>Spent</dt><dd>{formatEth(pool.ethSpentWei)} ETH</dd></div>
+                  <div className="row">
+                    <dt>Refunded to holders</dt>
+                    <dd>{formatEth(surplusWei(pool))} ETH</dd>
+                  </div>
+                  <div className="row">
+                    <dt>$BLKCHK minted</dt>
+                    <dd>{formatUnits(pool.blkchkMinted)} $BLKCHK</dd>
+                  </div>
+                  <div className="row">
+                    <dt>Service fee (1%)</dt>
+                    <dd>{formatUnits(pool.feeUnits)} $BLKCHK</dd>
+                  </div>
+                  <div className="row">
+                    <dt>Merges</dt>
+                    <dd>
+                      {steps.length > 0
+                        ? `${mergeCount(steps)} across ${steps.length} rungs`
+                        : 'None — bought outright'}
+                    </dd>
+                  </div>
+                </>
+              )}
+            </dl>
           </div>
-          <div className="pool-hero pool-hero--settled">
-            <PlanArt
-              plan={plan}
-              predicted={
-                pool.finalTokenId === null
-                  ? null
-                  : {
-                      tokenId: pool.finalTokenId,
-                      colorIndex: pool.finalColorIndex ?? 0,
-                      steps,
-                      merges: mergeCount(steps),
-                    }
-              }
-              executed
-            />
-          </div>
-        </section>
-      )}
+        </div>
+      </section>
 
       <HolderLedger pool={pool} plan={plan} account={account} />
 

@@ -815,6 +815,10 @@
   align-items: start;
 }
 .pool-hero--settled { grid-template-columns: minmax(0, 1fr); }
+/* With one child — a refunded pool, which bought nothing — the hero collapses
+ * to a single column instead of holding an empty half. */
+.pool-hero > .pool-state:only-child { grid-column: 1 / -1; max-width: 520px; }
+.pool-state .panel-head { margin-bottom: 0.9rem; }
 
 .plan-art { margin: 0; }
 .plan-art-frame { max-width: 460px; }
