@@ -501,7 +501,8 @@
 }
 .check-card-meta { margin-bottom: -0.2rem; }
 .check-card-id { color: var(--text); }
-.check-card-price { color: var(--text-dim); }
+/* Price is the primary line on a card now, so it takes the primary colour. */
+.check-card-price { color: var(--text); }
 .check-card-sub { color: var(--text-dim); }
 .check-card-src { color: var(--accent); opacity: 0.75; }
 .check-card--lg .check-card-meta { font-size: 0.8rem; }
@@ -555,7 +556,17 @@
 /* Two real routes from the same snapshot, side by side. The cost sits inside
  * the control because the comparison IS the decision — a toggle that hid the
  * numbers would make you click to find out. */
-.route-toggle { display: flex; gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: 2px; }
+.route-toggle {
+  display: flex;
+  /* fit-content, or the flex-column caption stretches it the full width of the
+   * artwork and it reads as an empty third segment. */
+  width: fit-content;
+  gap: 1px;
+  margin-top: 0.2rem;
+  background: var(--border);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+}
 .route-option {
   display: flex;
   align-items: baseline;
@@ -719,10 +730,23 @@
 
 /* ─── Rules ──────────────────────────────────────────────────────────────── */
 
-.rules { display: grid; gap: 1.1rem; }
+.rules {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 1.1rem 2.5rem;
+}
 .rule-title { font-size: 0.85rem; color: var(--text); margin-bottom: 0.25rem; }
 .rule-body { color: var(--text-dim); font-size: 0.78rem; line-height: 1.6; margin: 0; }
-.rules-foot { margin-top: 1.4rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+.rules-foot {
+  margin-top: 1.6rem;
+  padding-top: 1.2rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.85rem;
+  color: var(--text);
+}
+
+/* The check mark standing in for the $BLKCHK unit, in place of a ◆. */
+.unit-mark { vertical-align: -2px; margin-right: 0.3rem; border-radius: 2px; }
 
 /* ─── Sweep ──────────────────────────────────────────────────────────────── */
 

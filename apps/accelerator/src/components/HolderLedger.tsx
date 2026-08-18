@@ -38,7 +38,7 @@ export function HolderLedger({
         <h2>Depositors</h2>
         <span className="note">
           {pool.holders.length} {pool.holders.length === 1 ? 'position' : 'positions'} ·{' '}
-          {formatEth(totals.depositedWei)} Ξ in
+          {formatEth(totals.depositedWei)} ETH in
         </span>
       </div>
 
@@ -59,7 +59,7 @@ export function HolderLedger({
                   {formatAddress(h.address, h.ens)}
                   {h.address === account && <span className="you-tag">you</span>}
                 </td>
-                <td className="num">{formatEth(h.depositedWei)} Ξ</td>
+                <td className="num">{formatEth(h.depositedWei)} ETH</td>
                 <td className="num">{pct(sharePpm(pool, h.depositedWei))}</td>
                 <td className="num">
                   {formatUnits(
@@ -78,7 +78,7 @@ export function HolderLedger({
           <tfoot>
             <tr>
               <td>Total</td>
-              <td className="num">{formatEth(totals.depositedWei)} Ξ</td>
+              <td className="num">{formatEth(totals.depositedWei)} ETH</td>
               <td className="num">{pct(totals.sharePpm)}</td>
               <td className="num">{formatUnits(totals.units)}</td>
             </tr>
@@ -88,7 +88,7 @@ export function HolderLedger({
 
       <p className="note">
         {pool.state === 'Distributed'
-          ? `Net of the 1% service fee — ${formatUnits(pool.feeUnits)} ◆ went to the fee recipient.`
+          ? `Net of the 1% service fee — ${formatUnits(pool.feeUnits)} $BLKCHK went to the fee recipient.`
           : 'Projections are net of the 1% service fee, taken in $BLKCHK. A refunding pool charges nothing and returns every deposit whole.'}
       </p>
     </section>

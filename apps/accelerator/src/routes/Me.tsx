@@ -61,8 +61,8 @@ export function Me() {
       <section className="panel">
         <dl className="rowset">
           <div className="row"><dt>Pools joined</dt><dd>{lifetime.pools}</dd></div>
-          <div className="row"><dt>$BLKCHK earned</dt><dd>{formatUnits(lifetime.units)} ◆</dd></div>
-          <div className="row"><dt>ETH refunded</dt><dd>{formatEth(lifetime.refunded)} Ξ</dd></div>
+          <div className="row"><dt>$BLKCHK earned</dt><dd>{formatUnits(lifetime.units)} $BLKCHK</dd></div>
+          <div className="row"><dt>ETH refunded</dt><dd>{formatEth(lifetime.refunded)} ETH</dd></div>
         </dl>
       </section>
 
@@ -75,27 +75,27 @@ export function Me() {
                 <Link to={pool.closedAt ? `/history/${pool.id}` : '/'}>Pool #{pool.id}</Link>
                 {' · '}{pool.state.toUpperCase()}
               </h2>
-              <span className="value">{formatEth(pos.depositedWei, 4)} Ξ in</span>
+              <span className="value">{formatEth(pos.depositedWei, 4)} ETH in</span>
             </div>
 
             <dl className="rowset">
-              <div className="row"><dt>Deposited</dt><dd>{formatEth(pos.depositedWei, 4)} Ξ</dd></div>
+              <div className="row"><dt>Deposited</dt><dd>{formatEth(pos.depositedWei, 4)} ETH</dd></div>
               {pool.state !== 'Refunding' && (
                 <div className="row">
                   <dt>{pool.state === 'Distributed' ? '$BLKCHK (net of fee)' : 'Projected $BLKCHK'}</dt>
-                  <dd>{formatUnits(pos.unitsWei)} ◆</dd>
+                  <dd>{formatUnits(pos.unitsWei)} $BLKCHK</dd>
                 </div>
               )}
               {pos.claimableEthWei > 0n && (
                 <div className="row">
                   <dt>{pool.state === 'Refunding' ? 'Refund due' : 'ETH refund due'}</dt>
-                  <dd>{formatEth(pos.claimableEthWei, 4)} Ξ</dd>
+                  <dd>{formatEth(pos.claimableEthWei, 4)} ETH</dd>
                 </div>
               )}
               {pos.claimedEthWei > 0n && (
                 <div className="row">
                   <dt>ETH refunded</dt>
-                  <dd>{formatEth(pos.claimedEthWei, 4)} Ξ</dd>
+                  <dd>{formatEth(pos.claimedEthWei, 4)} ETH</dd>
                 </div>
               )}
             </dl>

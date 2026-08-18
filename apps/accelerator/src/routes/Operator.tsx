@@ -44,8 +44,8 @@ export function Operator() {
               <dt>Funding status</dt>
               <dd>{fundingStatus ?? '—'}{blocked && ' (sweep deferred)'}</dd>
             </div>
-            <div className="row"><dt>Raised</dt><dd>{formatEth(currentPool.totalDepositedWei)} Ξ</dd></div>
-            <div className="row"><dt>Target</dt><dd>{requiredWei === null ? '—' : `${formatEth(requiredWei)} Ξ`}</dd></div>
+            <div className="row"><dt>Raised</dt><dd>{formatEth(currentPool.totalDepositedWei)} ETH</dd></div>
+            <div className="row"><dt>Target</dt><dd>{requiredWei === null ? '—' : `${formatEth(requiredWei)} ETH`}</dd></div>
             <div className="row"><dt>Progress</dt><dd>{(fundingBps / 100).toFixed(2)}%</dd></div>
             <div className="row"><dt>Peak</dt><dd>{(currentPool.peakFundingBps / 100).toFixed(0)}%</dd></div>
             <div className="row">
@@ -55,7 +55,7 @@ export function Operator() {
             <div className="row"><dt>Holders</dt><dd>{currentPool.holders.length}</dd></div>
             <div className="row">
               <dt>Minimum first deposit</dt>
-              <dd>{minDepositWei === null ? '—' : `${formatEth(minDepositWei, 4)} Ξ`}</dd>
+              <dd>{minDepositWei === null ? '—' : `${formatEth(minDepositWei, 4)} ETH`}</dd>
             </div>
           </dl>
         )}
@@ -70,7 +70,7 @@ export function Operator() {
         ) : (
           <dl className="rowset">
             <div className="row"><dt>Route</dt><dd>{plan.route}</dd></div>
-            <div className="row"><dt>Quote</dt><dd>{formatEth(plan.quoteWei)} Ξ</dd></div>
+            <div className="row"><dt>Quote</dt><dd>{formatEth(plan.quoteWei)} ETH</dd></div>
             <div className="row"><dt>Buffer</dt><dd>{plan.bufferBps / 100}%</dd></div>
             <div className="row">
               <dt>Tokens</dt>
@@ -85,7 +85,7 @@ export function Operator() {
       <section className="panel">
         <div className="panel-head"><h2>Supply</h2></div>
         <dl className="rowset">
-          <div className="row"><dt>Unminted $BLKCHK</dt><dd>{formatUnits(headroomWei)} ◆</dd></div>
+          <div className="row"><dt>Unminted $BLKCHK</dt><dd>{formatUnits(headroomWei)} $BLKCHK</dd></div>
           <div className="row"><dt>Pools remaining, ever</dt><dd>{poolsRemaining}</dd></div>
         </dl>
       </section>

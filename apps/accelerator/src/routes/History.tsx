@@ -52,9 +52,9 @@ export function History() {
                     </th>
                     <td>{p.closedAt ? formatDate(p.closedAt) : '—'}</td>
                     <td className="num">
-                      {p.goalAtCloseWei === null ? '—' : `${formatEth(p.goalAtCloseWei)} Ξ`}
+                      {p.goalAtCloseWei === null ? '—' : `${formatEth(p.goalAtCloseWei)} ETH`}
                     </td>
-                    <td className="num">{formatEth(p.totalDepositedWei)} Ξ</td>
+                    <td className="num">{formatEth(p.totalDepositedWei)} ETH</td>
                     <td className="num">{p.peakFundingBps > 0 ? pct(p.peakFundingBps) : '—'}</td>
                     <td className="num">{refunded ? '—' : formatUnits(p.blkchkMinted)}</td>
                     <td className="num">{p.holders.length}</td>

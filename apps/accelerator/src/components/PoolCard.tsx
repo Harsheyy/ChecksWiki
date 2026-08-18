@@ -134,10 +134,10 @@ export function PoolCard({ pool }: { pool: Pool }) {
           <div className="progress">
             <div className="progress-head">
               <span className="label">Raised</span>
-              <span className="value">{formatEth(raised)} Ξ</span>
+              <span className="value">{formatEth(raised)} ETH</span>
               <span className="progress-spacer" />
               <span className="label">Target</span>
-              <span className="value">{formatEth(target)} Ξ</span>
+              <span className="value">{formatEth(target)} ETH</span>
             </div>
             <div className={`progress-track${isInactive ? ' progress-track--idle' : ''}`}>
               <div
@@ -162,7 +162,7 @@ export function PoolCard({ pool }: { pool: Pool }) {
               </span>
               {plan && (
                 <span className="note">
-                  {formatEth(plan.quoteWei)} Ξ quote + {plan.bufferBps / 100}%
+                  {formatEth(plan.quoteWei)} ETH quote + {plan.bufferBps / 100}%
                 </span>
               )}
             </div>

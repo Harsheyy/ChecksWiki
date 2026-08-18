@@ -62,7 +62,7 @@ export function Deposit({ pool }: { pool: Pool }) {
             value={raw}
             onChange={e => setRaw(e.target.value)}
           />
-          <span className="label">Ξ</span>
+          <span className="label">ETH</span>
         </label>
 
         <button
@@ -77,7 +77,7 @@ export function Deposit({ pool }: { pool: Pool }) {
       <div className="deposit-meta">
         {projected !== null && !belowMinimum ? (
           <span className="deposit-projection">
-            ≈ {formatUnits(projected)} ◆ $BLKCHK
+            ≈ {formatUnits(projected)} $BLKCHK
             <Tooltip label="About this projection">
               Your share of the mint if the pool swept right now, net of the 1% fee. It is quoted
               against the pool including your deposit — your own money dilutes you — and it falls
@@ -94,7 +94,7 @@ export function Deposit({ pool }: { pool: Pool }) {
 
         {!isExistingHolder && minDepositWei !== null && (
           <span className="note">
-            min {formatEth(minDepositWei, 3)} Ξ
+            min {formatEth(minDepositWei, 3)} ETH
             <Tooltip label="About the minimum">
               A first deposit must be at least 1% of the target, which keeps the depositor list to
               a size the payout can iterate over. It moves with the quote, so leave headroom — an
@@ -106,7 +106,7 @@ export function Deposit({ pool }: { pool: Pool }) {
 
       {belowMinimum && (
         <p className="note note-warn">
-          Below the minimum for a first deposit — {formatEth(minDepositWei ?? 0n, 3)} Ξ.
+          Below the minimum for a first deposit — {formatEth(minDepositWei ?? 0n, 3)} ETH.
         </p>
       )}
       {!isConnected && <p className="note note-warn">Connect a wallet to deposit.</p>}

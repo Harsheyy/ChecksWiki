@@ -42,9 +42,9 @@ export function PoolDetail() {
         <dl className="rowset">
           <div className="row">
             <dt>Goal at close</dt>
-            <dd>{pool.goalAtCloseWei === null ? '—' : `${formatEth(pool.goalAtCloseWei)} Ξ`}</dd>
+            <dd>{pool.goalAtCloseWei === null ? '—' : `${formatEth(pool.goalAtCloseWei)} ETH`}</dd>
           </div>
-          <div className="row"><dt>Raised</dt><dd>{formatEth(pool.totalDepositedWei)} Ξ</dd></div>
+          <div className="row"><dt>Raised</dt><dd>{formatEth(pool.totalDepositedWei)} ETH</dd></div>
           <div className="row">
             <dt>Peak funding</dt>
             <dd>{pool.peakFundingBps > 0 ? pct(pool.peakFundingBps) : '—'}</dd>
@@ -61,15 +61,15 @@ export function PoolDetail() {
             </>
           ) : (
             <>
-              <div className="row"><dt>Actually spent</dt><dd>{formatEth(pool.ethSpentWei)} Ξ</dd></div>
+              <div className="row"><dt>Actually spent</dt><dd>{formatEth(pool.ethSpentWei)} ETH</dd></div>
               <div className="row">
                 <dt>Refunded to holders</dt>
-                <dd>{formatEth(surplusWei(pool))} Ξ</dd>
+                <dd>{formatEth(surplusWei(pool))} ETH</dd>
               </div>
-              <div className="row"><dt>$BLKCHK minted</dt><dd>{formatUnits(pool.blkchkMinted)} ◆</dd></div>
+              <div className="row"><dt>$BLKCHK minted</dt><dd>{formatUnits(pool.blkchkMinted)} $BLKCHK</dd></div>
               <div className="row">
                 <dt>Service fee (1%)</dt>
-                <dd>{formatUnits(pool.feeUnits)} ◆</dd>
+                <dd>{formatUnits(pool.feeUnits)} $BLKCHK</dd>
               </div>
               <div className="row">
                 <dt>Merges</dt>

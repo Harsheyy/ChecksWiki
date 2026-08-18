@@ -5,7 +5,7 @@ import { useAccelerator, type PredictedOutput } from '../data/useAccelerator'
 import { CheckCard } from './CheckCard'
 import { Tooltip } from './Tooltip'
 import { formatEth } from '../data/format'
-import type { AcquisitionPlan, Tier } from '../data/types'
+import type { AcquisitionPlan } from '../data/types'
 
 /**
  * The plan, split into the two halves the composite-led layout needs: the
@@ -20,6 +20,46 @@ interface PlanProps {
   plan: AcquisitionPlan
   predicted: PredictedOutput | null
   executed?: boolean
+}
+
+
+/**
+ * Switch between the two real routes from the same checkmath row.
+ *
+ * Lives in the hero caption rather than the bag header, because the bag does
+ * not exist when the pool is buying a single and the control still has to be
+ * reachable from there.
+ */
+function RouteToggle({ activeRoute }: { activeRoute: AcquisitionPlan['route'] }) {
+  const { routeOptions, setRouteView, currentPool } = useAccelerator()
+
+  const canToggle =
+    currentPool?.state !== 'Active' && routeOptions.single !== null && routeOptions.ladder !== null
+  if (!canToggle) return null
+
+  const cheaper =
+    routeOptions.single!.quoteWei <= routeOptions.ladder!.quoteWei ? 'BuySingle' : 'CompositeLadder'
+
+  return (
+    <div className="route-toggle" role="group" aria-label="Acquisition route">
+      {(['BuySingle', 'CompositeLadder'] as const).map(route => {
+        const option = route === 'BuySingle' ? routeOptions.single : routeOptions.ladder
+        return (
+          <button
+            key={route}
+            type="button"
+            className="route-option"
+            aria-pressed={activeRoute === route}
+            onClick={() => setRouteView(route)}
+          >
+            {route === 'BuySingle' ? 'Buy one' : 'Compose one'}
+            <span className="route-option-cost">{formatEth(option!.quoteWei, 2)} ETH</span>
+            {cheaper === route && <span className="route-option-flag">cheaper</span>}
+          </button>
+        )
+      })}
+    </div>
+  )
 }
 
 /** The produced check, at size. */
@@ -59,6 +99,7 @@ export function PlanArt({ plan, predicted, executed = false }: PlanProps) {
             </Tooltip>
           )}
         </span>
+        {!executed && <RouteToggle activeRoute={plan.route} />}
         {!executed && !single && (
           <span className="note">
             Tracks the plan: if a listing is taken, the bag changes and so does this check.
@@ -75,15 +116,19 @@ export function PlanArt({ plan, predicted, executed = false }: PlanProps) {
   )
 }
 
-/** Everything being bought, as a dense strip under the hero. */
+/**
+ * Everything being bought, as a dense strip under the hero.
+ *
+ * Renders nothing at all for a single purchase: the hero above is that check
+ * at full size, and a section header over one thumbnail of the same token is
+ * noise. The route toggle moves to the hero caption in that case.
+ */
 export function PlanBag({ plan, executed = false }: PlanProps) {
-  const { routeOptions, setRouteView, currentPool, priceByTokenId, sourceByTokenId } =
-    useAccelerator()
+  const { priceByTokenId, sourceByTokenId } = useAccelerator()
   const [expanded, setExpanded] = useState(false)
 
   const tokenIds = plan.items.flatMap(i => i.tokenIds)
   const svgs = useCheckSvgs(tokenIds)
-  const tierOf = (id: number): Tier => plan.items.find(i => i.tokenIds.includes(id))?.tier ?? 80
 
   // Cheapest first, matching how the optimiser reads its own basket. Sorting
   // by id would order the list by nothing anyone is deciding on.
@@ -93,64 +138,22 @@ export function PlanBag({ plan, executed = false }: PlanProps) {
   const PREVIEW = 18
   const shown = expanded ? sorted : sorted.slice(0, PREVIEW)
 
-  const canToggle =
-    !executed &&
-    currentPool?.state !== 'Active' &&
-    routeOptions.single !== null &&
-    routeOptions.ladder !== null
-
-  const cheaper =
-    routeOptions.single && routeOptions.ladder
-      ? routeOptions.single.quoteWei <= routeOptions.ladder.quoteWei
-        ? 'BuySingle'
-        : 'CompositeLadder'
-      : null
+  if (plan.route === 'BuySingle') return null
 
   return (
     <div className="plan-bag">
       <div className="plan-bag-head">
-        <h3 className="plan-bag-title">
-          {plan.route === 'BuySingle'
-            ? executed ? 'Bought outright' : 'Buying outright'
-            : executed ? 'Checks bought' : 'Checks to buy'}
-        </h3>
-
-        {canToggle && (
-          <div className="route-toggle" role="group" aria-label="Acquisition route">
-            {(['BuySingle', 'CompositeLadder'] as const).map(route => {
-              const option = route === 'BuySingle' ? routeOptions.single : routeOptions.ladder
-              return (
-                <button
-                  key={route}
-                  type="button"
-                  className="route-option"
-                  aria-pressed={plan.route === route}
-                  onClick={() => setRouteView(route)}
-                >
-                  {route === 'BuySingle' ? 'Buy one' : 'Compose one'}
-                  <span className="route-option-cost">{formatEth(option!.quoteWei, 2)} Ξ</span>
-                  {cheaper === route && <span className="route-option-flag">cheaper</span>}
-                </button>
-              )
-            })}
-          </div>
-        )}
-
+        <h3 className="plan-bag-title">{executed ? 'Checks bought' : 'Checks to buy'}</h3>
         <span className="plan-bag-total">
-          {tokenIds.length} {tokenIds.length === 1 ? 'check' : 'checks'} ·{' '}
-          {formatEth(plan.quoteWei)} Ξ
+          {tokenIds.length} checks · {formatEth(plan.quoteWei)} ETH
         </span>
       </div>
 
-      {/* No strip for a single: the hero above IS that check, at size. A
-        * lone 68px thumbnail of the same token reads as a mistake. */}
-      {plan.route === 'BuySingle' ? null : (
       <ul className="check-grid check-grid--strip">
         {shown.map(tokenId => (
           <li key={tokenId}>
             <CheckCard
               tokenId={tokenId}
-              tier={tierOf(tokenId)}
               svg={svgs.get(tokenId)}
               priceWei={priceByTokenId.get(tokenId)}
               source={sourceByTokenId.get(tokenId)}
@@ -158,7 +161,6 @@ export function PlanBag({ plan, executed = false }: PlanProps) {
           </li>
         ))}
       </ul>
-      )}
 
       {sorted.length > PREVIEW && (
         <button

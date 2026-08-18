@@ -22,7 +22,7 @@ export function BlackCheckStatus() {
         <img src="/checks-icon.svg" alt="" className="hero-icon" width={40} height={40} />
         <h1 className="hero-title">Black Check Accelerator</h1>
         <p className="hero-tagline">
-          Pool ETH, buy checks, compose one — 64 of them make the Black Check.
+          Pool ETH, buy and compose single checks, and mint $BLKCHK.
         </p>
       </header>
 
@@ -33,7 +33,10 @@ export function BlackCheckStatus() {
         </div>
         <div className="stat">
           <span className="stat-value">{loading ? '—' : formatUnits(mintedWei, 6)}</span>
-          <span className="stat-label">◆ $BLKCHK minted</span>
+          <span className="stat-label">
+            <img src="/checks-icon.svg" alt="" className="unit-mark" width={12} height={12} />
+            $BLKCHK minted
+          </span>
         </div>
         <div className="stat">
           <span className="stat-value">
