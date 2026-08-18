@@ -19,6 +19,16 @@ const BLACK_CHECK = '0x718477C471B335ee0ca29B9f4b95Edd26d2eDE54'
 /** Single checks the Black Check contract needs before it can be created. */
 export const CHECKS_FOR_BLACK_CHECK = 64
 
+/**
+ * Holders of $BLKCHK.
+ *
+ * A constant, read from Etherscan on 2026-08-18. The token's holder count is
+ * not in our database and this app has no RPC connection, so there is nowhere
+ * to derive it from — it will go stale, and the tooltip beside it says so.
+ * Replace with a chain read or an indexed column when either exists.
+ */
+export const BLKCHK_HOLDERS = 130
+
 export interface BlackCheckStatus {
   /** Single checks the contract holds right now. */
   checksHeld: number

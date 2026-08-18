@@ -552,3 +552,137 @@
 .route-option[aria-pressed='true'] { background: var(--surface-raised); color: var(--text); }
 .route-option-cost { font-variant-numeric: tabular-nums; }
 .route-option-flag { color: var(--accent); font-size: 0.62rem; }
+
+/* ─── Hero ───────────────────────────────────────────────────────────────── */
+
+.hero-head { text-align: center; margin-bottom: 1.75rem; }
+.hero-icon { display: block; margin: 0 auto 0.75rem; }
+.hero-title { font-size: 1.75rem; font-weight: 400; letter-spacing: 0.02em; }
+.hero-tagline { color: var(--text-dim); margin-top: 0.4rem; font-size: 0.85rem; }
+
+/* ─── Tooltip ────────────────────────────────────────────────────────────── */
+
+.tip { position: relative; display: inline-block; margin-left: 0.35rem; }
+.tip-trigger {
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 1px solid var(--border-interactive);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-faint);
+  font-family: inherit;
+  font-size: 0.6rem;
+  line-height: 1;
+  cursor: help;
+  vertical-align: middle;
+}
+.tip-trigger:hover, .tip-trigger:focus-visible { color: var(--text); border-color: var(--text-dim); }
+.tip-body {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  width: max-content;
+  max-width: 280px;
+  padding: 0.55rem 0.7rem;
+  background: var(--surface-raised, #1a1a1a);
+  border: 1px solid var(--border-strong, var(--border-interactive));
+  border-radius: 2px;
+  color: var(--text-dim);
+  font-size: 0.7rem;
+  line-height: 1.5;
+  text-align: left;
+  white-space: normal;
+}
+
+/* ─── Pool card ──────────────────────────────────────────────────────────── */
+
+/* One card: state, progress, the way in, then the plan. Deposit sits above the
+ * artwork because nobody scrolls past sixty checks to find the control they
+ * came for. */
+.pool-card > * + * { margin-top: 1.25rem; }
+.pool-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.pool-card-expired { display: flex; flex-direction: column; gap: 0.75rem; align-items: flex-start; }
+
+/* An idle track still shows the target — the number people decide against. */
+.progress-track--idle { opacity: 0.4; }
+
+.deposit { padding: 1rem; background: var(--bg); border: 1px solid var(--border); border-radius: 2px; }
+.deposit-row { display: flex; align-items: stretch; gap: 0.75rem; }
+.deposit-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 0.6rem;
+  font-size: 0.72rem;
+}
+.deposit-projection { color: var(--accent); font-variant-numeric: tabular-nums; }
+
+/* ─── What it buys ───────────────────────────────────────────────────────── */
+
+.buys-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.9rem;
+}
+.buys-title { font-size: 0.95rem; font-weight: 400; }
+
+/* The composite keeps its grid: a single check cropped to its glyph stops
+ * reading as a Check. */
+.composite-frame {
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  overflow: hidden;
+  background: #000;
+}
+.composite-frame > span { display: block; }
+.composite-frame svg { display: block; width: 100%; height: auto; }
+.composite-id {
+  margin-top: 0.45rem;
+  font-size: 0.72rem;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.buys-expand { margin-top: 0.9rem; width: 100%; }
+
+/* ─── Depositors ─────────────────────────────────────────────────────────── */
+
+.ledger--roomy { border-collapse: separate; border-spacing: 0; }
+.ledger--roomy th,
+.ledger--roomy td { padding: 0.6rem 0.9rem; }
+.ledger--roomy th:first-child,
+.ledger--roomy td:first-child { padding-left: 0; }
+.ledger--roomy th:last-child,
+.ledger--roomy td:last-child { padding-right: 0; }
+.ledger--roomy thead th {
+  border-bottom: 1px solid var(--border);
+  color: var(--text-dim);
+  font-weight: 400;
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.ledger--roomy tbody tr + tr td { border-top: 1px solid var(--border); }
+.ledger--roomy tfoot td {
+  border-top: 1px solid var(--border-interactive);
+  color: var(--text-dim);
+}
+.ledger .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* ─── Rules ──────────────────────────────────────────────────────────────── */
+
+.rules { display: grid; gap: 1.1rem; }
+.rule-title { font-size: 0.85rem; color: var(--text); margin-bottom: 0.25rem; }
+.rule-body { color: var(--text-dim); font-size: 0.78rem; line-height: 1.6; margin: 0; }
+.rules-foot { margin-top: 1.4rem; padding-top: 1rem; border-top: 1px solid var(--border); }

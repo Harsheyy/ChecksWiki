@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useAccelerator } from '../data/useAccelerator'
 import { formatEth, formatUnits } from '../data/format'
+import { Tooltip } from './Tooltip'
 import type { Pool } from '../data/types'
 
 const WEI = 10n ** 18n
@@ -15,12 +16,16 @@ function parseEth(input: string): bigint | null {
 }
 
 /**
- * Free-form ETH, replacing the fixed ticket stepper. Shares are wei
- * contributed, so any amount is a valid position and there is no maximum —
- * overshoot refunds pro-rata rather than being rejected.
+ * Free-form ETH. Shares are wei contributed, so any amount is a valid position
+ * and there is no maximum — overshoot refunds pro-rata rather than being
+ * rejected.
+ *
+ * The explanation that used to sit under the field is behind tooltips now. It
+ * was three paragraphs of caveat between the input and everything below it,
+ * and caveats are what you read second.
  */
 export function Deposit({ pool }: { pool: Pool }) {
-  const { deposit, minDepositWei, isExistingHolder, isConnected, projectedUnitsFor, requiredWei } =
+  const { deposit, minDepositWei, isExistingHolder, isConnected, projectedUnitsFor } =
     useAccelerator()
   const [raw, setRaw] = useState('')
   const [pending, setPending] = useState(false)
@@ -29,6 +34,7 @@ export function Deposit({ pool }: { pool: Pool }) {
   const amount = parseEth(raw)
   const belowMinimum =
     !isExistingHolder && minDepositWei !== null && amount !== null && amount < minDepositWei
+  const projected = amount !== null && amount > 0n ? projectedUnitsFor(amount) : null
 
   async function onDeposit() {
     if (amount === null || amount <= 0n) return
@@ -45,28 +51,16 @@ export function Deposit({ pool }: { pool: Pool }) {
   }
 
   return (
-    <section className="panel buy">
-      <div className="panel-head">
-        <h2>{pool.state === 'Inactive' ? 'Start this pool' : 'Deposit'}</h2>
-      </div>
-
-      {pool.state === 'Inactive' && (
-        <p className="note">
-          Nothing is running yet. The first deposit starts the 72-hour clock — after that the
-          pool either funds and sweeps, or refunds everyone in full.
-        </p>
-      )}
-
-      <div className="buy-action">
+    <div className="deposit">
+      <div className="deposit-row">
         <label className="buy-count">
-          <span className="label">Amount</span>
+          <span className="label">Deposit</span>
           <input
             className="buy-input"
             inputMode="decimal"
             placeholder="0.0"
             value={raw}
             onChange={e => setRaw(e.target.value)}
-            aria-describedby="deposit-minimum"
           />
           <span className="label">Ξ</span>
         </label>
@@ -80,47 +74,43 @@ export function Deposit({ pool }: { pool: Pool }) {
         </button>
       </div>
 
-      {/* The minimum only applies to the deposit that opens a position, and it
-        * floats with the quote — so it is quoted with headroom rather than
-        * pre-filled, and hidden entirely from holders it cannot apply to. */}
-      {!isExistingHolder && minDepositWei !== null && (
-        <p className="note" id="deposit-minimum">
-          First deposit must be at least <strong>{formatEth(minDepositWei)} Ξ</strong> (1% of the
-          target). That figure moves with the market, so leave a little headroom — a deposit
-          sized against an older quote can be refused.
-        </p>
-      )}
-      {isExistingHolder && (
-        <p className="note" id="deposit-minimum">
-          You already hold a position, so no minimum applies — top up by any amount.
-        </p>
-      )}
+      <div className="deposit-meta">
+        {projected !== null && !belowMinimum ? (
+          <span className="deposit-projection">
+            ≈ {formatUnits(projected)} ◆ $BLKCHK
+            <Tooltip label="About this projection">
+              Your share of the mint if the pool swept right now, net of the 1% fee. It is quoted
+              against the pool including your deposit — your own money dilutes you — and it falls
+              as others join. Unspent ETH comes back pro-rata on top.
+            </Tooltip>
+          </span>
+        ) : (
+          <span className="note">
+            {pool.state === 'Inactive'
+              ? 'The first deposit starts the 72-hour clock'
+              : 'Any amount. Your share is the share of the pool you put in'}
+          </span>
+        )}
 
-      {/* What the money buys, quoted against the pool as it WOULD be — a share
-        * of the pool as it is now would overstate it, since the deposit
-        * dilutes itself. */}
-      {amount !== null && amount > 0n && !belowMinimum && (
-        <dl className="rowset deposit-preview">
-          <div className="row">
-            <dt>Your share if it sweeps now</dt>
-            <dd>{formatUnits(projectedUnitsFor(amount))} ◆ $BLKCHK</dd>
-          </div>
-          {requiredWei !== null && (
-            <div className="row">
-              <dt>Unspent ETH comes back</dt>
-              <dd>pro-rata, after the sweep</dd>
-            </div>
-          )}
-        </dl>
-      )}
+        {!isExistingHolder && minDepositWei !== null && (
+          <span className="note">
+            min {formatEth(minDepositWei, 3)} Ξ
+            <Tooltip label="About the minimum">
+              A first deposit must be at least 1% of the target, which keeps the depositor list to
+              a size the payout can iterate over. It moves with the quote, so leave headroom — an
+              amount sized against an older quote can be refused. Top-ups have no minimum.
+            </Tooltip>
+          </span>
+        )}
+      </div>
 
       {belowMinimum && (
         <p className="note note-warn">
-          Below the minimum for a first deposit — {formatEth(minDepositWei ?? 0n)} Ξ.
+          Below the minimum for a first deposit — {formatEth(minDepositWei ?? 0n, 3)} Ξ.
         </p>
       )}
       {!isConnected && <p className="note note-warn">Connect a wallet to deposit.</p>}
       {error && <p className="note note-warn">{error}</p>}
-    </section>
+    </div>
   )
 }

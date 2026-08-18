@@ -1,11 +1,9 @@
 import { useEffect, useState } from 'react'
 import { supabase, hasSupabase } from '@checks-wiki/shared'
 import {
-  contentViewBox,
   fromJSON,
   generateSVGJS,
   simulateCompositeJS,
-  withViewBox,
   type CheckStruct,
   type CheckStructJSON,
 } from '@checks-wiki/shared/checksArt'
@@ -95,11 +93,9 @@ export function usePredictedCheck(steps: ComposeStep[], finalTokenId: number | n
 
         const result = live.get(finalTokenId)
         if (!result) throw new Error('the ladder did not end on the expected token')
-        setState({
-          svg: withViewBox(generateSVGJS(result, virtualMap), contentViewBox(result)),
-          loading: false,
-          unavailable: false,
-        })
+        // Full 680x680 viewBox, grid included: a single check cropped to its
+        // own glyph loses the frame that makes it read as a Check at all.
+        setState({ svg: generateSVGJS(result, virtualMap), loading: false, unavailable: false })
       } catch {
         setState({ svg: null, loading: false, unavailable: true })
       }

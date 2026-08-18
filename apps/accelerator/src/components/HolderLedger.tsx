@@ -26,7 +26,7 @@ export function HolderLedger({
   if (pool.holders.length === 0) {
     return (
       <section className="panel">
-        <div className="panel-head"><h2>Holders</h2></div>
+        <div className="panel-head"><h2>Depositors</h2></div>
         <p className="note">No deposits yet. The first one starts the clock.</p>
       </section>
     )
@@ -35,18 +35,21 @@ export function HolderLedger({
   return (
     <section className="panel">
       <div className="panel-head">
-        <h2>Holders</h2>
-        <span className="note">{pool.holders.length} positions</span>
+        <h2>Depositors</h2>
+        <span className="note">
+          {pool.holders.length} {pool.holders.length === 1 ? 'position' : 'positions'} ·{' '}
+          {formatEth(totals.depositedWei)} Ξ in
+        </span>
       </div>
 
       <div className="table-scroll">
-        <table className="ledger">
+        <table className="ledger ledger--roomy">
           <thead>
             <tr>
               <th>Wallet</th>
-              <th>Deposited</th>
-              <th>Share</th>
-              <th>{settled ? '$BLKCHK' : 'Projected $BLKCHK'}</th>
+              <th className="num">Deposited</th>
+              <th className="num">Share</th>
+              <th className="num">{settled ? '$BLKCHK' : 'Projected $BLKCHK'}</th>
             </tr>
           </thead>
           <tbody>
@@ -56,9 +59,9 @@ export function HolderLedger({
                   {formatAddress(h.address, h.ens)}
                   {h.address === account && <span className="you-tag">you</span>}
                 </td>
-                <td>{formatEth(h.depositedWei)} Ξ</td>
-                <td>{pct(sharePpm(pool, h.depositedWei))}</td>
-                <td>
+                <td className="num">{formatEth(h.depositedWei)} Ξ</td>
+                <td className="num">{pct(sharePpm(pool, h.depositedWei))}</td>
+                <td className="num">
                   {formatUnits(
                     pool.state === 'Distributed'
                       ? claimableUnits(pool, h.depositedWei)
@@ -75,9 +78,9 @@ export function HolderLedger({
           <tfoot>
             <tr>
               <td>Total</td>
-              <td>{formatEth(totals.depositedWei)} Ξ</td>
-              <td>{pct(totals.sharePpm)}</td>
-              <td>{formatUnits(totals.units)}</td>
+              <td className="num">{formatEth(totals.depositedWei)} Ξ</td>
+              <td className="num">{pct(totals.sharePpm)}</td>
+              <td className="num">{formatUnits(totals.units)}</td>
             </tr>
           </tfoot>
         </table>

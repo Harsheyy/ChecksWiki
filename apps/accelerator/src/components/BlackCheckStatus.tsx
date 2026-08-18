@@ -1,36 +1,33 @@
-import { CHECKS_FOR_BLACK_CHECK, useBlackCheckStatus } from '../data/useChecksData'
-import { useAccelerator } from '../data/useAccelerator'
+import { BLKCHK_HOLDERS, CHECKS_FOR_BLACK_CHECK, useBlackCheckStatus } from '../data/useChecksData'
 import { formatUnits } from '../data/format'
+import { Tooltip } from './Tooltip'
 
 /**
- * The thing everything else is in service of, at the top of the page.
+ * What the whole product is in service of.
  *
- * A Black Check exists when 64 single checks have been burned into one. That
+ * A Black Check exists once 64 single checks have been burned into one. That
  * is the number worth leading with — every pool below moves it by one, and
  * without it the page is a funding widget with no stated purpose.
  *
- * These figures are real: they come from what the Black Check contract
- * actually holds on mainnet, not from the mock.
+ * These figures are mainnet, not mock.
  */
 export function BlackCheckStatus() {
   const { checksHeld, mintedWei, loading } = useBlackCheckStatus()
-  const { myPositions, pools } = useAccelerator()
-
   const pct = (checksHeld / CHECKS_FOR_BLACK_CHECK) * 100
-  const depositors = new Set(pools.flatMap(p => p.holders.map(h => h.address))).size
 
   return (
     <section className="panel dash-hero">
-      <div className="panel-head">
-        <h2>The Black Check</h2>
-        <span className="note">
-          {loading ? 'reading the contract…' : `${CHECKS_FOR_BLACK_CHECK - checksHeld} to go`}
-        </span>
-      </div>
+      <header className="hero-head">
+        <img src="/checks-icon.svg" alt="" className="hero-icon" width={40} height={40} />
+        <h1 className="hero-title">Black Check Accelerator</h1>
+        <p className="hero-tagline">
+          Pool ETH, buy checks, compose one — 64 of them make the Black Check.
+        </p>
+      </header>
 
       <div className="dash-stats">
         <div className="stat">
-          <span className="stat-value">{loading ? '—' : checksHeld}</span>
+          <span className="stat-value">{loading ? '—' : `${checksHeld}/${CHECKS_FOR_BLACK_CHECK}`}</span>
           <span className="stat-label">single checks in the contract</span>
         </div>
         <div className="stat">
@@ -38,9 +35,13 @@ export function BlackCheckStatus() {
           <span className="stat-label">◆ $BLKCHK minted</span>
         </div>
         <div className="stat">
-          <span className="stat-value">{depositors}</span>
+          <span className="stat-value">{BLKCHK_HOLDERS}</span>
           <span className="stat-label">
-            depositors across all pools{myPositions.length > 0 && ' · you'}
+            $BLKCHK holders
+            <Tooltip label="About the holder count">
+              Read from Etherscan on 2026-08-18 and stored as a constant — this app has no chain
+              connection yet, so it cannot update on its own.
+            </Tooltip>
           </span>
         </div>
       </div>
@@ -51,7 +52,7 @@ export function BlackCheckStatus() {
       <p className="note">
         {loading
           ? ' '
-          : `${checksHeld} of ${CHECKS_FOR_BLACK_CHECK} single checks burned in. When the last one lands, the Black Check is created and $BLKCHK is fully minted — there is no more after that.`}
+          : `${CHECKS_FOR_BLACK_CHECK - checksHeld} single checks to go. When the last one lands the Black Check is created and $BLKCHK is fully minted — there is no more after that.`}
       </p>
     </section>
   )
