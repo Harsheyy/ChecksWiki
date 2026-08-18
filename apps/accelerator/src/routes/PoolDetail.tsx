@@ -5,6 +5,7 @@ import { surplusWei } from '../data/math'
 import { formatDate, formatEth, formatUnits } from '../data/format'
 import { HolderLedger } from '../components/HolderLedger'
 import { PlanArt } from '../components/PlanViews'
+import { SettledCheck } from '../components/SettledCheck'
 
 const pct = (bps: number) => `${(bps / 100).toFixed(0)}%`
 
@@ -30,6 +31,12 @@ export function PoolDetail() {
   const refunded = pool.state === 'Refunding'
   const plan = pool.executedPlan
   const steps = plan && plan.route === 'CompositeLadder' ? composeSteps(plan.items) : []
+  // On chain there is no stored plan — the contract never knew one — but the
+  // bag it bought is recorded, and a bag of N checks took exactly N-1 merges.
+  // Saying "None" because the plan is missing would be a lie about work that
+  // demonstrably happened.
+  const bought = pool.acquiredTokenIds.length
+  const merges = steps.length > 0 ? mergeCount(steps) : Math.max(0, bought - 1)
 
   return (
     <>
@@ -45,6 +52,11 @@ export function PoolDetail() {
         * alone rather than framing an empty space where a check would go. */}
       <section className="panel pool-card">
         <div className="pool-hero">
+          {/* Chain mode has no stored plan, but it does have the surviving
+            * token — which is the one thing this page is really about. */}
+          {!plan && !refunded && pool.finalTokenId !== null && (
+            <SettledCheck tokenId={pool.finalTokenId} bought={bought} />
+          )}
           {plan && (
             <div>
               <div className="panel-head">
@@ -109,7 +121,11 @@ export function PoolDetail() {
                   <div className="row">
                     <dt>Merges</dt>
                     <dd>
-                      {steps.length > 0 ? `${mergeCount(steps)} across ${steps.length} rungs` : 'None'}
+                      {steps.length > 0
+                        ? `${merges} across ${steps.length} rungs`
+                        : merges > 0
+                          ? `${merges} from ${bought} checks`
+                          : 'None — bought outright'}
                     </dd>
                   </div>
                 </>

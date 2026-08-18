@@ -122,6 +122,13 @@ export const acceleratorAbi = [
     inputs: [{ name: 'poolId', type: 'uint256' }],
     outputs: [],
   },
+  {
+    type: 'function',
+    name: 'acquiredTokenIds',
+    stateMutability: 'view',
+    inputs: [{ name: 'poolId', type: 'uint256' }],
+    outputs: [{ type: 'uint256[]' }],
+  },
   { type: 'function', name: 'expire', stateMutability: 'nonpayable', inputs: [], outputs: [] },
   {
     type: 'function',

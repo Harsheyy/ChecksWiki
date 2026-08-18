@@ -30,7 +30,7 @@ interface ChainPool {
   finalTokenId: bigint
 }
 
-function toPool(id: number, raw: ChainPool, holders: Holder[]): Pool {
+function toPool(id: number, raw: ChainPool, holders: Holder[], acquired: number[]): Pool {
   return {
     id,
     state: POOL_STATES[raw.state] as PoolState,
@@ -42,7 +42,7 @@ function toPool(id: number, raw: ChainPool, holders: Holder[]): Pool {
     ethSpentWei: raw.ethSpentWei,
     blkchkMinted: raw.blkchkMinted,
     feeUnits: raw.feeUnits,
-    acquiredTokenIds: [],
+    acquiredTokenIds: acquired,
     finalTokenId: raw.finalTokenId === 0n ? null : Number(raw.finalTokenId),
     finalColorIndex: null,
     claimedBy: [],
@@ -104,6 +104,13 @@ export function useChainAccelerator(): ChainAccelerator {
     contracts: ids.map(id => ({ ...base, functionName: 'holders' as const, args: [BigInt(id)] })),
     query: { enabled: ids.length > 0 },
   })
+  // The bag a settled pool bought. The contract does not store the plan — it
+  // never knew the plan — but it does record what it ended up holding, which
+  // is enough to say how many merges happened and what they produced.
+  const { data: acquiredReads } = useReadContracts({
+    contracts: ids.map(id => ({ ...base, functionName: 'acquiredTokenIds' as const, args: [BigInt(id)] })),
+    query: { enabled: ids.length > 0 },
+  })
 
   const holderAddresses = (holderReads ?? []).flatMap(r =>
     (r.result as readonly string[] | undefined) ?? [],
@@ -136,7 +143,8 @@ export function useChainAccelerator(): ChainAccelerator {
       claimedMap.set(`${id}:${who.toLowerCase()}`, didClaim)
       return { address: who.toLowerCase(), ens: null, depositedWei: deposited }
     })
-    pools.push(toPool(id, raw, holders))
+    const acquired = ((acquiredReads?.[i]?.result as readonly bigint[] | undefined) ?? []).map(Number)
+    pools.push(toPool(id, raw, holders, acquired))
   }
 
   const currentPool = pools.find(p => p.state === 'Inactive' || p.state === 'Active') ?? null
