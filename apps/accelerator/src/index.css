@@ -816,8 +816,10 @@
 }
 .pool-hero--settled { grid-template-columns: minmax(0, 1fr); }
 /* With one child — a refunded pool, which bought nothing — the hero collapses
- * to a single column instead of holding an empty half. */
-.pool-hero > .pool-state:only-child { grid-column: 1 / -1; max-width: 520px; }
+ * to a single column and the rows use the whole card, lining up with the
+ * depositor table beneath them. A reading-measure cap belongs on prose, not on
+ * a label-and-figure list whose whole job is to put the figure at the edge. */
+.pool-hero > .pool-state:only-child { grid-column: 1 / -1; }
 .pool-state .panel-head { margin-bottom: 0.9rem; }
 
 .plan-art { margin: 0; }
@@ -854,3 +856,14 @@
   .pool-hero { grid-template-columns: minmax(0, 1fr); }
   .plan-art-frame, .plan-art-caption { max-width: none; }
 }
+
+/* Whole-row target on the history table. The row carries the click; the anchor
+ * inside it stays a real anchor, so keyboard, middle-click and "copy link
+ * address" keep working. Wrapping every cell in its own link would announce
+ * the row six times to a screen reader. */
+.row-selectable { cursor: pointer; }
+.row-selectable:hover td,
+.row-selectable:hover th,
+.row-selectable:focus-within td,
+.row-selectable:focus-within th { background: var(--surface-raised); }
+.row-selectable:hover .row-link { color: var(--accent); border-bottom-color: var(--accent); }

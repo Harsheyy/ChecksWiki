@@ -1,4 +1,4 @@
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { useAccelerator } from '../data/useAccelerator'
 import { formatDate, formatEth, formatUnits } from '../data/format'
 
@@ -14,6 +14,7 @@ const pct = (bps: number) => `${(bps / 100).toFixed(0)}%`
  */
 export function History() {
   const { pastPools } = useAccelerator()
+  const navigate = useNavigate()
 
   if (pastPools.length === 0) {
     return (
@@ -45,9 +46,18 @@ export function History() {
               {pastPools.map(p => {
                 const refunded = p.state === 'Refunding'
                 return (
-                  <tr key={p.id}>
+                  <tr
+                    key={p.id}
+                    className="row-selectable"
+                    onClick={() => navigate(`/history/${p.id}`)}
+                  >
                     <th scope="row">
-                      <Link to={`/history/${p.id}`}>#{p.id}</Link>
+                      {/* The anchor stays, so keyboard, middle-click and "copy
+                        * link address" keep working; the row handler is a mouse
+                        * convenience on top. An absolutely-positioned overlay
+                        * would have been tidier, but a <tr> does not reliably
+                        * establish a containing block for one. */}
+                      <Link className="row-link" to={`/history/${p.id}`}>#{p.id}</Link>
                       {refunded && <span className="tag-refunded">refunded</span>}
                     </th>
                     <td>{p.closedAt ? formatDate(p.closedAt) : '—'}</td>

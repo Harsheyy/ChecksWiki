@@ -49,11 +49,6 @@ export function PoolDetail() {
             <div>
               <div className="panel-head">
                 <h2>The check it sent</h2>
-                <span className="note">
-                  {plan.route === 'BuySingle'
-                    ? 'Bought outright'
-                    : `Composed from ${plan.items.reduce((n, i) => n + i.tokenIds.length, 0)} checks`}
-                </span>
               </div>
               <PlanArt
                 plan={plan}
@@ -114,9 +109,7 @@ export function PoolDetail() {
                   <div className="row">
                     <dt>Merges</dt>
                     <dd>
-                      {steps.length > 0
-                        ? `${mergeCount(steps)} across ${steps.length} rungs`
-                        : 'None — bought outright'}
+                      {steps.length > 0 ? `${mergeCount(steps)} across ${steps.length} rungs` : 'None'}
                     </dd>
                   </div>
                 </>
