@@ -168,18 +168,19 @@ export function WhatItBuys({
             </span>
           </div>
 
-          <div className="check-grid">
+          <ul className="check-grid">
             {shown.map(tokenId => (
-              <CheckCard
-                key={tokenId}
-                tokenId={tokenId}
-                tier={tierOf(tokenId)}
-                svg={svgs.get(tokenId)}
-                priceWei={priceByTokenId.get(tokenId)}
-                source={sourceByTokenId.get(tokenId)}
-              />
+              <li key={tokenId}>
+                <CheckCard
+                  tokenId={tokenId}
+                  tier={tierOf(tokenId)}
+                  svg={svgs.get(tokenId)}
+                  priceWei={priceByTokenId.get(tokenId)}
+                  source={sourceByTokenId.get(tokenId)}
+                />
+              </li>
             ))}
-          </div>
+          </ul>
 
           {sorted.length > PREVIEW && (
             <button

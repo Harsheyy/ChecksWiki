@@ -109,7 +109,9 @@
 .note {
   font-size: 0.72rem;
   line-height: 1.5;
-  color: var(--text-faint);
+  /* --text-faint is 4.42:1 on --bg, under the 4.5 floor, and this class
+   * carries most of the explanatory copy on the page. --text-dim is 6.95:1. */
+  color: var(--text-dim);
 }
 .note-warn { color: var(--stale); }
 
@@ -189,8 +191,12 @@
 }
 .progress-fill {
   height: 100%;
+  width: 100%;
   background: var(--accent);
-  transition: width 0.35s var(--ease-out);
+  /* Scaled rather than resized: animating width relayouts the bar and every
+   * sibling on each tick, and these bars move whenever the quote does. */
+  transform-origin: left center;
+  transition: transform 0.35s var(--ease-out);
 }
 .progress-fill--over {
   /* Overfunded: the bar is pinned at 100% and hatched, so a pool at 120% does
@@ -275,8 +281,15 @@
   font-size: 1.1rem;
   font-variant-numeric: tabular-nums;
 }
+/* The ring moves to the container, which is the visible control — but it has
+ * to actually appear, and `outline: none` on the input alone removed it for
+ * keyboard users. */
 .buy-input:focus { outline: none; }
-.buy-count:focus-within { border-color: var(--border-strong, var(--text)); }
+.buy-count:focus-within {
+  border-color: var(--border-strong, var(--text));
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 
 /* The check the pool will produce, beside its colour. */
 .predicted {
@@ -400,6 +413,14 @@
 .position-claim { width: 100%; margin-top: 1rem; }
 .position .note { margin-top: 0.75rem; }
 
+/* Reduced motion: state still changes, it just stops moving. The progress bar
+ * and sweep steps keep their meaning without the transition or the pulse. */
+@media (prefers-reduced-motion: reduce) {
+  .progress-fill { transition: none; }
+  .sweep-step--current .sweep-dot { animation: none; }
+  .check-card-art, .btn, .route-option, .cm-variant-option { transition: none; }
+}
+
 /* ─── Dashboard ──────────────────────────────────────────────────────────── */
 
 /* The Black Check is what every pool is in service of, so it leads the page
@@ -446,7 +467,7 @@
   color: var(--text-dim);
 }
 .dash-status--funded { color: var(--accent); border-color: var(--accent); }
-.dash-status--blocked { color: #e3b341; border-color: #e3b341; }
+.dash-status--blocked { color: var(--stale); border-color: var(--stale); }
 
 /* ─── Checks ─────────────────────────────────────────────────────────────── */
 
@@ -480,7 +501,7 @@
 .check-card-meta { margin-bottom: -0.2rem; }
 .check-card-id { color: var(--text); }
 .check-card-price { color: var(--text-dim); }
-.check-card-sub { color: var(--text-faint); }
+.check-card-sub { color: var(--text-dim); }
 .check-card-src { color: var(--accent); opacity: 0.75; }
 .check-card--lg .check-card-meta { font-size: 0.8rem; }
 
@@ -564,6 +585,7 @@
 
 .tip { position: relative; display: inline-block; margin-left: 0.35rem; }
 .tip-trigger {
+  position: relative;
   width: 14px;
   height: 14px;
   padding: 0;
@@ -578,6 +600,14 @@
   vertical-align: middle;
 }
 .tip-trigger:hover, .tip-trigger:focus-visible { color: var(--text); border-color: var(--text-dim); }
+/* A 14px dot is the right visual weight beside 11px text and the wrong target
+ * size. The hit area is expanded invisibly to 26px instead of inflating the
+ * mark itself. */
+.tip-trigger::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
 .tip-body {
   position: absolute;
   bottom: calc(100% + 6px);
@@ -615,7 +645,13 @@
 .progress-track--idle { opacity: 0.4; }
 
 .deposit { padding: 1rem; background: var(--bg); border: 1px solid var(--border); border-radius: 2px; }
-.deposit-row { display: flex; align-items: stretch; gap: 0.75rem; }
+.deposit-row { display: flex; align-items: stretch; gap: 0.75rem; flex-wrap: wrap; }
+/* min-width:0 lets the field shrink instead of forcing the button off-canvas;
+ * below 480px the button takes its own line rather than fighting for room. */
+.deposit-row .buy-count { min-width: 0; flex: 1 1 12rem; }
+@media (max-width: 480px) {
+  .deposit-row .btn { flex: 1 1 100%; }
+}
 .deposit-meta {
   display: flex;
   align-items: baseline;
@@ -695,7 +731,7 @@
   border: 1px solid var(--accent);
   border-radius: 2px;
 }
-.sweep--blocked { border-color: #e3b341; }
+.sweep--blocked { border-color: var(--stale); }
 .sweep-head {
   display: flex;
   align-items: baseline;
@@ -704,7 +740,7 @@
   margin-bottom: 0.8rem;
 }
 .sweep-title { font-size: 0.85rem; color: var(--accent); }
-.sweep--blocked .sweep-title { color: #e3b341; }
+.sweep--blocked .sweep-title { color: var(--stale); }
 
 .sweep-steps {
   display: grid;
@@ -723,7 +759,7 @@
   background: var(--accent);
   flex: none;
 }
-.sweep--blocked .sweep-dot { background: #e3b341; }
+.sweep--blocked .sweep-dot { background: var(--stale); }
 .sweep-step--done { color: var(--text-faint); }
 .sweep-step--current { color: var(--text); }
 .sweep-step .sweep-dot { opacity: 0.35; transition: opacity 200ms var(--ease-out); }
@@ -734,3 +770,4 @@
 .sweep-step--current .sweep-dot { animation: sweep-pulse 1s ease-in-out infinite; }
 @keyframes sweep-pulse { 50% { opacity: 0.3; } }
 .sweep-tick { color: var(--accent); font-size: 0.7rem; }
+.check-grid { list-style: none; margin: 0; padding: 0; }

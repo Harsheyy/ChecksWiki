@@ -47,7 +47,15 @@ export function BlackCheckStatus() {
       </div>
 
       <div className="progress-track dash-track">
-        <div className="progress-fill" style={{ width: `${Math.min(pct, 100)}%` }} />
+        <div
+          className="progress-fill"
+          style={{ transform: `scaleX(${Math.min(pct, 100) / 100})` }}
+          role="progressbar"
+          aria-valuenow={checksHeld}
+          aria-valuemin={0}
+          aria-valuemax={CHECKS_FOR_BLACK_CHECK}
+          aria-label="Single checks collected toward the Black Check"
+        />
       </div>
       <p className="note">
         {loading ? ' ' : `${CHECKS_FOR_BLACK_CHECK - checksHeld} single checks till the first black check.`}

@@ -20,7 +20,10 @@ interface CheckCardProps {
 export function CheckCard({ tokenId, tier, svg, priceWei, source, size = 'sm' }: CheckCardProps) {
   return (
     <div className={`check-card check-card--${size}`}>
-      <div className="check-card-art">
+      {/* The artwork is decorative: the id, tier and price beneath it carry
+        * everything a screen reader needs, and a Check's SVG is 60 nested
+        * shapes with no text. */}
+      <div className="check-card-art" aria-hidden="true">
         {svg ? <span dangerouslySetInnerHTML={{ __html: svg }} /> : <span className="check-card-empty" />}
       </div>
       {/* Two fixed rows: id and price, then tier and venue. A single flex row

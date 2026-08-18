@@ -130,7 +130,12 @@ export function PoolCard({ pool }: { pool: Pool }) {
         <div className={`progress-track${isInactive ? ' progress-track--idle' : ''}`}>
           <div
             className={`progress-fill${overshoot ? ' progress-fill--over' : ''}`}
-            style={{ width: `${Math.min(pct, 100)}%` }}
+            style={{ transform: `scaleX(${Math.min(pct, 100) / 100})` }}
+            role="progressbar"
+            aria-valuenow={Math.round(pct)}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label="Funding progress"
           />
         </div>
         <div className="progress-foot">
