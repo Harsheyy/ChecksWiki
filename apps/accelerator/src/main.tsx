@@ -1,5 +1,8 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { WagmiProvider } from 'wagmi'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { wagmiConfig } from './data/chain'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import './index.css'
 import { hydrateFromDb } from './mock/store'
@@ -13,8 +16,12 @@ import { Operator } from './routes/Operator'
 // Pull shared mock state before first interaction, when it is enabled.
 hydrateFromDb()
 
+const queryClient = new QueryClient()
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
+    <WagmiProvider config={wagmiConfig}>
+    <QueryClientProvider client={queryClient}>
     <BrowserRouter>
       <Routes>
         <Route element={<App />}>
@@ -27,5 +34,7 @@ createRoot(document.getElementById('root')!).render(
         </Route>
       </Routes>
     </BrowserRouter>
+    </QueryClientProvider>
+    </WagmiProvider>
   </StrictMode>,
 )

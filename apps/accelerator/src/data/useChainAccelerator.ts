@@ -1,0 +1,178 @@
+import { useCallback } from 'react'
+import { useAccount, useBlock, useConnect, useDisconnect, useReadContract, useReadContracts, useWriteContract } from 'wagmi'
+import { ACCELERATOR_ADDRESS, POOL_STATES, acceleratorAbi } from './chain'
+import { SINGLE_CHECK_UNITS } from './constants'
+import type { Holder, Pool, PoolState } from './types'
+
+/**
+ * The same pool shape, read from the contract instead of the mock store.
+ *
+ * Only the money-handling paths are wired: deposits, claims and expiry. The
+ * sweep needs Seaport calldata built off-chain for every listing in the plan,
+ * which is a larger piece of work and a larger set of failure modes.
+ *
+ * Fields the contract does not have stay null or zero rather than being
+ * invented. `goalAtCloseWei` and `peakFundingBps` are indexer state (spec 3),
+ * and `finalColorIndex` is derived from artwork, not chain state — a mock that
+ * guessed them would be lying in a way that looks authoritative.
+ */
+
+interface ChainPool {
+  state: number
+  activatedAt: bigint
+  closedAt: bigint
+  totalDepositedWei: bigint
+  ethSpentWei: bigint
+  executorRefundWei: bigint
+  blkchkMinted: bigint
+  feeUnits: bigint
+  distributableUnits: bigint
+  finalTokenId: bigint
+}
+
+function toPool(id: number, raw: ChainPool, holders: Holder[]): Pool {
+  return {
+    id,
+    state: POOL_STATES[raw.state] as PoolState,
+    targetUnits: SINGLE_CHECK_UNITS,
+    activatedAt: raw.activatedAt === 0n ? null : Number(raw.activatedAt),
+    totalDepositedWei: raw.totalDepositedWei,
+    holders,
+    executedPlan: null,
+    ethSpentWei: raw.ethSpentWei,
+    blkchkMinted: raw.blkchkMinted,
+    feeUnits: raw.feeUnits,
+    acquiredTokenIds: [],
+    finalTokenId: raw.finalTokenId === 0n ? null : Number(raw.finalTokenId),
+    finalColorIndex: null,
+    claimedBy: [],
+    refundReason: raw.state === 3 ? 'window-expired' : null,
+    closedAt: raw.closedAt === 0n ? null : Number(raw.closedAt),
+    goalAtCloseWei: null,
+    peakFundingBps: 0,
+  }
+}
+
+export interface ChainAccelerator {
+  pools: Pool[]
+  currentPool: Pool | null
+  account: string | null
+  isConnected: boolean
+  minDepositWei: bigint | null
+  claimedBy: (poolId: number, address: string) => boolean
+  connect: () => Promise<void>
+  disconnect: () => Promise<void>
+  deposit: (poolId: number, weiAmount: bigint) => Promise<void>
+  claim: (poolId: number) => Promise<void>
+  expire: (poolId: number) => Promise<void>
+  ready: boolean
+  /**
+   * Chain time, not wall time.
+   *
+   * The window is `activatedAt + 72h` compared against `block.timestamp`, so
+   * the countdown has to be measured in the same clock the contract uses. On a
+   * fork they are not the same thing at all: anvil starts at the forked
+   * block's timestamp and only advances when a transaction lands, so a
+   * wall-clock countdown drifts from the moment the fork is created — and
+   * would expire a pool the contract still considers open.
+   */
+  blockTimestamp: number | null
+}
+
+export function useChainAccelerator(): ChainAccelerator {
+  const { address, isConnected } = useAccount()
+  const { connectAsync, connectors } = useConnect()
+  const { disconnectAsync } = useDisconnect()
+  const { writeContractAsync } = useWriteContract()
+
+  const base = { address: ACCELERATOR_ADDRESS, abi: acceleratorAbi } as const
+
+  const { data: block } = useBlock({ watch: true })
+  const { data: currentPoolId } = useReadContract({ ...base, functionName: 'currentPoolId' })
+  const { data: minDeposit } = useReadContract({ ...base, functionName: 'minDepositWei' })
+
+  // Every pool from 0 to the current one. There is one live pool at a time and
+  // a new id per close, so this list is short by construction — a pool a week
+  // means fifty-two reads a year.
+  const ids = currentPoolId === undefined ? [] : Array.from({ length: Number(currentPoolId) + 1 }, (_, i) => i)
+
+  const { data: poolReads } = useReadContracts({
+    contracts: ids.map(id => ({ ...base, functionName: 'getPool' as const, args: [BigInt(id)] })),
+    query: { enabled: ids.length > 0 },
+  })
+  const { data: holderReads } = useReadContracts({
+    contracts: ids.map(id => ({ ...base, functionName: 'holders' as const, args: [BigInt(id)] })),
+    query: { enabled: ids.length > 0 },
+  })
+
+  const holderAddresses = (holderReads ?? []).flatMap(r =>
+    (r.result as readonly string[] | undefined) ?? [],
+  )
+
+  // Deposits and claim flags, one read per (pool, holder). Bounded by the 1%
+  // minimum, which keeps a pool near a hundred positions.
+  const { data: stakeReads } = useReadContracts({
+    contracts: ids.flatMap((id, i) =>
+      (((holderReads ?? [])[i]?.result as readonly string[] | undefined) ?? []).flatMap(who => [
+        { ...base, functionName: 'depositedWei' as const, args: [BigInt(id), who as `0x${string}`] },
+        { ...base, functionName: 'claimed' as const, args: [BigInt(id), who as `0x${string}`] },
+      ]),
+    ),
+    query: { enabled: holderAddresses.length > 0 },
+  })
+
+  const pools: Pool[] = []
+  const claimedMap = new Map<string, boolean>()
+  let stakeCursor = 0
+
+  for (const [i, id] of ids.entries()) {
+    const raw = poolReads?.[i]?.result as ChainPool | undefined
+    if (!raw) continue
+    const addresses = ((holderReads?.[i]?.result as readonly string[] | undefined) ?? [])
+    const holders: Holder[] = addresses.map(who => {
+      const deposited = (stakeReads?.[stakeCursor]?.result as bigint | undefined) ?? 0n
+      const didClaim = (stakeReads?.[stakeCursor + 1]?.result as boolean | undefined) ?? false
+      stakeCursor += 2
+      claimedMap.set(`${id}:${who.toLowerCase()}`, didClaim)
+      return { address: who.toLowerCase(), ens: null, depositedWei: deposited }
+    })
+    pools.push(toPool(id, raw, holders))
+  }
+
+  const currentPool = pools.find(p => p.state === 'Inactive' || p.state === 'Active') ?? null
+
+  const connect = useCallback(async () => {
+    const connector = connectors[0]
+    if (!connector) throw new Error('No wallet connector available')
+    await connectAsync({ connector })
+  }, [connectAsync, connectors])
+
+  const write = useCallback(
+    async (functionName: 'deposit' | 'claim' | 'expire', args: unknown[], value?: bigint) => {
+      await writeContractAsync({
+        ...base,
+        functionName,
+        args: args as never,
+        value,
+      } as never)
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [writeContractAsync],
+  )
+
+  return {
+    pools,
+    currentPool,
+    account: address?.toLowerCase() ?? null,
+    isConnected,
+    minDepositWei: (minDeposit as bigint | undefined) ?? null,
+    claimedBy: (poolId, who) => claimedMap.get(`${poolId}:${who.toLowerCase()}`) ?? false,
+    connect,
+    disconnect: async () => { await disconnectAsync() },
+    deposit: async (_poolId, weiAmount) => { await write('deposit', [], weiAmount) },
+    claim: async poolId => { await write('claim', [BigInt(poolId)]) },
+    expire: async () => { await write('expire', []) },
+    ready: currentPoolId !== undefined,
+    blockTimestamp: block ? Number(block.timestamp) : null,
+  }
+}

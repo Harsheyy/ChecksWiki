@@ -1,5 +1,7 @@
-import { useCallback, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { store } from '../mock/store'
+import { isChainMode } from './chain'
+import { useChainAccelerator } from './useChainAccelerator'
 import { BLKCHK_MAX_SUPPLY, SINGLE_CHECK_UNITS, WINDOW_SECONDS } from './constants'
 import { composeSteps, finalTokenId, mergeCount, type ComposeStep } from './compose'
 import { cheapestPlan } from './market'
@@ -42,6 +44,24 @@ const actions = {
   expire: asAction((id: number) => store.expire(id)),
 }
 
+/**
+ * A wall clock that actually ticks.
+ *
+ * The mock owns a settable clock; the chain does not, so chain mode needs real
+ * time. Reading Date.now() during render would be impure AND wrong — the
+ * countdown would sit still until some other state change forced a re-render.
+ * A second is the right interval for a display that counts in minutes.
+ */
+function useWallClock(enabled: boolean): number {
+  const [now, setNow] = useState(() => Math.floor(Date.now() / 1000))
+  useEffect(() => {
+    if (!enabled) return
+    const id = setInterval(() => setNow(Math.floor(Date.now() / 1000)), 1000)
+    return () => clearInterval(id)
+  }, [enabled])
+  return now
+}
+
 /** What the pool will produce, derived from the live plan rather than chosen. */
 export interface PredictedOutput {
   tokenId: number
@@ -58,11 +78,30 @@ export interface PredictedOutput {
 export function useAccelerator() {
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
 
-  const currentPool =
-    state.pools.find(p => p.state === 'Inactive' || p.state === 'Active') ?? null
-  const pastPools = state.pools
+  /**
+   * The seam doing the job it was built for.
+   *
+   * Both sources are read every render — hooks cannot be called conditionally
+   * — and one of them is chosen. In mock mode the chain hook has no address
+   * configured and returns empties, so it costs nothing.
+   *
+   * What comes from the chain: pools, holders, deposits, claims, the wallet,
+   * and the writes. What does not: the plan, the predicted output and the
+   * route options, because the contract has no idea what the pool intends to
+   * buy — the quote is off-chain by design (spec 2, open item 5).
+   */
+  const chain = useChainAccelerator()
+  const onChain = isChainMode()
+  const wallClock = useWallClock(onChain)
+
+  const pools = onChain ? chain.pools : state.pools
+  const currentPool = onChain
+    ? chain.currentPool
+    : state.pools.find(p => p.state === 'Inactive' || p.state === 'Active') ?? null
+  const pastPools = pools
     .filter(p => p.state === 'Distributed' || p.state === 'Refunding')
     .sort((a, b) => b.id - a.id)
+  const account = onChain ? chain.account : state.account
 
   // The plan the pool intends: production's own basket when it has been
   // adopted (see applyOptimalPlan), otherwise the local DP over the market.
@@ -71,7 +110,7 @@ export function useAccelerator() {
   // this is the live one.
   const plan: AcquisitionPlan | null = state.quotedPlan ?? cheapestPlan(state.market)
 
-  const blocked = currentPool !== null && state.blockedPoolId === currentPool.id
+  const blocked = !onChain && currentPool !== null && state.blockedPoolId === currentPool.id
   const status: FundingStatus | null =
     currentPool && plan ? fundingStatus(currentPool, plan, blocked) : null
 
@@ -94,12 +133,19 @@ export function useAccelerator() {
 
   const headroomWei = BLKCHK_MAX_SUPPLY - state.totalSupplyWei
 
-  const positionFor = useCallback(
-    (pool: Pool, address: string | null, livePlan: AcquisitionPlan | null): Position | null => {
+  // Deliberately not memoised: it closes over the chain reads, and a
+  // useCallback whose deps skipped them served yesterday's claim flags.
+  const positionFor = (
+    pool: Pool,
+    address: string | null,
+    livePlan: AcquisitionPlan | null,
+  ): Position | null => {
       if (!address) return null
       const holder = pool.holders.find(h => h.address === address)
       if (!holder) return null
-      const claimed = pool.claimedBy.includes(address)
+      const claimed = onChain
+        ? chain.claimedBy(pool.id, address)
+        : pool.claimedBy.includes(address)
       // The entitlement is what the position is owed in total; once claimed the
       // contract reports nothing further as claimable. Splitting the two keeps
       // "refund due" honest without losing the lifetime "refunded" total.
@@ -120,23 +166,26 @@ export function useAccelerator() {
         claimed,
         claimable: !claimed && (pool.state === 'Distributed' || pool.state === 'Refunding'),
       }
-    },
-    [],
-  )
+  }
 
-  const myPositions = state.pools
-    .map(p => positionFor(p, state.account, plan))
+  const myPositions = pools
+    .map(p => positionFor(p, account, plan))
     .filter((p): p is Position => p !== null)
     .sort((a, b) => b.poolId - a.poolId)
 
   return {
-    pools: state.pools,
+    pools,
     currentPool,
     pastPools,
-    poolById: (id: number) => state.pools.find(p => p.id === id) ?? null,
-    account: state.account,
-    isConnected: state.account !== null,
-    now: state.nowSeconds,
+    poolById: (id: number) => pools.find(p => p.id === id) ?? null,
+    account,
+    isConnected: onChain ? chain.isConnected : state.account !== null,
+    // Three different clocks, and they must not be mixed: the mock's is
+    // settable, the chain's is block.timestamp — what the contract actually
+    // compares against — and the wall clock is only a fallback for the moment
+    // before the first block is read.
+    now: onChain ? chain.blockTimestamp ?? wallClock : state.nowSeconds,
+    onChain,
 
     // The live quote and everything derived from it.
     plan,
@@ -144,7 +193,9 @@ export function useAccelerator() {
     fundingStatus: status,
     blocked,
     requiredWei: plan ? requiredWei(plan) : null,
-    minDepositWei: plan ? minDepositWei(plan) : null,
+    // On chain the floor is whatever the contract was deployed with, not 1% of
+    // a quote it cannot see.
+    minDepositWei: onChain ? chain.minDepositWei : plan ? minDepositWei(plan) : null,
     fundingBps: currentPool && plan ? fundingBps(currentPool, plan) : 0,
     windowEndsAt: currentPool ? windowEndsAt(currentPool, WINDOW_SECONDS) : null,
     isExistingHolder:
@@ -176,5 +227,16 @@ export function useAccelerator() {
     },
     myPositions,
     ...actions,
+    // Chain writes replace the mock's when wired, so every call site keeps
+    // working without knowing which one it is talking to.
+    ...(onChain
+      ? {
+          deposit: chain.deposit,
+          claim: chain.claim,
+          expire: chain.expire,
+          connect: chain.connect,
+          disconnect: chain.disconnect,
+        }
+      : {}),
   }
 }

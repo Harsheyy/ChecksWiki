@@ -1,5 +1,6 @@
 import { useState, useSyncExternalStore } from 'react'
 import { store } from './store'
+import { isChainMode } from '../data/chain'
 import { WINDOW_SECONDS } from '../data/constants'
 import { cheapestPlan } from '../data/market'
 import { minDepositWei } from '../data/math'
@@ -20,6 +21,7 @@ const FUNDING: [string, number][] = [
  */
 export function DevStrip() {
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
+
   const current = state.pools.find(p => p.state === 'Inactive' || p.state === 'Active')
   const [error, setError] = useState<string | null>(null)
 
@@ -40,6 +42,21 @@ export function DevStrip() {
     if (!plan) return
     const min = minDepositWei(plan)
     store.deposit(current.id, over ? min : min - 1n)
+  }
+
+  // In chain mode these controls address a store nothing is reading. A strip
+  // whose buttons silently do nothing is worse than no strip: it makes the
+  // page look broken rather than connected. Checked after the hooks, not
+  // before — an early return would change the hook order between modes.
+  if (isChainMode()) {
+    return (
+      <div className="devstrip">
+        <span className="devstrip-tag">CHAIN</span>
+        <span className="devstrip-label">
+          reading the accelerator contract on a local mainnet fork — mock controls are off
+        </span>
+      </div>
+    )
   }
 
   return (
