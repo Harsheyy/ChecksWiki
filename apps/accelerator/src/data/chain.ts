@@ -123,6 +123,32 @@ export const acceleratorAbi = [
     outputs: [],
   },
   { type: 'function', name: 'expire', stateMutability: 'nonpayable', inputs: [], outputs: [] },
+  {
+    type: 'function',
+    name: 'execute',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'seaportCalls', type: 'bytes[]' },
+      { name: 'seaportValues', type: 'uint256[]' },
+      { name: 'tokenWorksIds', type: 'uint256[]' },
+      { name: 'tokenWorksPrices', type: 'uint256[]' },
+      { name: 'tokenIds', type: 'uint256[]' },
+    ],
+    outputs: [],
+  },
+] as const
+
+/** TokenStrategy vault, for the Token Works half of a plan. */
+export const TOKEN_STRATEGY_ADDRESS = '0x2090Dc81F42f6ddD8dEaCE0D3C3339017417b0Dc' as const
+
+export const tokenStrategyAbi = [
+  {
+    type: 'function',
+    name: 'nftForSale',
+    stateMutability: 'view',
+    inputs: [{ name: 'tokenId', type: 'uint256' }],
+    outputs: [{ type: 'uint256' }],
+  },
 ] as const
 
 /** Contract State enum, in its declared order. */

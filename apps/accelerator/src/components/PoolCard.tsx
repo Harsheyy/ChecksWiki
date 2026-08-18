@@ -3,6 +3,7 @@ import { useAccelerator } from '../data/useAccelerator'
 import { WINDOW_SECONDS } from '../data/constants'
 import { formatCountdown, formatEth } from '../data/format'
 import { Deposit } from './Deposit'
+import { useSweep } from '../data/useSweep'
 import { SweepStatus } from './SweepStatus'
 import { PlanArt, PlanBag } from './PlanViews'
 import { Tooltip } from './Tooltip'
@@ -19,7 +20,9 @@ import type { Pool } from '../data/types'
 export function PoolCard({ pool }: { pool: Pool }) {
   const {
     plan, predicted, fundingStatus, requiredWei, windowEndsAt, now, expire, sweepNow,
+    onChain, sourceByTokenId, isConnected,
   } = useAccelerator()
+  const sweep = useSweep(sourceByTokenId)
 
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -46,6 +49,10 @@ export function PoolCard({ pool }: { pool: Pool }) {
    * expires into a refund for a pool that had the money.
    */
   useEffect(() => {
+    // Only the mock sweeps itself. On chain, execution is permissionless and
+    // costs real gas — firing it from a render because someone opened the page
+    // would spend a stranger's money without asking.
+    if (onChain) return
     if (pool.state !== 'Active' || !funded || expirable || fundingStatus === 'blocked') return
 
     // Walked one step at a time rather than settled instantly. On chain these
@@ -68,7 +75,7 @@ export function PoolCard({ pool }: { pool: Pool }) {
 
     void sweep()
     return () => { cancelled = true }
-  }, [pool.id, pool.state, funded, expirable, fundingStatus, sweepNow])
+  }, [pool.id, pool.state, funded, expirable, fundingStatus, sweepNow, onChain])
 
   async function onExpire() {
     setError(null)
@@ -186,12 +193,38 @@ export function PoolCard({ pool }: { pool: Pool }) {
               </button>
             </div>
           ) : funded && plan ? (
-            <SweepStatus
-              status={fundingStatus ?? 'funded'}
-              plan={plan}
-              merges={predicted?.merges ?? 0}
-              activeStep={sweepStep}
-            />
+            <>
+              <SweepStatus
+                status={fundingStatus ?? 'funded'}
+                plan={plan}
+                merges={predicted?.merges ?? 0}
+                activeStep={sweepStep}
+              />
+              {/* On chain nothing runs by itself. Anyone may send it — that is
+                * the point of a permissionless execute — and whoever does is
+                * repaid for the gas out of the pool. */}
+              {onChain && (
+                <div className="sweep-run">
+                  <button
+                    className="btn btn-primary"
+                    disabled={!isConnected || sweep.phase === 'quoting' || sweep.phase === 'signing'}
+                    onClick={() => { void sweep.run(plan) }}
+                  >
+                    {sweep.phase === 'quoting'
+                      ? 'Fetching listings…'
+                      : sweep.phase === 'signing'
+                        ? 'Confirm in your wallet…'
+                        : 'Run the sweep'}
+                  </button>
+                  <span className="note">
+                    {isConnected
+                      ? 'Anyone can send this. The pool repays your gas.'
+                      : 'Connect a wallet to send it.'}
+                  </span>
+                  {sweep.error && <p className="note note-warn">{sweep.error}</p>}
+                </div>
+              )}
+            </>
           ) : (
             <Deposit pool={pool} />
           )}

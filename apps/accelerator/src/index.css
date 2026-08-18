@@ -948,3 +948,4 @@
 .claim-btn { padding: 0.2rem 0.7rem; font-size: 0.7rem; min-height: 26px; }
 .claim-done { color: var(--text-faint); font-size: 0.72rem; }
 .claim-none { color: var(--text-faint); }
+.sweep-run { display: flex; align-items: center; gap: 0.9rem; flex-wrap: wrap; }

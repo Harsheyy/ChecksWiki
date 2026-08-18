@@ -13,10 +13,14 @@
 // it through untouched would fail. We ABI-encode it against the Seaport ABI
 // here, which is the step the contract's `bytes[] seaportCalls` expects.
 //
-// The `fulfiller` is pinned server-side to the minter contract. It is
-// deliberately NOT caller-supplied: fulfillment data is generated FOR a
-// specific fulfiller, and letting callers name one would turn this into a
-// free OpenSea proxy running on our API key.
+// The `fulfiller` is chosen server-side from an allowlist. Fulfilment data is
+// generated FOR a specific fulfiller, so it has to be named — but letting a
+// caller name ANY address would turn this into a free OpenSea proxy running on
+// our API key. The allowlist is our own contracts: the recipe minter, and the
+// accelerator, which sweeps up to 64 listings in one transaction.
+//
+// Callers that send no fulfiller get the minter, which is what the works app
+// has always received.
 //
 // Deploy: supabase functions deploy market-fulfillment
 
@@ -190,17 +194,34 @@ Deno.serve(async (req: Request) => {
   if (!minter) return json({ error: 'minter_address_unset' }, 503)
 
   try {
-    const { tokenIds } = (await req.json()) as { tokenIds: unknown }
+    const { tokenIds, fulfiller: requested } = (await req.json()) as {
+      tokenIds: unknown
+      fulfiller?: unknown
+    }
 
-    if (!Array.isArray(tokenIds) || tokenIds.length !== 4) {
-      return json({ error: 'expected_four_token_ids' }, 400)
+    // One to sixty-four. A recipe is four; an accelerator sweep is however
+    // many weight-64 needs, which tops out at sixty-four tier-80 checks.
+    if (!Array.isArray(tokenIds) || tokenIds.length < 1 || tokenIds.length > 64) {
+      return json({ error: 'expected_one_to_sixty_four_token_ids' }, 400)
     }
     const ids = tokenIds.map(String)
     if (!ids.every((id) => /^\d+$/.test(id))) {
       return json({ error: 'token_ids_must_be_numeric' }, 400)
     }
-    if (new Set(ids).size !== 4) {
+    if (new Set(ids).size !== ids.length) {
       return json({ error: 'token_ids_must_be_distinct' }, 400)
+    }
+
+    // Allowlisted fulfillers only. An address off the list is refused rather
+    // than served, because generating data for someone else's contract is the
+    // proxy this function must not become.
+    const allowed = [minter, ...(Deno.env.get('FULFILLMENT_ALLOWED_FULFILLERS') ?? '')
+      .split(',')
+      .map((a) => a.trim())
+      .filter(Boolean)]
+    const fulfiller = requested === undefined ? minter : String(requested)
+    if (!allowed.some((a) => a.toLowerCase() === fulfiller.toLowerCase())) {
+      return json({ error: 'fulfiller_not_allowed', fulfiller }, 403)
     }
 
     const best = await fetchBestListings(ids, apiKey)
@@ -211,8 +232,8 @@ Deno.serve(async (req: Request) => {
       return json({ error: 'not_listed', tokenIds: missing }, 409)
     }
 
-    // One `seaport` address covers every call in a mintRecipe, so all four
-    // listings must sit on the same protocol version.
+    // One `seaport` address covers every call in a single transaction, so all
+    // the listings must sit on the same protocol version.
     const protocols = new Set(ids.map((id) => best.get(id)!.protocol_address.toLowerCase()))
     if (protocols.size !== 1) {
       return json({ error: 'mixed_seaport_versions', protocols: [...protocols] }, 409)
@@ -220,7 +241,7 @@ Deno.serve(async (req: Request) => {
 
     const fulfillments = []
     for (const id of ids) {
-      fulfillments.push(await fetchFulfillment(best.get(id)!, minter, apiKey))
+      fulfillments.push(await fetchFulfillment(best.get(id)!, fulfiller, apiKey))
     }
 
     const values = fulfillments.map((f) => f.value)
@@ -230,6 +251,7 @@ Deno.serve(async (req: Request) => {
       values: values.map(String),
       tokenCostWei: values.reduce((sum, v) => sum + v, 0n).toString(),
       tokenIds: ids,
+      fulfiller,
     })
   } catch (err) {
     console.error('market-fulfillment failed:', err)
