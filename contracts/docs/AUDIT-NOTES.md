@@ -1,0 +1,156 @@
+# BlackCheckAccelerator — notes for the audit
+
+**Status: unaudited, never deployed to a public chain.** Everything below was
+established on a local mainnet fork. The contract is
+`contracts/src/BlackCheckAccelerator.sol`.
+
+## What it does
+
+Pools ETH from anyone, buys Checks, composites them into one single check,
+deposits it into the Black Check contract, and distributes the minted `$BLKCHK`
+pro-rata by wei contributed.
+
+```
+Inactive ──first deposit──▶ Active (72h) ──execute──▶ Distributed
+                               └──window expires──▶ Refunding
+```
+
+There is no operator. `deposit` activates, `execute` and `expire` are both
+permissionless, `claim` is pull-based. No participant depends on anyone's
+continued cooperation to recover funds.
+
+## Five things to look at first
+
+### 1. Executor gas reimbursement — the economics, not the code
+
+`execute` repays its caller's gas out of pool funds, bounded three ways:
+`block.basefee + 3 gwei`, 5% of the raise, and whatever is actually unspent.
+
+A deep sweep measured **18.2M gas**. At 30 gwei that is ~0.55 ETH. If the
+priority cap is too tight during congestion, sending the sweep costs the
+executor money and nobody sends it — the pool sits funded and unswept until the
+window expires and everyone is refunded. Too generous and a griefing executor
+drains the surplus depositors were promised.
+
+The right number is a product decision that has not been made. `MAX_PRIORITY_FEE`
+and `MAX_REFUND_BPS` are the knobs.
+
+### 2. Per-pool ETH isolation
+
+Every pool's ETH sits in one balance. Claims are pull-based, so an earlier
+pool's surplus and refunds can sit here for weeks, and nothing about
+`address(this).balance` distinguishes them from the funding pool's deposits.
+
+`_spendWithin` enforces that a pool spends no more than it raised, before the
+buys and again after. Before that check existed the protection was accidental:
+the transaction reverted with an arithmetic underflow in the refund line. That
+is the shape of bug worth hunting for elsewhere in the file — an invariant that
+holds by side effect rather than by statement.
+
+**Please confirm the same reasoning for `$BLKCHK`.** Minting measures a
+`balanceOf` delta and each pool stores its own `distributableUnits`, which I
+believe isolates them, but it is exactly the claim that deserves a second pair
+of eyes rather than the author's.
+
+### 3. The minimum deposit is absolute, not 1% of the target
+
+Spec 2 wants the minimum to float at 1% of the live funding target. The target
+is `checkmath quote × (1 + buffer)`, and the quote is off-chain — this contract
+never learns it. A floating minimum would need an oracle, and an oracle that can
+raise the minimum is an oracle that can lock depositors out. So the floor is an
+immutable wei amount set at deploy, and the 1% figure is UI guidance.
+
+Consequence to weigh: the holder count is bounded by that floor rather than by a
+share of the target, so a pool with a large target can accumulate more positions
+than the payout loop was sized for.
+
+### 4. `execute` trusts nothing it is given
+
+The plan is supplied by the caller because it names live listings, which only
+exist off-chain. The contract verifies it owns every `tokenIds` entry after the
+buys, and derives the composite ladder itself from the tokens it holds.
+
+Two venues are whitelisted as constants (Seaport, the TokenStrategy vault).
+There is no generic call with caller-supplied target — that would be a
+withdrawal path wearing a costume.
+
+### 5. Known external risks, not mitigable here
+
+- `BlackCheck.exchange(checkId)` is permissionless: anyone holding 1/64 of
+  supply can pull our deposited check straight back out. That is the Black Check
+  contract's design and it applies to every depositor equally.
+- `BlackCheck.MAX_SUPPLY` is hard and shared. A third-party deposit can exhaust
+  it mid-window, after which `execute` reverts and the pool can only expire into
+  `Refunding`. Depositors get everything back.
+- The pool's intent is public, so its listings can be front-run and relisted
+  higher. `execute` reverts and the plan is rebuilt; a determined actor can hold
+  a pool short at modest cost. Not solvable on-chain.
+
+## Four bugs the tests caught
+
+Listed because they say where this contract's risk actually lives — every one
+came from an assumption about an external contract, not from its own logic.
+
+| Bug | Effect had it shipped |
+|---|---|
+| `sellTargetNFT` declared with two arguments | Every Token Works purchase reverts. The two-arg selector does not exist on the deployed vault; it comes from reading Etherscan's synthetic `payableAmount` field as a parameter. 37 of the 54 tokens in a real bag come from that vault. |
+| `ownerOf` called bare on a burned token | Every sweep reverts on the second rung. Checks' `ownerOf` **reverts** for a burned token rather than returning a non-owner, and the ladder re-reads the bag each rung — where most tokens have already been burned. |
+| Fee dust folded into `feeUnits`, then shares divided by `minted - feeUnits` | Shares and fee stop reconciling to what was minted; a silent shortfall. Pro-rata now divides `distributableUnits`, the nominal net. |
+| Overspend guarded only by arithmetic underflow | See §2. |
+
+## Gas
+
+Measured on a fork, not estimated.
+
+| | gas |
+|---|---|
+| 63 merges (64 tier-80 bag) | 7,140,170 |
+| Real sweep: 17 Seaport fills + 37 vault buys + 53 merges | **18,221,795** |
+| Block limit | 30,000,000 |
+
+Single-transaction execution stands; spec 2's phased-execution fallback is not
+needed. The merges are fixed, so the break-even is ~357k gas per fill against a
+~170k basic Seaport order.
+
+Note the first rung costs ~133k per merge against ~92k for later rungs — 32 cold
+storage slots — so the total is not 63 × a flat rate.
+
+## What is proven, and what is not
+
+Proven on a mainnet fork:
+
+- the full lifecycle: deposit, activation, window, permissionless expiry, refunds
+- both acquisition routes, including a 54-token composite sweep that bought 17
+  live OpenSea listings and 37 vault tokens, merged them 53 times, and minted
+- the money: 15.899914 ETH spent against a 15.899914 ETH quote, 0.01562500
+  `$BLKCHK` minted (1/64 of supply), 0.00015625 to the fee recipient (1%),
+  survivor `#526` — the lowest id in the bag — now owned by the Black Check
+  contract
+- claims across pools: two settled pools claimed while a third was funding, paying
+  exactly their surplus and units, leaving the funding pool untouched
+
+Not proven:
+
+- **no mainnet transaction has ever been sent by this contract**
+- the 22 tests use one wallet for most paths; multi-depositor pro-rata is
+  property-tested in the TypeScript mirror (`apps/accelerator/src/data/math.test.ts`)
+  rather than on chain
+- reentrancy is guarded with `nonReentrant` and pull payments, but no adversarial
+  test suite exists
+- `FEE_RECIPIENT` is a hardcoded constant, confirmed by Harsh. Confirm it again
+  before deployment; it cannot be changed afterwards
+
+## Running it yourself
+
+```bash
+cd contracts
+./script/fork-setup.sh            # anvil fork + deploy, prints the address
+forge test --fork-url $MAINNET_RPC_URL
+```
+
+`fork-setup.sh` clears the mainnet bytecode from anvil's default accounts before
+deploying. On a fork those accounts are **not** empty EOAs — all three carry an
+EIP-7702 delegation pointing at a sweeper, so ETH sent to them is forwarded
+straight out. Skip that step and refunds appear to vanish: the event fires with
+the right amount, the contract's balance drops, and the recipient's balance does
+not move. It looks exactly like a contract that loses money.

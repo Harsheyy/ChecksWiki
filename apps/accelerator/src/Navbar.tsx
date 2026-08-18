@@ -1,13 +1,46 @@
-import { NavLink } from 'react-router'
+import { useEffect, useRef, useState } from 'react'
+import { NavLink, useNavigate } from 'react-router'
+import { useAccelerator } from './data/useAccelerator'
+import { formatAddress } from './data/format'
 import { CHECKS_PATH } from './checksPath'
 
 const LINKS = [
   { label: 'Pool', to: '/' },
   { label: 'History', to: '/history' },
-  { label: 'You', to: '/me' },
 ]
 
+/**
+ * The wallet takes the place the "You" tab used to hold.
+ *
+ * A nav tab is a poor home for a wallet: it reads as a section of the site
+ * rather than as your connection to it, and it is a dead link until you
+ * connect. This is the same control explore.checks.wiki carries — address or
+ * "Connect Wallet", with a small menu behind it — carrying the two actions
+ * this app has rather than that one's.
+ */
 export function Navbar() {
+  const { account, isConnected, connect, disconnect } = useAccelerator()
+  const navigate = useNavigate()
+
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menuRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!menuOpen) return
+    function onPointerDown(e: MouseEvent) {
+      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false)
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') setMenuOpen(false)
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [menuOpen])
+
   return (
     <nav className="navbar" aria-label="main navigation">
       <a className="nav-brand" href="https://checks.wiki">
@@ -28,6 +61,39 @@ export function Navbar() {
             {label}
           </NavLink>
         ))}
+
+        <div className="nav-wallet-wrap" ref={menuRef}>
+          <button
+            type="button"
+            className="nav-wallet"
+            aria-haspopup={isConnected ? 'menu' : undefined}
+            aria-expanded={isConnected ? menuOpen : undefined}
+            onClick={() => (isConnected ? setMenuOpen(o => !o) : connect())}
+          >
+            {isConnected && account ? formatAddress(account, null) : 'Connect Wallet'}
+          </button>
+
+          {isConnected && menuOpen && (
+            <div className="nav-wallet-menu" role="menu">
+              <button
+                type="button"
+                role="menuitem"
+                className="nav-wallet-menu-item"
+                onClick={() => { setMenuOpen(false); navigate('/me') }}
+              >
+                Your pools
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="nav-wallet-menu-item nav-wallet-menu-item--danger"
+                onClick={() => { setMenuOpen(false); disconnect() }}
+              >
+                Disconnect
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </nav>
   )

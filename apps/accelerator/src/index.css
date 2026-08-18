@@ -109,7 +109,9 @@
 .note {
   font-size: 0.72rem;
   line-height: 1.5;
-  color: var(--text-faint);
+  /* --text-faint is 4.42:1 on --bg, under the 4.5 floor, and this class
+   * carries most of the explanatory copy on the page. --text-dim is 6.95:1. */
+  color: var(--text-dim);
 }
 .note-warn { color: var(--stale); }
 
@@ -189,8 +191,19 @@
 }
 .progress-fill {
   height: 100%;
+  width: 100%;
   background: var(--accent);
-  transition: width 0.35s var(--ease-out);
+  /* Scaled rather than resized: animating width relayouts the bar and every
+   * sibling on each tick, and these bars move whenever the quote does. */
+  transform-origin: left center;
+  transition: transform 0.35s var(--ease-out);
+}
+.progress-fill--over {
+  /* Overfunded: the bar is pinned at 100% and hatched, so a pool at 120% does
+   * not look identical to one at exactly 100%. */
+  background: repeating-linear-gradient(
+    45deg, var(--accent), var(--accent) 4px, var(--bg) 4px, var(--bg) 7px
+  );
 }
 .progress-buffer {
   position: absolute;
@@ -222,10 +235,81 @@
   font-variant-numeric: tabular-nums;
 }
 .plan-table td { padding: 0.28rem 0; vertical-align: baseline; }
-.plan-tier { white-space: nowrap; padding-right: 1.25rem; }
+/* Headers were unstyled, so they sat centred over left-aligned cells and the
+ * tier ran straight into the token list. */
+.plan-table th {
+  padding: 0.28rem 0;
+  text-align: left;
+  font-weight: inherit;
+  color: var(--text-dim);
+}
+.plan-table th:last-child { text-align: right; }
+.plan-table th:first-child { padding-right: 1.25rem; }
+/* Qualified with the table, because `.plan-table td` above is more specific
+ * than a bare `.plan-tier` and was silently resetting this to zero — which put
+ * the tier hard against the token list. */
+.plan-table td.plan-tier { white-space: nowrap; padding-right: 1.25rem; }
 .plan-ids { color: var(--text-faint); width: 100%; }
 .plan-cost { text-align: right; white-space: nowrap; }
 .plan-disclaimer { margin-top: 0.9rem; }
+
+/* Deposit: a free-form ETH amount, not a stepper. No maximum — overshoot
+ * refunds pro-rata rather than being rejected. */
+.buy-action {
+  display: flex;
+  align-items: stretch;
+  gap: 0.75rem;
+  margin-bottom: 0.4rem;
+}
+.buy-count {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1;
+  padding: 0.4rem 0.75rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+}
+.buy-input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 1.1rem;
+  font-variant-numeric: tabular-nums;
+}
+/* The ring moves to the container, which is the visible control — but it has
+ * to actually appear, and `outline: none` on the input alone removed it for
+ * keyboard users. */
+.buy-input:focus { outline: none; }
+.buy-count:focus-within {
+  border-color: var(--border-strong, var(--text));
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The check the pool will produce, beside its colour. */
+.predicted {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+}
+.predicted-swatch {
+  flex: none;
+  width: 72px;
+  height: 72px;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+}
+.predicted-body { flex: 1; min-width: 0; }
+.predicted-token {
+  font-size: 1.1rem;
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 0.3rem;
+}
 
 .buy-stepper {
   display: flex;
@@ -328,3 +412,540 @@
 }
 .position-claim { width: 100%; margin-top: 1rem; }
 .position .note { margin-top: 0.75rem; }
+
+/* Reduced motion: state still changes, it just stops moving. The progress bar
+ * and sweep steps keep their meaning without the transition or the pulse. */
+@media (prefers-reduced-motion: reduce) {
+  .progress-fill { transition: none; }
+  .sweep-step--current .sweep-dot { animation: none; }
+  .check-card-art, .btn, .route-option, .cm-variant-option { transition: none; }
+}
+
+/* ─── Dashboard ──────────────────────────────────────────────────────────── */
+
+/* The Black Check is what every pool is in service of, so it leads the page
+ * and gets the only oversized numbers on it. */
+.dash-hero { padding-bottom: 1.1rem; }
+
+.dash-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.1rem;
+}
+.stat { display: flex; flex-direction: column; gap: 0.2rem; }
+.stat-value {
+  font-size: 1.9rem;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.stat-label {
+  color: var(--text-dim);
+  font-size: 0.7rem;
+  line-height: 1.4;
+}
+.dash-track { margin-bottom: 0.5rem; }
+
+.dash-pool-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+.dash-pool-id { font-size: 1.3rem; margin-bottom: 0.25rem; }
+.dash-clock { text-align: right; display: flex; flex-direction: column; gap: 0.2rem; }
+.dash-clock-value { font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+
+/* Status carries the state in colour as well as words, so a glance is enough. */
+.dash-status {
+  display: inline-block;
+  white-space: nowrap;
+  font-size: 0.7rem;
+  padding: 0.15rem 0.5rem;
+  border: 1px solid var(--border-interactive);
+  border-radius: 2px;
+  color: var(--text-dim);
+}
+.dash-status--funded { color: var(--accent); border-color: var(--accent); }
+.dash-status--blocked { color: var(--stale); border-color: var(--stale); }
+
+/* ─── Checks ─────────────────────────────────────────────────────────────── */
+
+.check-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.check-card-art {
+  aspect-ratio: 1;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  overflow: hidden;
+  background: #000;
+}
+.check-card-art > span { display: block; width: 100%; height: 100%; }
+.check-card-art svg { display: block; width: 100%; height: 100%; }
+.check-card-empty { display: block; width: 100%; height: 100%; background: var(--surface); }
+
+.check-card-meta,
+.check-card-sub {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.4rem;
+  font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.check-card-meta { margin-bottom: -0.2rem; }
+.check-card-id { color: var(--text); }
+/* Price is the primary line on a card now, so it takes the primary colour. */
+.check-card-price { color: var(--text); }
+.check-card-sub { color: var(--text-dim); }
+.check-card-src { color: var(--accent); opacity: 0.75; }
+.check-card--lg .check-card-meta { font-size: 0.8rem; }
+
+/* Enough columns to read the shape of a 54-token bag without scrolling it. */
+.check-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 0.7rem;
+}
+
+.buys-grid {
+  display: grid;
+  grid-template-columns: minmax(200px, 260px) 1fr;
+  gap: 1.5rem;
+  align-items: start;
+}
+.buys-output { position: sticky; top: 1rem; }
+.buys-output-label {
+  display: block;
+  font-size: 0.7rem;
+  color: var(--text-dim);
+  margin-bottom: 0.5rem;
+}
+.buys-output .note { margin-top: 0.6rem; }
+.buys-bag-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.buys-single {
+  display: grid;
+  grid-template-columns: minmax(200px, 260px) 1fr;
+  gap: 1.5rem;
+  align-items: start;
+}
+.buys-single-body .rowset { margin-top: 0.9rem; }
+
+.deposit-preview { margin-top: 0.9rem; }
+
+/* One column on narrow screens: a 260px art column beside a grid stops making
+ * sense long before the viewport does. */
+@media (max-width: 720px) {
+  .buys-grid, .buys-single { grid-template-columns: 1fr; }
+  .buys-output { position: static; }
+  .check-grid { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); }
+}
+
+/* Two real routes from the same snapshot, side by side. The cost sits inside
+ * the control because the comparison IS the decision — a toggle that hid the
+ * numbers would make you click to find out. */
+.route-toggle {
+  display: flex;
+  /* fit-content, or the flex-column caption stretches it the full width of the
+   * artwork and it reads as an empty third segment. */
+  width: fit-content;
+  gap: 1px;
+  margin-top: 0.2rem;
+  background: var(--border);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+}
+.route-option {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  min-height: 30px;
+  padding: 0.25rem 0.6rem;
+  background: var(--surface);
+  border: 0;
+  color: var(--text-dim);
+  font-family: inherit;
+  font-size: 0.7rem;
+  cursor: pointer;
+  transition: background-color 160ms var(--ease-out), color 160ms var(--ease-out);
+}
+.route-option:hover { background: var(--surface-raised); color: var(--text); }
+.route-option[aria-pressed='true'] { background: var(--surface-raised); color: var(--text); }
+.route-option-cost { font-variant-numeric: tabular-nums; }
+.route-option-flag { color: var(--accent); font-size: 0.62rem; }
+
+/* ─── Hero ───────────────────────────────────────────────────────────────── */
+
+.hero-head { text-align: center; margin-bottom: 1.75rem; }
+.hero-icon { display: block; margin: 0 auto 0.75rem; }
+.hero-title { font-size: 1.75rem; font-weight: 400; letter-spacing: 0.02em; }
+.hero-tagline { color: var(--text-dim); margin-top: 0.4rem; font-size: 0.85rem; }
+
+/* ─── Tooltip ────────────────────────────────────────────────────────────── */
+
+.tip { position: relative; display: inline-block; margin-left: 0.35rem; }
+.tip-trigger {
+  position: relative;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 1px solid var(--border-interactive);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-faint);
+  font-family: inherit;
+  font-size: 0.6rem;
+  line-height: 1;
+  cursor: help;
+  vertical-align: middle;
+}
+.tip-trigger:hover, .tip-trigger:focus-visible { color: var(--text); border-color: var(--text-dim); }
+/* A 14px dot is the right visual weight beside 11px text and the wrong target
+ * size. The hit area is expanded invisibly to 26px instead of inflating the
+ * mark itself. */
+.tip-trigger::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+.tip-body {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  width: max-content;
+  max-width: 280px;
+  padding: 0.55rem 0.7rem;
+  background: var(--surface-raised, #1a1a1a);
+  border: 1px solid var(--border-strong, var(--border-interactive));
+  border-radius: 2px;
+  color: var(--text-dim);
+  font-size: 0.7rem;
+  line-height: 1.5;
+  text-align: left;
+  white-space: normal;
+}
+
+/* ─── Pool card ──────────────────────────────────────────────────────────── */
+
+/* One card: state, progress, the way in, then the plan. Deposit sits above the
+ * artwork because nobody scrolls past sixty checks to find the control they
+ * came for. */
+.pool-card > * + * { margin-top: 1.25rem; }
+.pool-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.pool-card-expired { display: flex; flex-direction: column; gap: 0.75rem; align-items: flex-start; }
+
+/* An idle track still shows the target — the number people decide against. */
+.progress-track--idle { opacity: 0.4; }
+
+.deposit { padding: 1rem; background: var(--bg); border: 1px solid var(--border); border-radius: 2px; }
+.deposit-row { display: flex; align-items: stretch; gap: 0.75rem; flex-wrap: wrap; }
+/* min-width:0 lets the field shrink instead of forcing the button off-canvas;
+ * below 480px the button takes its own line rather than fighting for room. */
+.deposit-row .buy-count { min-width: 0; flex: 1 1 12rem; }
+@media (max-width: 480px) {
+  .deposit-row .btn { flex: 1 1 100%; }
+}
+.deposit-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 0.6rem;
+  font-size: 0.72rem;
+}
+.deposit-projection { color: var(--accent); font-variant-numeric: tabular-nums; }
+
+/* ─── What it buys ───────────────────────────────────────────────────────── */
+
+.buys-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.9rem;
+}
+.buys-title { font-size: 0.95rem; font-weight: 400; }
+
+/* The composite keeps its grid: a single check cropped to its glyph stops
+ * reading as a Check. */
+.composite-frame {
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  overflow: hidden;
+  background: #000;
+}
+.composite-frame > span { display: block; }
+.composite-frame svg { display: block; width: 100%; height: auto; }
+.composite-id {
+  margin-top: 0.45rem;
+  font-size: 0.72rem;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.buys-expand { margin-top: 0.9rem; width: 100%; }
+
+/* ─── Depositors ─────────────────────────────────────────────────────────── */
+
+.ledger--roomy { border-collapse: separate; border-spacing: 0; }
+.ledger--roomy th,
+.ledger--roomy td { padding: 0.6rem 0.9rem; }
+.ledger--roomy th:first-child,
+.ledger--roomy td:first-child { padding-left: 0; }
+.ledger--roomy th:last-child,
+.ledger--roomy td:last-child { padding-right: 0; }
+.ledger--roomy thead th {
+  border-bottom: 1px solid var(--border);
+  color: var(--text-dim);
+  font-weight: 400;
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.ledger--roomy tbody tr + tr td { border-top: 1px solid var(--border); }
+.ledger--roomy tfoot td {
+  border-top: 1px solid var(--border-interactive);
+  color: var(--text-dim);
+}
+.ledger .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* ─── Rules ──────────────────────────────────────────────────────────────── */
+
+.rules {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 1.1rem 2.5rem;
+}
+.rule-title { font-size: 0.85rem; color: var(--text); margin-bottom: 0.25rem; }
+.rule-body { color: var(--text-dim); font-size: 0.78rem; line-height: 1.6; margin: 0; }
+/* Qualified with .explainer, because `.explainer p` is (0,1,1) and a bare
+ * `.rules-foot` is (0,1,0) — it loses on specificity no matter where it sits
+ * in the file. That rule caps prose at a 62ch reading measure, which is right
+ * for the paragraphs it was written for and wrong for this line: it is the
+ * conclusion under a two-column list and has to span both. */
+.explainer .rules-foot {
+  max-width: none;
+  margin-top: 1.6rem;
+  padding-top: 1.2rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.85rem;
+  color: var(--text);
+}
+
+/* The check mark standing in for the $BLKCHK unit, in place of a ◆. */
+.unit-mark { vertical-align: -2px; margin-right: 0.3rem; border-radius: 2px; }
+
+/* ─── Sweep ──────────────────────────────────────────────────────────────── */
+
+.sweep {
+  padding: 1rem;
+  background: var(--bg);
+  border: 1px solid var(--accent);
+  border-radius: 2px;
+}
+.sweep--blocked { border-color: var(--stale); }
+.sweep-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.8rem;
+}
+.sweep-title { font-size: 0.85rem; color: var(--accent); }
+.sweep--blocked .sweep-title { color: var(--stale); }
+
+.sweep-steps {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0 0 0.8rem;
+  padding: 0;
+  list-style: none;
+  font-size: 0.75rem;
+  color: var(--text-dim);
+}
+.sweep-step { display: flex; align-items: center; gap: 0.55rem; }
+.sweep-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: none;
+}
+.sweep--blocked .sweep-dot { background: var(--stale); }
+.sweep-step--done { color: var(--text-faint); }
+.sweep-step--current { color: var(--text); }
+.sweep-step .sweep-dot { opacity: 0.35; transition: opacity 200ms var(--ease-out); }
+.sweep-step--done .sweep-dot,
+.sweep-step--current .sweep-dot { opacity: 1; }
+/* The running step pulses, so a four-item list reads as progress rather than
+ * a static checklist. */
+.sweep-step--current .sweep-dot { animation: sweep-pulse 1s ease-in-out infinite; }
+@keyframes sweep-pulse { 50% { opacity: 0.3; } }
+.sweep-tick { color: var(--accent); font-size: 0.7rem; }
+.check-grid { list-style: none; margin: 0; padding: 0; }
+
+/* ─── Composite-led pool ─────────────────────────────────────────────────── */
+
+/* The produced check leads and the pool's state sits beside it, so the page
+ * says what this is FOR before it says what it costs — and the deposit control
+ * lands next to the hero instead of below sixty thumbnails. */
+.pool-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 400px);
+  gap: 2rem;
+  align-items: start;
+}
+.pool-hero--settled { grid-template-columns: minmax(0, 1fr); }
+/* With one child — a refunded pool, which bought nothing — the hero collapses
+ * to a single column and the rows use the whole card, lining up with the
+ * depositor table beneath them. A reading-measure cap belongs on prose, not on
+ * a label-and-figure list whose whole job is to put the figure at the edge. */
+.pool-hero > .pool-state:only-child { grid-column: 1 / -1; }
+.pool-state .panel-head { margin-bottom: 0.9rem; }
+
+.plan-art { margin: 0; }
+.plan-art-frame { max-width: 460px; }
+.plan-art-caption {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin-top: 0.7rem;
+  max-width: 460px;
+}
+.plan-art-id { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.plan-art-meta { color: var(--text-dim); font-size: 0.75rem; }
+
+.pool-state { display: flex; flex-direction: column; gap: 1.25rem; }
+.pool-state .pool-card-head { margin: 0; }
+
+/* The shopping list is a dense strip beneath the hero, not a second gallery:
+ * at this size it reads as inventory, which is what it is. */
+.plan-bag { margin-top: 1.75rem; padding-top: 1.5rem; border-top: 1px solid var(--border); }
+.plan-bag-head {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+.plan-bag-title { font-size: 0.85rem; font-weight: 400; }
+.plan-bag-total { margin-left: auto; color: var(--text-dim); font-size: 0.72rem; font-variant-numeric: tabular-nums; }
+.check-grid--strip { grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); gap: 0.5rem; }
+.check-grid--strip .check-card-meta { font-size: 0.62rem; }
+.check-grid--strip .check-card-sub { font-size: 0.58rem; }
+
+@media (max-width: 900px) {
+  .pool-hero { grid-template-columns: minmax(0, 1fr); }
+  .plan-art-frame, .plan-art-caption { max-width: none; }
+}
+
+/* Whole-row target on the history table. The row carries the click; the anchor
+ * inside it stays a real anchor, so keyboard, middle-click and "copy link
+ * address" keep working. Wrapping every cell in its own link would announce
+ * the row six times to a screen reader. */
+.row-selectable { cursor: pointer; }
+.row-selectable:hover td,
+.row-selectable:hover th,
+.row-selectable:focus-within td,
+.row-selectable:focus-within th { background: var(--surface-raised); }
+.row-selectable:hover .row-link { color: var(--accent); border-bottom-color: var(--accent); }
+
+/* ─── Wallet ─────────────────────────────────────────────────────────────── */
+
+/* Matches the control on explore.checks.wiki so the two sites feel like one
+ * product, carrying this app's two actions rather than that one's. */
+.nav-wallet-wrap { position: relative; flex-shrink: 0; }
+.nav-wallet {
+  background: transparent;
+  border: 1px solid var(--border-interactive);
+  border-radius: 3px;
+  color: var(--text-dim);
+  font-family: inherit;
+  font-size: 0.75rem;
+  padding: 0.3rem 0.75rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.nav-wallet:hover { border-color: var(--border-strong); color: var(--text); }
+.nav-wallet-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 150px;
+  background: var(--surface-raised);
+  border: 1px solid var(--border-interactive);
+  border-radius: 5px;
+  z-index: 300;
+  overflow: hidden;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+.nav-wallet-menu-item {
+  display: block;
+  width: 100%;
+  text-align: right;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-dim);
+  font-family: inherit;
+  font-size: 0.82rem;
+  padding: 0.65rem 0.9rem;
+  cursor: pointer;
+}
+.nav-wallet-menu-item:last-child { border-bottom: none; }
+.nav-wallet-menu-item:hover { background: var(--surface); color: var(--text); }
+.nav-wallet-menu-item--danger:hover { color: #f77; }
+
+/* ─── Unclaimed ──────────────────────────────────────────────────────────── */
+
+/* Accent border, because this is the only panel on the site that is asking for
+ * an action rather than reporting one. */
+.unclaimed { border-color: var(--accent); }
+.unclaimed-total {
+  font-size: 1.4rem;
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 1rem;
+}
+.unclaimed-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.unclaimed-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.6rem 0;
+  border-top: 1px solid var(--border);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+.unclaimed-pool { min-width: 5rem; }
+.unclaimed-amount { color: var(--text); }
+.unclaimed-row .btn { margin-left: auto; }
+@media (max-width: 560px) {
+  .unclaimed-row { flex-wrap: wrap; gap: 0.4rem 0.8rem; }
+  .unclaimed-row .btn { margin-left: 0; flex: 1 1 100%; }
+}
+
+/* The claim column: an action where every other cell is a figure, so it stays
+ * visually quiet until there is something to do. */
+.claim-cell { white-space: nowrap; }
+.claim-btn { padding: 0.2rem 0.7rem; font-size: 0.7rem; min-height: 26px; }
+.claim-done { color: var(--text-faint); font-size: 0.72rem; }
+.claim-none { color: var(--text-faint); }
+.sweep-run { display: flex; align-items: center; gap: 0.9rem; flex-wrap: wrap; }

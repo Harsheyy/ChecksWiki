@@ -1,187 +1,206 @@
-import { describe, it, expect } from 'vitest'
-import { SINGLE_CHECK_UNITS, BLKCHK_MAX_SUPPLY } from './constants'
-import type { Pool } from './types'
+import { describe, expect, it } from 'vitest'
 import {
-  ticketPriceWei, raisedWei, ticketsRemaining, expectedUnits, claimableUnits,
-  surplusWei, refundPerTicketWei, claimableEthWei, bufferWei, ledgerTotals,
-  maxCostFromQuote, poolsRemainingEver,
+  claimableEthWei,
+  claimableUnits,
+  feeUnitsFor,
+  feeUnitsWithDust,
+  fundingBps,
+  fundingStatus,
+  minDepositWei,
+  distributableUnits,
+  requiredWei,
+  sharePpm,
+  surplusWei,
+  windowEndsAt,
 } from './math'
+import { SINGLE_CHECK_UNITS, WINDOW_SECONDS } from './constants'
+import type { AcquisitionPlan, Holder, Pool } from './types'
 
-const ETH = 1_000_000_000_000_000_000n
+const ETH = 10n ** 18n
+
+function plan(quoteWei: bigint, bufferBps = 1000): AcquisitionPlan {
+  return {
+    route: 'CompositeLadder',
+    quoteWei,
+    bufferBps,
+    items: [],
+    resultingUnits: SINGLE_CHECK_UNITS,
+  }
+}
 
 function pool(over: Partial<Pool> = {}): Pool {
+  const holders = over.holders ?? []
   return {
-    id: 7,
-    state: 'Open',
-    maxCostWei: 7n * ETH + 680_000_000_000_000_000n, // 7.68 ETH
+    id: 1,
+    state: 'Active',
     targetUnits: SINGLE_CHECK_UNITS,
-    serviceFeeBps: 250,
-    saleDeadline: 2_000_000_000,
-    executeDeadline: 2_000_600_000,
-    ticketsSold: 69,
-    holders: [
-      { address: '0xaaa1', ens: 'vv.eth', tickets: 20 },
-      { address: '0xbbb2', ens: null, tickets: 14 },
-      { address: '0xccc3', ens: 'harsh.eth', tickets: 9 },
-      { address: '0xddd4', ens: null, tickets: 26 },
-    ],
-    plan: {
-      route: 'CompositeLadder',
-      quoteWei: 6n * ETH + 980_000_000_000_000_000n, // 6.98 ETH
-      bufferBps: 1000,
-      items: [],
-      resultingUnits: SINGLE_CHECK_UNITS,
-    },
+    activatedAt: 1_000,
+    totalDepositedWei: holders.reduce((s, h) => s + h.depositedWei, 0n),
+    holders,
+    executedPlan: null,
     ethSpentWei: 0n,
-    feePaidWei: 0n,
     blkchkMinted: 0n,
+    feeUnits: 0n,
     acquiredTokenIds: [],
+    finalTokenId: null,
+    finalColorIndex: null,
     claimedBy: [],
     refundReason: null,
     closedAt: null,
+    goalAtCloseWei: null,
+    peakFundingBps: 0,
     ...over,
   }
 }
 
-describe('ticketPriceWei', () => {
-  it('is one hundredth of the ceiling', () => {
-    expect(ticketPriceWei(pool())).toBe(76_800_000_000_000_000n) // 0.0768 ETH
+const holder = (address: string, depositedWei: bigint): Holder => ({ address, ens: null, depositedWei })
+
+/** Settle a pool the way the store will: mint, then fold dust into the fee. */
+function distributed(holders: Holder[], ethSpentWei: bigint, minted = SINGLE_CHECK_UNITS): Pool {
+  const base = pool({ holders, state: 'Distributed', ethSpentWei, blkchkMinted: minted })
+  return { ...base, feeUnits: feeUnitsWithDust(base, minted) }
+}
+
+// ── Funding ──────────────────────────────────────────────────────────────────
+
+describe('funding', () => {
+  it('adds the buffer to the quote', () => {
+    expect(requiredWei(plan(10n * ETH, 1000))).toBe(11n * ETH)
+    expect(requiredWei(plan(10n * ETH, 300))).toBe((103n * ETH) / 10n)
+  })
+
+  it('sets the minimum deposit at 1% of the target', () => {
+    expect(minDepositWei(plan(10n * ETH, 1000))).toBe(11n * ETH / 100n)
+  })
+
+  it('reads short below the target and funded at or above it', () => {
+    const p = plan(10n * ETH)
+    expect(fundingStatus(pool({ holders: [holder('0xa', 10n * ETH)] }), p, false)).toBe('short')
+    expect(fundingStatus(pool({ holders: [holder('0xa', 11n * ETH)] }), p, false)).toBe('funded')
+    expect(fundingStatus(pool({ holders: [holder('0xa', 12n * ETH)] }), p, false)).toBe('funded')
+  })
+
+  it('reports blocked regardless of how well funded it is', () => {
+    const p = plan(10n * ETH)
+    expect(fundingStatus(pool({ holders: [holder('0xa', 99n * ETH)] }), p, true)).toBe('blocked')
+  })
+
+  it('regresses from funded to short when the quote rises', () => {
+    // The state machine's least obvious transition: a sniped listing pushes the
+    // quote up, and a pool that was funded is short again without changing
+    // state. Funding is a live comparison, never a stored flag.
+    const funded = pool({ holders: [holder('0xa', 11n * ETH)] })
+    expect(fundingStatus(funded, plan(10n * ETH), false)).toBe('funded')
+    expect(fundingStatus(funded, plan(12n * ETH), false)).toBe('short')
+    expect(funded.state).toBe('Active')
+  })
+
+  it('reports progress in basis points, including overshoot', () => {
+    const p = plan(10n * ETH) // target 11 ETH
+    expect(fundingBps(pool({ holders: [holder('0xa', 11n * ETH / 2n)] }), p)).toBe(5_000)
+    expect(fundingBps(pool({ holders: [holder('0xa', 22n * ETH)] }), p)).toBe(20_000)
   })
 })
 
-describe('raisedWei', () => {
-  it('is ticket price times tickets sold', () => {
-    expect(raisedWei(pool())).toBe(76_800_000_000_000_000n * 69n)
+// ── The fee and pro-rata ─────────────────────────────────────────────────────
+
+describe('fee', () => {
+  it('is 1% of what was minted', () => {
+    expect(feeUnitsFor(SINGLE_CHECK_UNITS)).toBe(SINGLE_CHECK_UNITS / 100n)
+  })
+
+  it('leaves a single depositor exactly 99%', () => {
+    const p = distributed([holder('0xa', 5n * ETH)], 4n * ETH)
+    expect(claimableUnits(p, 5n * ETH)).toBe((SINGLE_CHECK_UNITS * 99n) / 100n)
+    expect(p.feeUnits).toBe(SINGLE_CHECK_UNITS / 100n)
+  })
+
+  it('never charges a fee in ETH', () => {
+    // A Refunding pool returns every deposit whole — there is no ETH-
+    // denominated fee anywhere in this model.
+    const p = pool({ holders: [holder('0xa', 3n * ETH)], state: 'Refunding' })
+    expect(claimableEthWei(p, 3n * ETH)).toBe(3n * ETH)
   })
 })
 
-describe('ticketsRemaining', () => {
-  it('counts down from one hundred', () => {
-    expect(ticketsRemaining(pool())).toBe(31)
-    expect(ticketsRemaining(pool({ ticketsSold: 100 }))).toBe(0)
+describe('pro-rata sums', () => {
+  // Deterministic PRNG so a failure is reproducible.
+  function rng(seed: number) {
+    let s = seed
+    return () => {
+      s |= 0
+      s = (s + 0x6d2b79f5) | 0
+      let t = Math.imul(s ^ (s >>> 15), 1 | s)
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+    }
+  }
+
+  const sets = Array.from({ length: 100 }, (_, trial) => {
+    const rand = rng(0xd15ea5e + trial)
+    const n = 1 + Math.floor(rand() * 40)
+    return Array.from({ length: n }, (_, i) =>
+      // Deliberately awkward amounts: truncation only shows up on ragged sums.
+      holder(`0x${i.toString(16)}`, BigInt(Math.floor(rand() * 1e18)) + 1n),
+    )
+  })
+
+  it('distributes every minted unit — units plus fee reconcile exactly', () => {
+    for (const holders of sets) {
+      const p = distributed(holders, 0n)
+      const distributedUnits = holders.reduce((s, h) => s + claimableUnits(p, h.depositedWei), 0n)
+      expect(distributedUnits + p.feeUnits).toBe(p.blkchkMinted)
+      // The fee absorbs the dust, so it is never *less* than the nominal 1%.
+      expect(p.feeUnits).toBeGreaterThanOrEqual(feeUnitsFor(p.blkchkMinted))
+      // The pot pro-rata divides is the nominal net; the fee is that nominal
+      // fee plus the dust the truncated shares left behind.
+      expect(distributableUnits(p)).toBe(p.blkchkMinted - feeUnitsFor(p.blkchkMinted))
+    }
+  })
+
+  it('refunds every wei of a refunding pool', () => {
+    for (const holders of sets) {
+      const p = pool({ holders, state: 'Refunding' })
+      const refunded = holders.reduce((s, h) => s + claimableEthWei(p, h.depositedWei), 0n)
+      expect(refunded).toBe(p.totalDepositedWei)
+    }
+  })
+
+  it('leaves at most one wei per holder of ETH surplus dust', () => {
+    // Documented, not fixed: surplus truncation dust stays in the contract.
+    for (const holders of sets) {
+      const total = holders.reduce((s, h) => s + h.depositedWei, 0n)
+      const spent = total / 2n
+      const p = distributed(holders, spent)
+      const paid = holders.reduce((s, h) => s + claimableEthWei(p, h.depositedWei), 0n)
+      const dust = surplusWei(p) - paid
+      expect(dust).toBeGreaterThanOrEqual(0n)
+      expect(dust).toBeLessThanOrEqual(BigInt(holders.length))
+    }
   })
 })
 
-describe('expectedUnits', () => {
-  it('is the pro rata share of the target', () => {
-    expect(expectedUnits(pool(), 20)).toBe(3_125_000_000_000_000n) // 0.003125
-    expect(expectedUnits(pool(), 9)).toBe(1_406_250_000_000_000n)  // 0.00140625
+// ── Shares and window ────────────────────────────────────────────────────────
+
+describe('shares', () => {
+  it('reports a share in parts per million', () => {
+    const p = pool({ holders: [holder('0xa', 1n * ETH), holder('0xb', 3n * ETH)] })
+    expect(sharePpm(p, 1n * ETH)).toBe(250_000)
+    expect(sharePpm(p, 3n * ETH)).toBe(750_000)
   })
 
-  it('sums across a full pool to at most the target', () => {
-    const p = pool()
-    const total = p.holders.reduce((a, h) => a + expectedUnits(p, h.tickets), 0n)
-    expect(total).toBeLessThanOrEqual(p.targetUnits)
-  })
-})
-
-describe('claimableUnits', () => {
-  it('divides what was actually minted, not the target', () => {
-    const p = pool({ state: 'Distributed', blkchkMinted: SINGLE_CHECK_UNITS })
-    expect(claimableUnits(p, 20)).toBe(3_125_000_000_000_000n)
-  })
-
-  it('is zero before distribution', () => {
-    expect(claimableUnits(pool(), 20)).toBe(0n)
+  it('is zero for an empty pool rather than dividing by zero', () => {
+    expect(sharePpm(pool(), 1n * ETH)).toBe(0)
+    expect(claimableUnits(pool({ state: 'Distributed' }), 1n * ETH)).toBe(0n)
   })
 })
 
-describe('surplusWei and refunds', () => {
-  const distributed = pool({
-    state: 'Distributed',
-    ticketsSold: 100,
-    ethSpentWei: 6n * ETH + 500_000_000_000_000_000n, // 6.5 spent
-    feePaidWei: 162_500_000_000_000_000n,             // 2.5% of 6.5
-    blkchkMinted: SINGLE_CHECK_UNITS,
+describe('window', () => {
+  it('has no end until the first deposit activates it', () => {
+    expect(windowEndsAt(pool({ activatedAt: null, state: 'Inactive' }), WINDOW_SECONDS)).toBeNull()
   })
 
-  it('surplus is ceiling minus spend minus fee', () => {
-    expect(surplusWei(distributed)).toBe(1_017_500_000_000_000_000n) // 1.0175 ETH
-  })
-
-  it('refund per ticket is the surplus split one hundred ways', () => {
-    expect(refundPerTicketWei(distributed)).toBe(10_175_000_000_000_000n)
-  })
-
-  it('a distributed pool refunds the surplus share', () => {
-    expect(claimableEthWei(distributed, 20)).toBe(203_500_000_000_000_000n)
-  })
-
-  it('a refunding pool returns the full ticket price', () => {
-    const refunding = pool({ state: 'Refunding', refundReason: 'sale-deadline' })
-    expect(claimableEthWei(refunding, 20)).toBe(76_800_000_000_000_000n * 20n)
-  })
-
-  it('an open pool has nothing claimable', () => {
-    expect(claimableEthWei(pool(), 20)).toBe(0n)
-  })
-})
-
-describe('bufferWei', () => {
-  it('is the gap between the quote and the ceiling', () => {
-    expect(bufferWei(pool())).toBe(700_000_000_000_000_000n) // 7.68 − 6.98
-  })
-})
-
-describe('maxCostFromQuote', () => {
-  it('applies the composite buffer and stays divisible by TICKETS', () => {
-    const max = maxCostFromQuote(6n * ETH + 980_000_000_000_000_000n, 1000)
-    expect(max).toBe(7_678_000_000_000_000_000n)
-    expect(max % 100n).toBe(0n)
-  })
-
-  it('applies the thinner single-check buffer', () => {
-    const max = maxCostFromQuote(6n * ETH + 980_000_000_000_000_000n, 300)
-    expect(max).toBe(7_189_400_000_000_000_000n)
-    expect(max % 100n).toBe(0n)
-  })
-
-  it('rounds up to a multiple of TICKETS when the buffer leaves dust', () => {
-    const max = maxCostFromQuote(999n, 300)
-    expect(max % 100n).toBe(0n)
-    expect(max).toBeGreaterThanOrEqual(999n)
-  })
-})
-
-describe('ledgerTotals', () => {
-  it('sums tickets, units and eth across holders (Open: expected units)', () => {
-    const t = ledgerTotals(pool())
-    expect(t).toEqual({
-      tickets: 69,
-      units: 10_781_250_000_000_000n, // 0.01078125 — pro rata of targetUnits
-      ethIn: 76_800_000_000_000_000n * 69n,
-    })
-  })
-
-  it('uses actual minted units, not the target, once Distributed', () => {
-    // blkchkMinted deliberately differs from targetUnits (SINGLE_CHECK_UNITS) so
-    // this fails if the code falls back to expectedUnits instead of actual.
-    const t = ledgerTotals(pool({ state: 'Distributed', blkchkMinted: 20_000_000_000_000_000n }))
-    expect(t).toEqual({
-      tickets: 69,
-      units: 13_800_000_000_000_000n, // sum of (20e15/100)*[20,14,9,26]
-      ethIn: 76_800_000_000_000_000n * 69n,
-    })
-  })
-
-  it('zeroes the units total for a Refunding pool, which minted nothing', () => {
-    // blkchkMinted is 0n by default — nothing was ever swept for this pool.
-    const t = ledgerTotals(pool({ state: 'Refunding', refundReason: 'sale-deadline' }))
-    expect(t).toEqual({
-      tickets: 69,
-      units: 0n,
-      ethIn: 76_800_000_000_000_000n * 69n,
-    })
-  })
-})
-
-describe('poolsRemainingEver', () => {
-  it('is headroom divided by the per-pool target', () => {
-    const headroom = BLKCHK_MAX_SUPPLY - 46_386_718_750_000_000n
-    expect(poolsRemainingEver(headroom, SINGLE_CHECK_UNITS)).toBe(61)
-  })
-
-  it('is zero when headroom cannot cover one pool', () => {
-    expect(poolsRemainingEver(1n, SINGLE_CHECK_UNITS)).toBe(0)
+  it('ends 72 hours after activation', () => {
+    expect(windowEndsAt(pool({ activatedAt: 1_000 }), WINDOW_SECONDS)).toBe(1_000 + 3 * 86_400)
   })
 })

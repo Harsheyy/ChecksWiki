@@ -1,10 +1,19 @@
 import { useState, useSyncExternalStore } from 'react'
 import { store } from './store'
-import { TICKETS } from '../data/constants'
+import { isChainMode } from '../data/chain'
+import { WINDOW_SECONDS } from '../data/constants'
+import { cheapestPlan } from '../data/market'
+import { minDepositWei } from '../data/math'
 import type { PoolState } from '../data/types'
 
-const STATES: PoolState[] = ['Open', 'Filled', 'Distributed', 'Refunding']
-const FILLS = [0, 40, Number(TICKETS) - 1, Number(TICKETS)]
+const STATES: PoolState[] = ['Inactive', 'Active', 'Distributed', 'Refunding']
+const FUNDING: [string, number][] = [
+  ['0%', 0],
+  ['50%', 5_000],
+  ['99%', 9_900],
+  ['100%', 10_000],
+  ['120%', 12_000],
+]
 
 /**
  * Every reviewable state of the app in one click. This bar is the reason the
@@ -12,17 +21,42 @@ const FILLS = [0, 40, Number(TICKETS) - 1, Number(TICKETS)]
  */
 export function DevStrip() {
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
-  const live = state.pools.find(p => p.state === 'Open' || p.state === 'Filled')
+
+  const current = state.pools.find(p => p.state === 'Inactive' || p.state === 'Active')
   const [error, setError] = useState<string | null>(null)
 
   // Store guards throw. Catching here keeps a refused dev jump — "Distributed"
-  // with no supply headroom, say — a readable message instead of an uncaught
+  // with no supply headroom, say — a readable message rather than an uncaught
   // error in the console.
   function run(fn: () => void) {
     setError(null)
     try { fn() } catch (e) {
       setError(e instanceof Error ? e.message : 'Refused')
     }
+  }
+
+  /** A deposit just under or just over the live minimum, to see both outcomes. */
+  function depositAtMinimum(over: boolean) {
+    if (!current) return
+    const plan = cheapestPlan(state.market)
+    if (!plan) return
+    const min = minDepositWei(plan)
+    store.deposit(current.id, over ? min : min - 1n)
+  }
+
+  // In chain mode these controls address a store nothing is reading. A strip
+  // whose buttons silently do nothing is worse than no strip: it makes the
+  // page look broken rather than connected. Checked after the hooks, not
+  // before — an early return would change the hook order between modes.
+  if (isChainMode()) {
+    return (
+      <div className="devstrip">
+        <span className="devstrip-tag">CHAIN</span>
+        <span className="devstrip-label">
+          reading the accelerator contract on a local mainnet fork — mock controls are off
+        </span>
+      </div>
+    )
   }
 
   return (
@@ -35,8 +69,8 @@ export function DevStrip() {
           <button
             key={s}
             className="devstrip-btn"
-            disabled={!live}
-            onClick={() => live && run(() => store.setPoolState(live.id, s))}
+            disabled={!current}
+            onClick={() => current && run(() => store.setPoolState(current.id, s))}
           >
             {s}
           </button>
@@ -44,81 +78,105 @@ export function DevStrip() {
       </div>
 
       <div className="devstrip-group">
-        <span className="devstrip-label">fill</span>
-        {FILLS.map(n => (
+        <span className="devstrip-label">funding</span>
+        {FUNDING.map(([label, bps]) => (
           <button
-            key={n}
+            key={label}
             className="devstrip-btn"
-            disabled={!live}
-            onClick={() => live && run(() => store.setFillLevel(live.id, n))}
+            disabled={!current}
+            onClick={() => current && run(() => store.setFundingBps(current.id, bps))}
           >
-            {n}
+            {label}
           </button>
         ))}
       </div>
 
       <div className="devstrip-group">
-        <span className="devstrip-label">route</span>
+        <span className="devstrip-label">deposit</span>
         <button
           className="devstrip-btn"
-          disabled={!live}
-          onClick={() => live && run(() => store.setRoute(live.id, 'BuySingle'))}
+          disabled={!current}
+          onClick={() => run(() => depositAtMinimum(false))}
         >
-          single
+          under min
         </button>
         <button
           className="devstrip-btn"
-          disabled={!live}
-          onClick={() => live && run(() => store.setRoute(live.id, 'CompositeLadder'))}
+          disabled={!current}
+          onClick={() => run(() => depositAtMinimum(true))}
         >
-          composite
+          at min
+        </button>
+      </div>
+
+      <div className="devstrip-group">
+        <span className="devstrip-label">market</span>
+        <button className="devstrip-btn" onClick={() => run(() => store.nudgePrices(10))}>
+          prices +10%
+        </button>
+        <button className="devstrip-btn" onClick={() => run(() => store.nudgePrices(-10))}>
+          −10%
+        </button>
+        {/* The only way to reach `blocked` and the re-quote path. */}
+        <button className="devstrip-btn" onClick={() => run(() => store.snipeCheapestListing())}>
+          snipe listing
+        </button>
+        <button className="devstrip-btn" onClick={() => run(() => store.forceRoute('BuySingle'))}>
+          force single
+        </button>
+        <button className="devstrip-btn" onClick={() => run(() => store.forceRoute('CompositeLadder'))}>
+          force ladder
+        </button>
+        <button className="devstrip-btn" onClick={() => run(() => store.restoreMarket())}>
+          restore
         </button>
       </div>
 
       <div className="devstrip-group">
         <span className="devstrip-label">clock</span>
-        <button
-          className="devstrip-btn"
-          disabled={!live}
-          onClick={() => live && run(() => store.advanceClock(live.saleDeadline + 1 - state.nowSeconds))}
-        >
-          past sale
+        <button className="devstrip-btn" onClick={() => run(() => store.advanceClock(3600))}>
+          +1h
         </button>
         <button
           className="devstrip-btn"
-          disabled={!live}
-          onClick={() => live && run(() => store.advanceClock(live.executeDeadline + 1 - state.nowSeconds))}
+          onClick={() => run(() => store.advanceClock(WINDOW_SECONDS + 1))}
         >
-          past exec
+          past window
         </button>
       </div>
 
       <div className="devstrip-group">
         <span className="devstrip-label">wallet</span>
-        <button
-          className="devstrip-btn"
-          onClick={() => run(() => (state.account ? store.disconnect() : store.connect()))}
-        >
-          {state.account ? 'disconnect' : 'connect'}
-        </button>
-        <button
-          className={state.isOperator ? 'devstrip-btn is-on' : 'devstrip-btn'}
-          disabled={!state.account}
-          title={state.account ? undefined : 'Connect a wallet first'}
-          onClick={() => run(() => store.setOperatorMode(!state.isOperator))}
-        >
-          operator
+        <button className="devstrip-btn" onClick={() => run(() => store.connect())}>connect</button>
+        <button className="devstrip-btn" onClick={() => run(() => store.disconnect())}>
+          disconnect
         </button>
       </div>
 
       <div className="devstrip-group">
+        <span className="devstrip-label">supply</span>
         <button className="devstrip-btn" onClick={() => run(() => store.setSupplyExhausted(true))}>
-          exhaust supply
+          exhaust
         </button>
-        <button className="devstrip-btn" onClick={() => run(() => store.reset())}>reset</button>
+        <button className="devstrip-btn" onClick={() => run(() => store.setSupplyExhausted(false))}>
+          restore
+        </button>
       </div>
 
-      {error && <span className="devstrip-label devstrip-error">{error}</span>}
+      <div className="devstrip-group">
+        <span className="devstrip-label">state store</span>
+        <span className="devstrip-tag">{store.isShared() ? 'shared' : 'local'}</span>
+        {/* Named for what it does to OTHER people, not what it does to this
+          * tab: in shared mode it drops the row everyone is looking at. */}
+        <button
+          className="devstrip-btn"
+          onClick={() => run(() => { void store.resetShared() })}
+        >
+          {store.isShared() ? 'wipe shared state' : 'reset'}
+        </button>
+      </div>
+
+      {error && <span className="devstrip-error">{error}</span>}
     </div>
   )
 }

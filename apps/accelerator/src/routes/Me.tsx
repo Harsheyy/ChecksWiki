@@ -11,7 +11,7 @@ export function Me() {
   if (!isConnected) {
     return (
       <section className="panel">
-        <h1 className="screen-title">Your tickets</h1>
+        <h1 className="screen-title">Your positions</h1>
         <p className="note">Connect a wallet to see your positions.</p>
       </section>
     )
@@ -20,7 +20,7 @@ export function Me() {
   if (myPositions.length === 0) {
     return (
       <section className="panel">
-        <h1 className="screen-title">Your tickets</h1>
+        <h1 className="screen-title">Your positions</h1>
         <p className="note">
           You have not joined a pool yet. <Link to="/">See the open pool →</Link>
         </p>
@@ -56,13 +56,13 @@ export function Me() {
 
   return (
     <>
-      <h1 className="screen-title">Your tickets</h1>
+      <h1 className="screen-title">Your positions</h1>
 
       <section className="panel">
         <dl className="rowset">
           <div className="row"><dt>Pools joined</dt><dd>{lifetime.pools}</dd></div>
-          <div className="row"><dt>$BLKCHK earned</dt><dd>{formatUnits(lifetime.units)} ◆</dd></div>
-          <div className="row"><dt>ETH refunded</dt><dd>{formatEth(lifetime.refunded)} Ξ</dd></div>
+          <div className="row"><dt>$BLKCHK earned</dt><dd>{formatUnits(lifetime.units)} $BLKCHK</dd></div>
+          <div className="row"><dt>ETH refunded</dt><dd>{formatEth(lifetime.refunded)} ETH</dd></div>
         </dl>
       </section>
 
@@ -75,27 +75,27 @@ export function Me() {
                 <Link to={pool.closedAt ? `/history/${pool.id}` : '/'}>Pool #{pool.id}</Link>
                 {' · '}{pool.state.toUpperCase()}
               </h2>
-              <span className="value">{pos.tickets} tickets</span>
+              <span className="value">{formatEth(pos.depositedWei, 4)} ETH in</span>
             </div>
 
             <dl className="rowset">
-              <div className="row"><dt>ETH in</dt><dd>{formatEth(pos.ethInWei, 4)} Ξ</dd></div>
+              <div className="row"><dt>Deposited</dt><dd>{formatEth(pos.depositedWei, 4)} ETH</dd></div>
               {pool.state !== 'Refunding' && (
                 <div className="row">
-                  <dt>{pool.state === 'Distributed' ? '$BLKCHK' : 'Expected $BLKCHK'}</dt>
-                  <dd>{formatUnits(pos.unitsWei)} ◆</dd>
+                  <dt>{pool.state === 'Distributed' ? '$BLKCHK (net of fee)' : 'Projected $BLKCHK'}</dt>
+                  <dd>{formatUnits(pos.unitsWei)} $BLKCHK</dd>
                 </div>
               )}
               {pos.claimableEthWei > 0n && (
                 <div className="row">
                   <dt>{pool.state === 'Refunding' ? 'Refund due' : 'ETH refund due'}</dt>
-                  <dd>{formatEth(pos.claimableEthWei, 4)} Ξ</dd>
+                  <dd>{formatEth(pos.claimableEthWei, 4)} ETH</dd>
                 </div>
               )}
               {pos.claimedEthWei > 0n && (
                 <div className="row">
                   <dt>ETH refunded</dt>
-                  <dd>{formatEth(pos.claimedEthWei, 4)} Ξ</dd>
+                  <dd>{formatEth(pos.claimedEthWei, 4)} ETH</dd>
                 </div>
               )}
             </dl>
@@ -120,8 +120,8 @@ export function Me() {
             {pos.claimed && <p className="note">Claimed.</p>}
             {!pos.claimable && !pos.claimed && (
               <p className="note">
-                {pool.state === 'Open'
-                  ? 'Claimable once the pool fills and the sweep settles.'
+                {pool.state === 'Inactive' || pool.state === 'Active'
+                  ? 'Claimable once the pool funds and sweeps, or refunds.'
                   : 'Claimable once the sweep settles.'}
               </p>
             )}

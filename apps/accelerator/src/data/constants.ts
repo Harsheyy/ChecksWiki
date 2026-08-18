@@ -1,6 +1,3 @@
-/** Tickets per pool. Mirrors BlackCheckAccelerator.TICKETS. */
-export const TICKETS = 100n
-
 /** $BLKCHK minted by depositing one single check: 1/64 of MAX_SUPPLY. */
 export const SINGLE_CHECK_UNITS = 15_625_000_000_000_000n
 
@@ -13,5 +10,49 @@ export const BUFFER_BPS_COMPOSITE = 1000
 /** Buy-single route: 3%. One purchase, no composition gas — market drift only. */
 export const BUFFER_BPS_SINGLE = 300
 
-/** Default service fee the operator screen prefills. Contract caps at 500. */
-export const SERVICE_FEE_BPS_DEFAULT = 250
+/**
+ * How long a pool has to fund once its first deposit lands. The clock starts
+ * on activation, not on creation — an Inactive pool waits indefinitely.
+ */
+export const WINDOW_SECONDS = 3 * 86_400 // 72 hours
+
+/**
+ * A new holder's first deposit must be at least this share of the live funding
+ * target. It floats with the quote, and it applies only to the deposit that
+ * opens a position — top-ups have no minimum. The point is to stop dust
+ * *positions*, not dust *additions*, and it keeps the holder count near 100 so
+ * the distribution loop stays bounded.
+ */
+export const MIN_DEPOSIT_BPS = 100 // 1%
+
+/** Service fee, denominated in $BLKCHK rather than ETH. */
+export const FEE_BPS_UNITS = 100 // 1% of minted supply
+
+/** Display label only. The address below is what actually receives the fee. */
+export const FEE_RECIPIENT_ENS = 'checks.0xharsh.eth'
+
+/**
+ * Where the fee actually goes. This literal is authoritative, not the ENS name
+ * above: a name can be repointed by whoever controls the parent, which is not a
+ * risk worth carrying in a contract holding pooled funds. The name resolves
+ * here today and is shown only as a label.
+ *
+ * Confirmed by Harsh 2026-08-17. The contract must store this address, never
+ * perform a resolution.
+ */
+export const FEE_RECIPIENT = '0xb7b14847a686db0C9bE10c22A203836E47b5EbC5'
+
+/** The ladder's rungs, low tier to high. 1 is the terminus, never a rung. */
+export const LADDER_TIERS = [80, 40, 20, 10, 5, 4] as const
+
+/**
+ * Weight of one token at each tier, in units where a whole single check is 64.
+ * Composites are a strict binary tree — two same-tier tokens make one at the
+ * next tier — so the weight is 2^tierIndex, not 80/tier.
+ */
+export const WEIGHT_BY_TIER: Record<number, number> = {
+  80: 1, 40: 2, 20: 4, 10: 8, 5: 16, 4: 32, 1: 64,
+}
+
+/** A bag composites to exactly one single check when its weights sum to this. */
+export const TARGET_WEIGHT = 64

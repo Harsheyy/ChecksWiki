@@ -1,315 +1,241 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { store } from './store'
-import { ticketPriceWei, claimableEthWei, maxCostFromQuote } from '../data/math'
-import { SINGLE_CHECK_UNITS, TICKETS } from '../data/constants'
-import { seedPools } from './seed'
+import { cheapestPlan } from '../data/market'
+import { claimableEthWei, claimableUnits, minDepositWei, requiredWei } from '../data/math'
+import { WINDOW_SECONDS } from '../data/constants'
 
-const ALICE = '0x00000000000000000000000000000000000a11ce'
-const ETH = 1_000_000_000_000_000_000n
+const ETH = 10n ** 18n
+const ACCOUNT = '0x0ad9c3f57e4c0297040def86acb22ba9a2da38a1'
 
-function livePool() {
-  const s = store.getSnapshot()
-  return s.pools.find(p => p.state === 'Open' || p.state === 'Filled')!
-}
+const snap = () => store.getSnapshot()
+const current = () => snap().pools.find(p => p.state === 'Inactive' || p.state === 'Active')!
+const plan = () => cheapestPlan(snap().market)!
+const target = () => requiredWei(plan())
 
-describe('mock store', () => {
-  beforeEach(() => {
-    store.reset()
-    store.setAccount(ALICE)
+beforeEach(() => store.reset())
+
+describe('activation', () => {
+  it('starts Inactive with no clock running', () => {
+    expect(current().state).toBe('Inactive')
+    expect(current().activatedAt).toBeNull()
   })
 
-  it('seeds exactly one live pool and a history behind it', () => {
-    const s = store.getSnapshot()
-    const live = s.pools.filter(p => p.state === 'Open' || p.state === 'Filled')
-    expect(live).toHaveLength(1)
-    expect(s.pools.length).toBeGreaterThan(1)
+  it('activates on the first deposit and starts the window', () => {
+    const id = current().id
+    store.deposit(id, ETH)
+
+    const p = current()
+    expect(p.state).toBe('Active')
+    expect(p.activatedAt).toBe(snap().nowSeconds)
+    expect(p.totalDepositedWei).toBe(ETH)
   })
 
-  it('notifies subscribers with a fresh snapshot on mutation', () => {
-    const before = store.getSnapshot()
-    let calls = 0
-    const unsub = store.subscribe(() => { calls++ })
-    store.buyTickets(livePool().id, 1)
-    unsub()
-    expect(calls).toBe(1)
-    expect(store.getSnapshot()).not.toBe(before)
+  it('does not move the deadline on later deposits', () => {
+    const id = current().id
+    store.deposit(id, ETH)
+    const activatedAt = current().activatedAt
+
+    store.advanceClock(3600)
+    store.deposit(id, ETH)
+
+    expect(current().activatedAt).toBe(activatedAt)
+  })
+})
+
+describe('the minimum deposit', () => {
+  it('rejects a first deposit below 1% of the target', () => {
+    const id = current().id
+    expect(() => store.deposit(id, minDepositWei(plan()) - 1n)).toThrow(/minimum/i)
   })
 
-  it('records tickets against the connected account', () => {
-    const id = livePool().id
-    store.setFillLevel(id, 0)
-    store.buyTickets(id, 5)
-    const p = store.getSnapshot().pools.find(x => x.id === id)!
-    expect(p.ticketsSold).toBe(5)
-    expect(p.holders.find(h => h.address === ALICE)!.tickets).toBe(5)
+  it('accepts a top-up of any size from an existing holder', () => {
+    const id = current().id
+    store.deposit(id, minDepositWei(plan()))
+    // The floor stops dust positions, not dust additions.
+    expect(() => store.deposit(id, 1n)).not.toThrow()
+    expect(current().holders).toHaveLength(1)
   })
 
-  it('accumulates repeat buys into one holder row', () => {
-    const id = livePool().id
-    store.setFillLevel(id, 0)
-    store.buyTickets(id, 5)
-    store.buyTickets(id, 3)
-    const p = store.getSnapshot().pools.find(x => x.id === id)!
-    expect(p.holders.filter(h => h.address === ALICE)).toHaveLength(1)
-    expect(p.holders.find(h => h.address === ALICE)!.tickets).toBe(8)
+  it('does not invalidate a position when the target rises', () => {
+    const id = current().id
+    store.deposit(id, minDepositWei(plan()))
+    const before = current().holders[0].depositedWei
+
+    store.nudgePrices(50) // every listing 50% dearer, so the minimum grows
+    expect(minDepositWei(plan())).toBeGreaterThan(before)
+
+    // Still a holder, and still able to add below the new minimum.
+    expect(current().holders[0].depositedWei).toBe(before)
+    expect(() => store.deposit(id, 1n)).not.toThrow()
+  })
+})
+
+describe('the window', () => {
+  it('refuses deposits once it closes', () => {
+    const id = current().id
+    store.deposit(id, ETH)
+    store.advanceClock(WINDOW_SECONDS + 1)
+    expect(() => store.deposit(id, ETH)).toThrow(/window/i)
   })
 
-  it('flips to Filled on the hundredth ticket', () => {
-    const id = livePool().id
-    store.setFillLevel(id, 99)
-    store.buyTickets(id, 1)
-    expect(store.getSnapshot().pools.find(x => x.id === id)!.state).toBe('Filled')
+  it('refuses to expire early, then refunds in full', () => {
+    const id = current().id
+    store.deposit(id, ETH)
+    expect(() => store.expire(id)).toThrow(/has not closed/i)
+
+    store.advanceClock(WINDOW_SECONDS + 1)
+    store.expire(id)
+
+    const p = snap().pools.find(x => x.id === id)!
+    expect(p.state).toBe('Refunding')
+    expect(p.refundReason).toBe('window-expired')
+    // No fee is ever charged in ETH.
+    expect(claimableEthWei(p, ETH)).toBe(ETH)
+    expect(claimableUnits(p, ETH)).toBe(0n)
   })
 
-  it('refuses to oversubscribe', () => {
-    const id = livePool().id
-    store.setFillLevel(id, 99)
-    expect(() => store.buyTickets(id, 2)).toThrow(/sold out/i)
-  })
+  it('opens a fresh Inactive pool when one closes', () => {
+    const id = current().id
+    store.deposit(id, ETH)
+    store.advanceClock(WINDOW_SECONDS + 1)
+    store.expire(id)
 
-  it('refuses to sell into a filled pool', () => {
-    const id = livePool().id
-    store.setFillLevel(id, 100)
-    expect(() => store.buyTickets(id, 1)).toThrow(/not open/i)
+    const next = current()
+    expect(next.id).toBeGreaterThan(id)
+    expect(next.state).toBe('Inactive')
+    expect(next.totalDepositedWei).toBe(0n)
   })
+})
 
-  it('execute distributes and records spend, fee and mint', () => {
-    const id = livePool().id
-    store.setFillLevel(id, 100)
-    store.execute(id)
-    const p = store.getSnapshot().pools.find(x => x.id === id)!
+describe('execution', () => {
+  it('sweeps automatically once the deposit crosses the target', () => {
+    const id = current().id
+    store.deposit(id, target())
+
+    const p = snap().pools.find(x => x.id === id)!
     expect(p.state).toBe('Distributed')
-    expect(p.blkchkMinted).toBe(SINGLE_CHECK_UNITS)
-    expect(p.ethSpentWei).toBeGreaterThan(0n)
-    expect(p.ethSpentWei + p.feePaidWei).toBeLessThanOrEqual(p.maxCostWei)
+    expect(p.executedPlan).not.toBeNull()
+    expect(p.finalTokenId).toBe(Math.min(...p.acquiredTokenIds))
+    expect(p.blkchkMinted).toBeGreaterThan(0n)
+    expect(p.feeUnits).toBeGreaterThanOrEqual(p.blkchkMinted / 100n)
   })
 
-  it('does not auto-open a pool: execute leaves nothing live and the pool count unchanged', () => {
-    const id = livePool().id
-    const countBefore = store.getSnapshot().pools.length
-    store.setFillLevel(id, 100)
-    store.execute(id)
-    const live = store.getSnapshot().pools.filter(p => p.state === 'Open' || p.state === 'Filled')
-    expect(live).toHaveLength(0)
-    expect(store.getSnapshot().pools.length).toBe(countBefore)
+  it('does not sweep while the pool is short', () => {
+    const id = current().id
+    store.deposit(id, target() / 2n)
+    expect(current().state).toBe('Active')
+    expect(snap().blockedPoolId).toBeNull()
   })
 
-  it('refuses to create a pool while one is live', () => {
-    expect(() => store.createPool(7n * ETH, 'BuySingle')).toThrow(/already live/i)
-  })
-
-  it('createPool is reachable once a sweep has settled the live pool', () => {
-    const id = livePool().id
-    store.setFillLevel(id, 100)
-    store.execute(id)
-    expect(() => store.createPool(7n * ETH, 'BuySingle')).not.toThrow()
-  })
-
-  it('creates the pool at the quote and route it was given, not a hardcoded one', () => {
-    const id = livePool().id
-    store.setFillLevel(id, 100)
-    store.execute(id)          // settles #id; nothing auto-opens
-
-    const quoteWei = 9n * ETH + 250_000_000_000_000_000n
-    store.createPool(quoteWei, 'CompositeLadder')
-    const created = livePool()
-    expect(created.plan.route).toBe('CompositeLadder')
-    expect(created.plan.quoteWei).toBe(quoteWei)
-    expect(created.maxCostWei).toBe(maxCostFromQuote(quoteWei, created.plan.bufferBps))
-  })
-
-  it('refuses to execute without supply headroom, rather than minting past the max', () => {
-    const id = livePool().id
-    store.setFillLevel(id, 100)
-    store.setSupplyExhausted(true)
-    expect(() => store.execute(id)).toThrow(/headroom/i)
-    // The pool is untouched, so nothing half-settled.
-    const p = store.getSnapshot().pools.find(x => x.id === id)!
-    expect(p.state).toBe('Filled')
-    expect(p.blkchkMinted).toBe(0n)
-  })
-
-  it('never lets the supply headroom go negative', () => {
-    const id = livePool().id
-    store.setSupplyExhausted(true)
-    store.setFillLevel(id, 100)
-    try { store.execute(id) } catch { /* expected */ }
-    const s = store.getSnapshot()
-    expect(1_000_000_000_000_000_000n - s.totalSupplyWei).toBeGreaterThanOrEqual(0n)
-  })
-
-  it('setRoute resets the fill, because a sold ceiling can never be restated', () => {
-    const id = livePool().id
-    store.setFillLevel(id, 69)
-    const before = store.getSnapshot().pools.find(x => x.id === id)!
-    store.setRoute(id, 'BuySingle')
-    const after = store.getSnapshot().pools.find(x => x.id === id)!
-    expect(after.maxCostWei).not.toBe(before.maxCostWei)
-    expect(after.ticketsSold).toBe(0)
-    expect(after.holders).toEqual([])
-    expect(after.state).toBe('Open')
-  })
-
-  it('refuses operator mode without a connected account', () => {
-    store.disconnect()
-    expect(() => store.setOperatorMode(true)).toThrow(/wallet/i)
-    expect(store.getSnapshot().isOperator).toBe(false)
-  })
-
-  it('drops operator mode when the account goes away', () => {
-    store.setOperatorMode(true)
-    expect(store.getSnapshot().isOperator).toBe(true)
-    store.setAccount(null)
-    expect(store.getSnapshot().isOperator).toBe(false)
-  })
-
-  it('every seeded pool plan sums to its own quote', () => {
-    for (const p of seedPools()) {
-      const total = p.plan.items.reduce((a, i) => a + i.subtotalWei, 0n)
-      expect(total).toBe(p.plan.quoteWei)
+  it('takes the bought listings off the market', () => {
+    const id = current().id
+    store.deposit(id, target())
+    const p = snap().pools.find(x => x.id === id)!
+    for (const tokenId of p.acquiredTokenIds) {
+      expect(snap().market.listings.find(l => l.tokenId === tokenId)!.available).toBe(false)
     }
   })
 
-  it('a created composite pool plan also sums to its quote', () => {
-    const id = livePool().id
-    store.setFillLevel(id, 40)
-    store.advanceClock(livePool().saleDeadline + 1 - store.getSnapshot().nowSeconds)
-    store.expire(id)
-    const quoteWei = 11n * ETH + 111_111_111_111_111_111n // deliberately indivisible
-    store.createPool(quoteWei, 'CompositeLadder')
-    const created = livePool()
-    expect(created.plan.items.reduce((a, i) => a + i.subtotalWei, 0n)).toBe(quoteWei)
+  it('defers rather than failing when the quoted plan goes stale', () => {
+    const id = current().id
+    // Overfund, so losing one listing cannot drop the pool below its target —
+    // otherwise this would test "short" rather than "blocked".
+    store.setFundingBps(id, 12_000)
+    expect(snap().quotedPlan).not.toBeNull()
+
+    store.snipeCheapestListing()
+
+    // Deferred, not failed: still Active, still funded, and flagged so the UI
+    // can say why the sweep has not run.
+    expect(current().state).toBe('Active')
+    expect(snap().blockedPoolId).toBe(id)
+    expect(snap().quotedPlan).toBeNull()
   })
 
-  it('every seeded ceiling divides evenly into tickets', () => {
-    for (const p of seedPools()) expect(p.maxCostWei % TICKETS).toBe(0n)
-  })
+  it('clears the block once it re-quotes', () => {
+    const id = current().id
+    store.setFundingBps(id, 12_000)
+    store.snipeCheapestListing()
+    expect(snap().blockedPoolId).toBe(id)
 
-  it('expire moves an open pool past its sale deadline to Refunding', () => {
-    const id = livePool().id
-    store.setFillLevel(id, 40)
-    store.advanceClock(livePool().saleDeadline + 1 - store.getSnapshot().nowSeconds)
-    store.expire(id)
-    const p = store.getSnapshot().pools.find(x => x.id === id)!
-    expect(p.state).toBe('Refunding')
-    expect(p.refundReason).toBe('sale-deadline')
+    // The next attempt prices the market as it is now and sweeps.
+    store.attemptExecution(id)
+    expect(snap().blockedPoolId).toBeNull()
+    expect(snap().pools.find(p => p.id === id)!.state).toBe('Distributed')
   })
+})
 
-  it('expire moves a filled pool past its execute deadline to Refunding', () => {
-    const id = livePool().id
-    store.setFillLevel(id, 100)
-    store.advanceClock(livePool().executeDeadline + 1 - store.getSnapshot().nowSeconds)
-    store.expire(id)
-    expect(store.getSnapshot().pools.find(x => x.id === id)!.refundReason)
-      .toBe('execute-deadline')
+describe('funding can regress', () => {
+  it('goes from funded back to short when the quote rises', () => {
+    const id = current().id
+    store.setFundingBps(id, 10_000)
+    const raised = current().totalDepositedWei
+    expect(raised).toBeGreaterThanOrEqual(target())
+
+    store.nudgePrices(20)
+
+    // Same deposits, dearer market: the pool is short again without having
+    // changed state. This is the transition the design hinges on.
+    expect(current().totalDepositedWei).toBe(raised)
+    expect(raised < target()).toBe(true)
+    expect(current().state).toBe('Active')
   })
+})
 
-  it('refuses to expire before a deadline', () => {
-    expect(() => store.expire(livePool().id)).toThrow(/deadline/i)
-  })
-
-  it('claim marks the holder claimed and cannot repeat', () => {
-    const id = livePool().id
-    store.setFillLevel(id, 0)
-    store.buyTickets(id, 10)
-    store.setFillLevel(id, 100)
-    store.execute(id)
+describe('claims', () => {
+  it('pays once and refuses a second time', () => {
+    const id = current().id
+    store.deposit(id, target())
     store.claim(id)
-    const p = store.getSnapshot().pools.find(x => x.id === id)!
-    expect(p.claimedBy).toContain(ALICE)
     expect(() => store.claim(id)).toThrow(/already claimed/i)
   })
 
-  it('claim on a refunding pool returns the full ticket price', () => {
-    const id = livePool().id
-    store.setFillLevel(id, 0)
-    store.buyTickets(id, 10)
-    const p0 = store.getSnapshot().pools.find(x => x.id === id)!
-    store.advanceClock(p0.saleDeadline + 1 - store.getSnapshot().nowSeconds)
-    store.expire(id)
-    const p1 = store.getSnapshot().pools.find(x => x.id === id)!
-    expect(claimableEthWei(p1, 10)).toBe(ticketPriceWei(p1) * 10n)
+  it('refuses a wallet with no position', () => {
+    const id = current().id
+    store.deposit(id, target())
+    store.setAccount('0xdeadbeef00000000000000000000000000000000')
+    expect(() => store.claim(id)).toThrow(/nothing to claim/i)
   })
 
-  it('setPoolState reaches every state in one call', () => {
-    const id = livePool().id
-    for (const s of ['Open', 'Filled', 'Distributed', 'Refunding'] as const) {
-      store.reset()
-      store.setAccount(ALICE)
-      store.setPoolState(livePool().id, s)
-      const found = store.getSnapshot().pools.find(x => x.id === id)!
-      expect(found.state).toBe(s)
-    }
+  it('refuses before the pool closes', () => {
+    const id = current().id
+    store.deposit(id, target() / 2n)
+    expect(() => store.claim(id)).toThrow(/nothing to claim yet/i)
+  })
+})
+
+describe('wallet', () => {
+  it('refuses to deposit while disconnected', () => {
+    const id = current().id
+    store.disconnect()
+    expect(() => store.deposit(id, ETH)).toThrow(/connect a wallet/i)
+    store.connect()
+    expect(snap().account).toBe(ACCOUNT)
+  })
+})
+
+describe('dev controls', () => {
+  it('funds to an exact share of the target without sweeping', () => {
+    const id = current().id
+    store.setFundingBps(id, 9_900)
+    expect(current().state).toBe('Active')
+    expect(current().totalDepositedWei).toBe((target() * 9_900n) / 10_000n)
   })
 
-  it('setRoute swaps the plan and re-derives the ceiling', () => {
-    const id = livePool().id
-    store.setRoute(id, 'BuySingle')
-    const single = store.getSnapshot().pools.find(x => x.id === id)!
-    expect(single.plan.route).toBe('BuySingle')
-    expect(single.plan.bufferBps).toBe(300)
-    expect(single.maxCostWei % 100n).toBe(0n)
+  it('forces each route by repricing singles', () => {
+    store.forceRoute('BuySingle')
+    expect(plan().route).toBe('BuySingle')
+    expect(plan().bufferBps).toBe(300)
 
-    store.setRoute(id, 'CompositeLadder')
-    const composite = store.getSnapshot().pools.find(x => x.id === id)!
-    expect(composite.plan.bufferBps).toBe(1000)
-    expect(composite.maxCostWei).toBeGreaterThan(single.maxCostWei)
+    store.forceRoute('CompositeLadder')
+    expect(plan().route).toBe('CompositeLadder')
+    expect(plan().bufferBps).toBe(1000)
   })
 
-  it('setPoolState clears settlement fields when jumping Distributed -> Open without a reset', () => {
-    const id = livePool().id
-    store.setPoolState(id, 'Distributed')
-    const distributed = store.getSnapshot().pools.find(x => x.id === id)!
-    expect(distributed.ethSpentWei).toBeGreaterThan(0n)
-    expect(distributed.blkchkMinted).toBe(SINGLE_CHECK_UNITS)
-
-    store.setPoolState(id, 'Open')
-    const reopened = store.getSnapshot().pools.find(x => x.id === id)!
-    expect(reopened.ethSpentWei).toBe(0n)
-    expect(reopened.feePaidWei).toBe(0n)
-    expect(reopened.blkchkMinted).toBe(0n)
-    expect(reopened.acquiredTokenIds).toEqual([])
-    expect(reopened.claimedBy).toEqual([])
-    expect(reopened.closedAt).toBeNull()
-  })
-
-  it('setPoolState clears settlement fields when jumping Distributed -> Refunding without a reset', () => {
-    const id = livePool().id
-    store.setPoolState(id, 'Distributed')
-    store.setPoolState(id, 'Refunding')
-    const refunding = store.getSnapshot().pools.find(x => x.id === id)!
-    expect(refunding.state).toBe('Refunding')
-    expect(refunding.ethSpentWei).toBe(0n)
-    expect(refunding.feePaidWei).toBe(0n)
-    expect(refunding.blkchkMinted).toBe(0n)
-    expect(refunding.acquiredTokenIds).toEqual([])
-    expect(refunding.claimedBy).toEqual([])
-    expect(refunding.closedAt).not.toBeNull()
-  })
-
-  it('setSupplyExhausted leaves no headroom for another pool', () => {
-    store.setSupplyExhausted(true)
-    const s = store.getSnapshot()
-    expect(s.totalSupplyWei).toBeGreaterThan(1_000_000_000_000_000_000n - SINGLE_CHECK_UNITS)
-  })
-
-  it('setFillLevel to zero leaves no holder rows, even when the connected account already holds tickets', () => {
-    const id = livePool().id
-    store.setFillLevel(id, 0)
-    store.buyTickets(id, 9)
-    expect(store.getSnapshot().pools.find(x => x.id === id)!.holders
-      .find(h => h.address === ALICE)!.tickets).toBe(9)
-
-    store.setFillLevel(id, 0)
-    const p = store.getSnapshot().pools.find(x => x.id === id)!
-    expect(p.holders).toEqual([])
-    expect(p.ticketsSold).toBe(0)
-  })
-
-  it('reset restores the seed', () => {
-    const id = livePool().id
-    store.setFillLevel(id, 100)
-    store.reset()
-    expect(livePool().ticketsSold).toBeLessThan(100)
+  it('restores the market after sniping', () => {
+    const before = plan().quoteWei
+    store.snipeCheapestListing()
+    store.restoreMarket()
+    expect(plan().quoteWei).toBe(before)
   })
 })
