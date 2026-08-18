@@ -136,8 +136,12 @@ export function hydrateFromDb(): void {
  */
 export function applyLiveMarket(listings: Market['listings']): void {
   if (listings.length === 0) return
+  // Skipped for a pool that is already funding against an adopted plan:
+  // swapping the market under it would restate what depositors were shown.
+  // A pool with no plan yet has shown nobody anything — which is every pool at
+  // startup, including the seeded live one.
   const current = state.pools.find(p => p.state === 'Inactive' || p.state === 'Active')
-  if (current && current.state === 'Active') return
+  if (current && current.state === 'Active' && state.quotedPlan !== null) return
   set({ market: { listings, fetchedAt: state.nowSeconds }, quotedPlan: null })
 }
 
@@ -159,8 +163,12 @@ export function applyOptimalBasket(basket: {
   ladder: { plan: AcquisitionPlan; listings: Market['listings'] } | null
   cheaper: 'BuySingle' | 'CompositeLadder' | null
 }): void {
+  // Skipped for a pool that is already funding against an adopted plan:
+  // swapping the market under it would restate what depositors were shown.
+  // A pool with no plan yet has shown nobody anything — which is every pool at
+  // startup, including the seeded live one.
   const current = state.pools.find(p => p.state === 'Inactive' || p.state === 'Active')
-  if (current && current.state === 'Active') return
+  if (current && current.state === 'Active' && state.quotedPlan !== null) return
 
   const incoming = [...(basket.single?.listings ?? []), ...(basket.ladder?.listings ?? [])]
   const known = new Set(state.market.listings.map(l => l.tokenId))
@@ -534,6 +542,32 @@ export const store = {
     })
   },
 
+  /**
+   * Walk the pool to a chosen ending.
+   *
+   * The mock exists to be shown, and its interesting states are minutes or
+   * days apart: a sweep needs the pool funded, a re-quote needs a listing to
+   * disappear at the wrong moment, a refund needs 72 hours to pass. Rather
+   * than making someone assemble each one from the dev strip, the deposit
+   * control offers them directly.
+   */
+  runScenario(id: number, kind: 'sweep' | 'requote' | 'refund') {
+    if (kind === 'sweep') {
+      store.setFundingBps(id, 10_000)
+      store.attemptExecution(id)
+      return
+    }
+    if (kind === 'requote') {
+      // Overfund first, so losing a listing cannot drop the pool below target
+      // — otherwise this shows "short" rather than the deferred sweep.
+      store.setFundingBps(id, 12_000)
+      store.snipeCheapestListing()
+      return
+    }
+    store.advanceClock(WINDOW_SECONDS + 1)
+    store.expire(id)
+  },
+
   restoreMarket() { set({ market: seedMarket(), blockedPoolId: null, quotedPlan: null }) },
 
   setSupplyExhausted(on: boolean) {
@@ -543,7 +577,16 @@ export const store = {
   advanceClock(seconds: number) { set({ nowSeconds: state.nowSeconds + seconds }) },
 
   reset() {
-    state = initial()
+    // Keep the two routes fetched from production. Resetting is about clearing
+    // pool state, not about forgetting what the real market looks like, and a
+    // re-fetch only happens on mount — so dropping them would strand the page
+    // on a locally-derived plan with no way to switch views. The mock's own
+    // listings are not kept: those are the thing being reset.
+    const { routeOptions } = state
+    state = { ...initial(), routeOptions }
+    const { single, ladder } = routeOptions
+    state.quotedPlan =
+      single && ladder ? (single.quoteWei <= ladder.quoteWei ? single : ladder) : single ?? ladder
     listeners.forEach(l => l())
     persist()
   },
@@ -560,12 +603,11 @@ export const store = {
    * Show the pool as if it were taking the other route. Mock-only: production
    * takes whichever is cheaper, and this exists so both card layouts can be
    * reviewed against real data rather than one of them going unseen for weeks.
-   * Refused once a pool is Active — the plan people deposited against is not a
-   * view setting.
+   * It stays available while a pool is funding: on chain that plan is what
+   * people deposited against and is not a view setting, but nobody deposited
+   * into a mock.
    */
   setRouteView(route: 'BuySingle' | 'CompositeLadder') {
-    const current = find(currentId())
-    if (current.state === 'Active') throw new Error('A funding pool keeps the plan it was shown')
     const next = route === 'BuySingle' ? state.routeOptions.single : state.routeOptions.ladder
     if (!next) throw new Error(`No ${route} plan in the latest snapshot`)
     set({ quotedPlan: next })

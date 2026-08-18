@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { useAccelerator } from '../data/useAccelerator'
+import { store } from '../mock/store'
+import { isChainMode } from '../data/chain'
 import { formatEth, formatUnits } from '../data/format'
 import { Tooltip } from './Tooltip'
 import type { Pool } from '../data/types'
@@ -31,24 +33,39 @@ export function Deposit({ pool }: { pool: Pool }) {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  const [outcome, setOutcome] = useState(false)
   const amount = parseEth(raw)
   const belowMinimum =
     !isExistingHolder && minDepositWei !== null && amount !== null && amount < minDepositWei
   const projected = amount !== null && amount > 0n ? projectedUnitsFor(amount) : null
 
-  async function onDeposit() {
+  /**
+   * On chain a deposit is just a deposit. In the mock it is also the way into
+   * every state worth reviewing, so it asks which one — the alternative is
+   * assembling each from the dev strip and knowing which controls to press in
+   * which order.
+   */
+  async function onDeposit(scenario?: 'sweep' | 'requote' | 'refund') {
     if (amount === null || amount <= 0n) return
     setError(null)
     setPending(true)
+    setOutcome(false)
     try {
       await deposit(pool.id, amount)
       setRaw('')
+      if (scenario) store.runScenario(pool.id, scenario)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Deposit failed')
     } finally {
       setPending(false)
     }
   }
+
+  const SCENARIOS = [
+    { key: 'sweep', label: 'It funds and sweeps', hint: 'buys the plan, mints, distributes' },
+    { key: 'requote', label: 'A listing gets sniped', hint: 'sweep deferred, plan re-quoted' },
+    { key: 'refund', label: 'The window closes short', hint: 'everyone refunded in full' },
+  ] as const
 
   return (
     <div className="deposit">
@@ -65,13 +82,46 @@ export function Deposit({ pool }: { pool: Pool }) {
           <span className="label">ETH</span>
         </label>
 
-        <button
-          className="btn btn-primary"
-          disabled={pending || !isConnected || amount === null || amount <= 0n || belowMinimum}
-          onClick={() => { void onDeposit() }}
-        >
-          {pending ? 'Depositing…' : pool.state === 'Inactive' ? 'Deposit and start' : 'Deposit'}
-        </button>
+        <div className="deposit-action">
+          <button
+            className="btn btn-primary"
+            disabled={pending || !isConnected || amount === null || amount <= 0n || belowMinimum}
+            aria-expanded={!isChainMode() ? outcome : undefined}
+            onClick={() => {
+              if (isChainMode()) { void onDeposit(); return }
+              setOutcome(o => !o)
+            }}
+          >
+            {pending ? 'Depositing…' : pool.state === 'Inactive' ? 'Deposit and start' : 'Deposit'}
+          </button>
+
+          {outcome && !isChainMode() && (
+            <div className="outcome-menu" role="menu">
+              <p className="outcome-head">Then what? <span className="note">mock only</span></p>
+              {SCENARIOS.map(s => (
+                <button
+                  key={s.key}
+                  type="button"
+                  role="menuitem"
+                  className="outcome-item"
+                  onClick={() => { void onDeposit(s.key) }}
+                >
+                  <span className="outcome-label">{s.label}</span>
+                  <span className="note">{s.hint}</span>
+                </button>
+              ))}
+              <button
+                type="button"
+                role="menuitem"
+                className="outcome-item"
+                onClick={() => { void onDeposit() }}
+              >
+                <span className="outcome-label">Nothing yet</span>
+                <span className="note">just deposit and wait</span>
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
       <div className="deposit-meta">

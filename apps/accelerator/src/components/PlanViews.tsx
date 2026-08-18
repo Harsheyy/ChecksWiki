@@ -5,6 +5,7 @@ import { useAccelerator, type PredictedOutput } from '../data/useAccelerator'
 import { CheckCard } from './CheckCard'
 import { Tooltip } from './Tooltip'
 import { formatEth } from '../data/format'
+import { isChainMode } from '../data/chain'
 import type { AcquisitionPlan } from '../data/types'
 
 /**
@@ -33,8 +34,12 @@ interface PlanProps {
 function RouteToggle({ activeRoute }: { activeRoute: AcquisitionPlan['route'] }) {
   const { routeOptions, setRouteView, currentPool } = useAccelerator()
 
+  // On chain the plan a funding pool is showing is the plan people deposited
+  // against, so it is not a view setting. In the mock it is exactly that —
+  // the whole point is to look at both — so it stays available.
+  const lockedByFunding = isChainMode() && currentPool?.state === 'Active'
   const canToggle =
-    currentPool?.state !== 'Active' && routeOptions.single !== null && routeOptions.ladder !== null
+    !lockedByFunding && routeOptions.single !== null && routeOptions.ladder !== null
   if (!canToggle) return null
 
   const cheaper =

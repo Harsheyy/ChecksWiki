@@ -949,3 +949,46 @@
 .claim-done { color: var(--text-faint); font-size: 0.72rem; }
 .claim-none { color: var(--text-faint); }
 .sweep-run { display: flex; align-items: center; gap: 0.9rem; flex-wrap: wrap; }
+
+/* ─── Outcome picker ─────────────────────────────────────────────────────── */
+
+/* Mock only: the deposit button is also the door to every state worth
+ * reviewing, so it asks which one rather than making someone drive the dev
+ * strip in the right order. */
+.deposit-action { position: relative; }
+.outcome-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 40;
+  min-width: 260px;
+  padding: 0.5rem;
+  background: var(--surface-raised);
+  border: 1px solid var(--border-interactive);
+  border-radius: 4px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+}
+.outcome-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.2rem 0.5rem 0.5rem;
+  font-size: 0.75rem;
+}
+.outcome-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  width: 100%;
+  padding: 0.5rem;
+  background: transparent;
+  border: 0;
+  border-radius: 3px;
+  color: var(--text-dim);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.outcome-item:hover { background: var(--surface); color: var(--text); }
+.outcome-label { font-size: 0.78rem; color: var(--text); }

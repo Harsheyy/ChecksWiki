@@ -230,7 +230,19 @@ export function seedPools(): Pool[] {
     SEED_NOW - 6 * DAY,
   )
 
-  return [p1, p2, p3, p4, p5, p6, inactivePool(7)]
+  // Pool 7 is live and part-funded. An empty Inactive pool is the rarest state
+  // the product has — it exists for minutes after a close — and opening on it
+  // makes the page look like nothing is happening.
+  const live: Pool = {
+    ...inactivePool(7),
+    state: 'Active',
+    activatedAt: SEED_NOW - 31 * 3600,
+    holders: holders(2n * ETH + ETH / 2n, 1n * ETH + ETH / 2n, ETH, ETH / 2n),
+    totalDepositedWei: 5n * ETH + ETH / 2n,
+    peakFundingBps: 3_500,
+  }
+
+  return [p1, p2, p3, p4, p5, p6, live]
 }
 
 /**

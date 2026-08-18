@@ -12,7 +12,14 @@ const current = () => snap().pools.find(p => p.state === 'Inactive' || p.state =
 const plan = () => cheapestPlan(snap().market)!
 const target = () => requiredWei(plan())
 
-beforeEach(() => store.reset())
+// The seed now opens on a part-funded live pool, because that is the state
+// the app spends its life in and an empty one makes the page look dead. These
+// tests are about the lifecycle from the start, so they clear it rather than
+// depending on whatever shape the seed happens to have.
+beforeEach(() => {
+  store.reset()
+  store.setPoolState(current().id, 'Inactive')
+})
 
 describe('activation', () => {
   it('starts Inactive with no clock running', () => {
