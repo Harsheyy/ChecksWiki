@@ -18,40 +18,55 @@ export function BlackCheckStatus() {
 
   return (
     <section className="panel dash-hero">
-      <header className="hero-head">
-        <img src="/checks-icon.svg" alt="" className="hero-icon" width={40} height={40} />
-        <h1 className="hero-title">Black Check Accelerator</h1>
-        <p className="hero-tagline">
-          Pool ETH, buy and compose single checks, and mint $BLKCHK.
-        </p>
-      </header>
+      <div className="hero-row">
+        <header className="hero-head">
+          <h1 className="hero-title">
+            <img src="/checks-icon.svg" alt="" className="hero-icon" width={22} height={22} />
+            Black Check Accelerator
+          </h1>
+          <p className="hero-tagline">
+            Pool ETH, buy and compose single checks, and mint $BLKCHK.
+          </p>
+        </header>
 
-      <div className="dash-stats">
-        <div className="stat">
-          <span className="stat-value">{loading ? '—' : `${checksHeld}/${CHECKS_FOR_BLACK_CHECK}`}</span>
-          <span className="stat-label">single checks in the contract</span>
-        </div>
-        <div className="stat">
-          <span className="stat-value">{loading ? '—' : formatUnits(mintedWei, 6)}</span>
-          <span className="stat-label">
-            <img src="/checks-icon.svg" alt="" className="unit-mark" width={12} height={12} />
-            $BLKCHK minted
-          </span>
-        </div>
-        <div className="stat">
-          <span className="stat-value">
-            {stats.loading ? '—' : stats.holders ?? '—'}
-          </span>
-          <span className="stat-label">
-            $BLKCHK holders
-            <Tooltip label="About the holder count">
-              Counted from the token's full Transfer history — every address left holding a
-              positive balance. Etherscan's own count is behind their paid API, and differs
-              slightly from this one because a holder list depends on whether you filter
-              contracts and dust.
-            </Tooltip>
-          </span>
-        </div>
+        {/* Label-and-value rows rather than three big numerals: the same
+          * treatment the landing page gives its facts, so the two headers read
+          * as the same site. The numbers matter, but the sentence to their
+          * left is what the page is about. */}
+        <dl className="dash-stats">
+          <div className="stat">
+            <dt className="stat-label">CHECKS</dt>
+            <dd className="stat-value">
+              {loading ? '—' : `${checksHeld}/${CHECKS_FOR_BLACK_CHECK}`}
+              <span className="stat-unit">in the contract</span>
+            </dd>
+          </div>
+          <div className="stat">
+            <dt className="stat-label">MINTED</dt>
+            <dd className="stat-value">
+              {loading ? '—' : formatUnits(mintedWei, 6)}
+              <span className="stat-unit">
+                <img src="/checks-icon.svg" alt="" className="unit-mark" width={11} height={11} />
+                $BLKCHK
+              </span>
+            </dd>
+          </div>
+          <div className="stat">
+            <dt className="stat-label">HOLDERS</dt>
+            <dd className="stat-value">
+              {stats.loading ? '—' : stats.holders ?? '—'}
+              <span className="stat-unit">
+                addresses
+                <Tooltip label="About the holder count">
+                  Counted from the token's full Transfer history — every address left holding a
+                  positive balance. Etherscan's own count is behind their paid API, and differs
+                  slightly from this one because a holder list depends on whether you filter
+                  contracts and dust.
+                </Tooltip>
+              </span>
+            </dd>
+          </div>
+        </dl>
       </div>
 
       <div className="progress-track dash-track">

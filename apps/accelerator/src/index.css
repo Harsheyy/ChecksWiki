@@ -427,22 +427,45 @@
  * and gets the only oversized numbers on it. */
 .dash-hero { padding-bottom: 1.1rem; }
 
-.dash-stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 1rem;
-  margin-bottom: 1.1rem;
+/* Title on the left, the mainnet figures on the right. The stats are a
+ * definition list of label-and-value rows — the landing page's fact block,
+ * carried over — so the eye runs down the label column instead of being met by
+ * three competing numerals. */
+.hero-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 2rem;
+  flex-wrap: wrap;
+  margin-bottom: 1.25rem;
 }
-.stat { display: flex; flex-direction: column; gap: 0.2rem; }
-.stat-value {
-  font-size: 1.9rem;
-  line-height: 1.1;
-  font-variant-numeric: tabular-nums;
+
+.dash-stats { flex: 0 0 auto; }
+
+.stat {
+  display: grid;
+  grid-template-columns: 4.6rem 1fr;
+  gap: 0.9rem;
+  align-items: baseline;
+  padding: 0.16rem 0;
 }
 .stat-label {
   color: var(--text-dim);
-  font-size: 0.7rem;
-  line-height: 1.4;
+  font-size: 0.66rem;
+  letter-spacing: 0.1em;
+}
+.stat-value {
+  font-size: 0.95rem;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+/* The unit sits with the number rather than under it: at this size a stacked
+ * caption would read as a second row of the list. */
+.stat-unit {
+  margin-left: 0.4rem;
+  color: var(--text-dim);
+  font-size: 0.72rem;
+  letter-spacing: 0.02em;
 }
 .dash-track { margin-bottom: 0.5rem; }
 
@@ -588,8 +611,8 @@
 
 /* ─── Hero ───────────────────────────────────────────────────────────────── */
 
-.hero-head { text-align: center; margin-bottom: 1.75rem; }
-.hero-icon { display: block; margin: 0 auto 0.75rem; }
+.hero-head { min-width: 18rem; }
+.hero-icon { vertical-align: -0.18em; margin-right: 0.5rem; }
 .hero-title { font-size: 1.75rem; font-weight: 400; letter-spacing: 0.02em; }
 .hero-tagline { color: var(--text-dim); margin-top: 0.4rem; font-size: 0.85rem; }
 
