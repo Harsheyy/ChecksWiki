@@ -119,8 +119,8 @@ export function PlanArt({ plan, predicted, executed = false }: PlanProps) {
         </span>
         {!executed && !single && (
           <span className="note">
-            Exact for this bag. The bag follows the market, so a listing taken before the
-            sweep changes this check too.
+            The final check is composed from what the market lists right now — a new listing,
+            or one taken before the sweep, produces a different check.
           </span>
         )}
         {composed.unavailable && !stored && (
