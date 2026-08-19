@@ -258,9 +258,9 @@ Deployed at **blkchk.checks.wiki**, running the **mock** — the contract exists
 landing page and served `noindex`; it is not access-controlled (Vercel Hobby cannot
 gate production deployments).
 
-Routes: `/` live pool · `/history` · `/history/:id` · `/me` · `/operator`.
-(`/me` and `/operator` are unlinked and have not been re-checked since the dashboard
-rework.)
+Routes: `/` live pool · `/history` · `/history/:id` · `/me` (reached from the wallet
+menu as "Your pools") · `/operator` (unlinked diagnostics: which mode, which
+contract, which clock, and every derived number on one page).
 
 ### The seam
 
@@ -301,13 +301,29 @@ and minted 0.015625 $BLKCHK.
 
 Tests run under vitest (`npm test -w accelerator`), 81 of them.
 
+### Wallet failures
+
+`src/data/chainErrors.ts` turns a viem failure into one actionable sentence, and
+every write path goes through it. A revert is translated from the contract's **own
+custom error name** rather than re-described in the UI, so the two cannot drift.
+Two failures are caught before anyone signs, by `useWalletReadiness`: the wrong
+network (offering a switch button) and an amount larger than the wallet holds. Gas
+is deliberately not subtracted from that check — the wallet knows the gas price and
+the page does not.
+
 ### To go live
 
-Reimplement nothing: delete `src/mock/`, drop `accelerator_mock_state`, remove
-`MockBar`, and set `VITE_CHAIN_MODE=1`. Before that: audit and deploy the contract,
-and land spec 3's indexer **first** — `goal_at_activation_wei` and `peak_funding_bps`
-are sampled while a pool is live and cannot be backfilled. Chain-mode wallet failure
-states (rejected signature, wrong network, insufficient balance) are still unwritten.
+1. Audit and deploy the contract; set `VITE_ACCELERATOR_ADDRESS` and
+   `VITE_CHAIN_MODE=1` (both are build-time, so redeploy after setting them).
+2. Land spec 3's indexer **first**: `goal_at_activation_wei` and `peak_funding_bps`
+   are sampled while a pool is live and cannot be backfilled afterwards.
+3. Delete `src/mock/` and the seven imports of it — `main.tsx` (hydrateFromDb),
+   `routes/LivePool.tsx` (MockBar), `routes/Operator.tsx` (mock-state row),
+   `data/useAccelerator.ts` (the store branch), `data/useChecksData.ts` (the dynamic
+   import), `components/Deposit.tsx` (outcome picker) and `components/PoolCard.tsx`
+   (speed-up). Then `DROP TABLE accelerator_mock_state;`.
+4. Decide what blkchk.checks.wiki is: it is public and unlinked today, with a
+   world-writable mock behind it.
 
 ---
 

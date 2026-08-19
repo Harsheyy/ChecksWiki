@@ -3,16 +3,32 @@ import { Link } from 'react-router'
 import { useAccelerator } from '../data/useAccelerator'
 import { formatEth, formatUnits } from '../data/format'
 
+/**
+ * Every pool this wallet has a position in.
+ *
+ * Titled "Your pools" because that is what the control that reaches it says.
+ * A screen whose name changes on the way to it reads as a different screen.
+ */
 export function Me() {
-  const { myPositions, poolById, claim, isConnected } = useAccelerator()
+  const { myPositions, poolById, claim, isConnected, connect } = useAccelerator()
   const [error, setError] = useState<string | null>(null)
+  const [errorPoolId, setErrorPoolId] = useState<number | null>(null)
   const [pendingPoolId, setPendingPoolId] = useState<number | null>(null)
 
   if (!isConnected) {
     return (
       <section className="panel">
-        <h1 className="screen-title">Your positions</h1>
-        <p className="note">Connect a wallet to see your positions.</p>
+        <h1 className="screen-title">Your pools</h1>
+        <p className="note">
+          This page is your positions, so it needs to know which wallet you are.
+        </p>
+        <button
+          className="btn btn-primary position-claim"
+          onClick={() => { connect().catch((e: Error) => setError(e.message)) }}
+        >
+          Connect wallet
+        </button>
+        {error && <p className="note note-warn">{error}</p>}
       </section>
     )
   }
@@ -20,7 +36,7 @@ export function Me() {
   if (myPositions.length === 0) {
     return (
       <section className="panel">
-        <h1 className="screen-title">Your positions</h1>
+        <h1 className="screen-title">Your pools</h1>
         <p className="note">
           You have not joined a pool yet. <Link to="/">See the open pool →</Link>
         </p>
@@ -44,11 +60,13 @@ export function Me() {
 
   async function onClaim(poolId: number) {
     setError(null)
+    setErrorPoolId(null)
     setPendingPoolId(poolId)
     try {
       await claim(poolId)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Claim failed')
+      setErrorPoolId(poolId)
     } finally {
       setPendingPoolId(null)
     }
@@ -56,7 +74,7 @@ export function Me() {
 
   return (
     <>
-      <h1 className="screen-title">Your positions</h1>
+      <h1 className="screen-title">Your pools</h1>
 
       <section className="panel">
         <dl className="rowset">
@@ -117,6 +135,9 @@ export function Me() {
                     : 'Claim $BLKCHK and refund'}
               </button>
             )}
+            {pendingPoolId === null && error && errorPoolId === pool.id && (
+              <p className="note note-warn">{error}</p>
+            )}
             {pos.claimed && <p className="note">Claimed.</p>}
             {!pos.claimable && !pos.claimed && (
               <p className="note">
@@ -129,7 +150,6 @@ export function Me() {
         )
       })}
 
-      {error && <p className="note note-warn">{error}</p>}
     </>
   )
 }

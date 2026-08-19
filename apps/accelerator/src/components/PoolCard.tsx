@@ -9,6 +9,7 @@ import { PlanArt, PlanBag } from './PlanViews'
 import { Tooltip } from './Tooltip'
 import { store } from '../mock/store'
 import { isChainMode } from '../data/chain'
+import { useWalletReadiness } from '../data/useWallet'
 import type { Pool } from '../data/types'
 
 /**
@@ -25,6 +26,7 @@ export function PoolCard({ pool }: { pool: Pool }) {
     onChain, sourceByTokenId, isConnected,
   } = useAccelerator()
   const sweep = useSweep(sourceByTokenId)
+  const wallet = useWalletReadiness()
 
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -240,7 +242,12 @@ export function PoolCard({ pool }: { pool: Pool }) {
                 <div className="sweep-run">
                   <button
                     className="btn btn-primary"
-                    disabled={!isConnected || sweep.phase === 'quoting' || sweep.phase === 'signing'}
+                    disabled={
+                      !isConnected ||
+                      wallet.wrongNetwork ||
+                      sweep.phase === 'quoting' ||
+                      sweep.phase === 'signing'
+                    }
                     onClick={() => { void sweep.run(plan) }}
                   >
                     {sweep.phase === 'quoting'
@@ -250,9 +257,11 @@ export function PoolCard({ pool }: { pool: Pool }) {
                         : 'Run the sweep'}
                   </button>
                   <span className="note">
-                    {isConnected
-                      ? 'Anyone can send this. The pool repays your gas.'
-                      : 'Connect a wallet to send it.'}
+                    {!isConnected
+                      ? 'Connect a wallet to send it.'
+                      : wallet.wrongNetwork
+                        ? `Wrong network — switch to ${wallet.expectedChainName} to send it.`
+                        : 'Anyone can send this. The pool repays your gas.'}
                   </span>
                   {sweep.error && <p className="note note-warn">{sweep.error}</p>}
                 </div>

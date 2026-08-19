@@ -1124,3 +1124,12 @@
 }
 .claim-notice b { color: var(--accent); font-weight: 400; }
 .claim-notice-cta { flex: none; text-decoration: none; }
+
+/* The warning and the way out of it on one line: a network mismatch is fixed
+ * by a click, and putting the button anywhere else makes it look like advice. */
+.deposit-network {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}

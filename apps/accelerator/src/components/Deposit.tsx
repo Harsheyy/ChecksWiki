@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useAccelerator } from '../data/useAccelerator'
 import { store } from '../mock/store'
 import { isChainMode } from '../data/chain'
+import { useWalletReadiness } from '../data/useWallet'
 import { formatEth, formatUnits } from '../data/format'
 import { Tooltip } from './Tooltip'
 import type { Pool } from '../data/types'
@@ -34,7 +35,15 @@ export function Deposit({ pool }: { pool: Pool }) {
   const [error, setError] = useState<string | null>(null)
 
   const [outcome, setOutcome] = useState(false)
+  const wallet = useWalletReadiness()
   const amount = parseEth(raw)
+  // Checked here rather than left to the wallet: "insufficient funds" after
+  // approving a transaction is a worse way to learn this than a disabled
+  // button. Gas is not subtracted — the wallet knows the price and this does
+  // not — so an amount equal to the balance is allowed through and refused
+  // there, which is the honest division of labour.
+  const overBalance =
+    wallet.balanceWei !== null && amount !== null && amount > wallet.balanceWei
   const belowMinimum =
     !isExistingHolder && minDepositWei !== null && amount !== null && amount < minDepositWei
   const projected = amount !== null && amount > 0n ? projectedUnitsFor(amount) : null
@@ -120,7 +129,15 @@ export function Deposit({ pool }: { pool: Pool }) {
         <div className="deposit-action">
           <button
             className="btn btn-primary"
-            disabled={pending || !isConnected || amount === null || amount <= 0n || belowMinimum}
+            disabled={
+              pending ||
+              !isConnected ||
+              amount === null ||
+              amount <= 0n ||
+              belowMinimum ||
+              overBalance ||
+              wallet.wrongNetwork
+            }
             aria-expanded={!isChainMode() ? outcome : undefined}
             onClick={() => {
               if (isChainMode()) { void onDeposit(); return }
@@ -190,6 +207,26 @@ export function Deposit({ pool }: { pool: Pool }) {
         )}
       </div>
 
+      {wallet.wrongNetwork && (
+        <p className="note note-warn deposit-network">
+          Wrong network — this pool lives on {wallet.expectedChainName}.
+          <button
+            type="button"
+            className="btn btn-mock"
+            disabled={wallet.switching}
+            onClick={() => {
+              wallet.switchNetwork().catch((e: Error) => setError(e.message))
+            }}
+          >
+            {wallet.switching ? 'Switching…' : 'Switch network'}
+          </button>
+        </p>
+      )}
+      {overBalance && wallet.balanceWei !== null && (
+        <p className="note note-warn">
+          More than this wallet holds — {formatEth(wallet.balanceWei, 4)} ETH available, before gas.
+        </p>
+      )}
       {belowMinimum && (
         <p className="note note-warn">
           Below the minimum for a first deposit — {formatEth(minDepositWei ?? 0n, 3)} ETH.

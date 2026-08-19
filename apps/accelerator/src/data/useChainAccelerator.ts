@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { useAccount, useBlock, useConnect, useDisconnect, useReadContract, useReadContracts, useWriteContract } from 'wagmi'
-import { ACCELERATOR_ADDRESS, POOL_STATES, acceleratorAbi, isChainMode } from './chain'
+import { ACCELERATOR_ADDRESS, POOL_STATES, acceleratorAbi, forkChain, isChainMode } from './chain'
+import { describeChainError } from './chainErrors'
 import { SINGLE_CHECK_UNITS } from './constants'
 import type { Holder, Pool, PoolState } from './types'
 
@@ -180,18 +181,37 @@ export function useChainAccelerator(): ChainAccelerator {
 
   const connect = useCallback(async () => {
     const connector = connectors[0]
-    if (!connector) throw new Error('No wallet connector available')
-    await connectAsync({ connector })
+    if (!connector) {
+      throw new Error('No wallet found in this browser. Install one, then reload.')
+    }
+    try {
+      await connectAsync({ connector })
+    } catch (e) {
+      console.error('connect failed', e)
+      throw new Error(describeChainError(e))
+    }
   }, [connectAsync, connectors])
 
   const write = useCallback(
     async (functionName: 'deposit' | 'claim' | 'expire', args: unknown[], value?: bigint) => {
-      await writeContractAsync({
-        ...base,
-        functionName,
-        args: args as never,
-        value,
-      } as never)
+      try {
+        await writeContractAsync({
+          ...base,
+          functionName,
+          args: args as never,
+          value,
+          // Named explicitly so a wallet on the wrong network fails here, with
+          // a sentence about networks, rather than sending a transaction to
+          // whatever chain happened to be selected.
+          chainId: forkChain.id,
+        } as never)
+      } catch (e) {
+        // Rethrown as a plain Error: every call site already renders
+        // `e.message`, and this is the one place that knows how to read a viem
+        // failure. The original stays in the console for debugging.
+        console.error(`${functionName} failed`, e)
+        throw new Error(describeChainError(e))
+      }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [writeContractAsync],

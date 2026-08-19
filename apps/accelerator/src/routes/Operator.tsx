@@ -1,6 +1,9 @@
 import { Link } from 'react-router'
 import { useAccelerator } from '../data/useAccelerator'
 import { formatCountdown, formatEth, formatUnits } from '../data/format'
+import { ACCELERATOR_ADDRESS, forkChain, isChainMode } from '../data/chain'
+import { useWalletReadiness } from '../data/useWallet'
+import { store } from '../mock/store'
 
 /**
  * Diagnostics, not controls.
@@ -18,8 +21,9 @@ import { formatCountdown, formatEth, formatUnits } from '../data/format'
 export function Operator() {
   const {
     currentPool, plan, predicted, fundingStatus, blocked, requiredWei, minDepositWei,
-    fundingBps, windowEndsAt, now, headroomWei, poolsRemaining,
+    fundingBps, windowEndsAt, now, headroomWei, poolsRemaining, onChain, isConnected,
   } = useAccelerator()
+  const wallet = useWalletReadiness()
 
   return (
     <>
@@ -30,6 +34,51 @@ export function Operator() {
           Read-only. There is no operator: pools activate on their first deposit, sweep
           themselves once funded, and can be expired by anyone.
         </p>
+      </section>
+
+      {/* Which numbers you are even looking at. Everything below reads the same
+        * whether it came from a contract or from an invented pool, and the one
+        * question a person debugging this page starts with is which. */}
+      <section className="panel">
+        <div className="panel-head"><h2>Source</h2></div>
+        <dl className="rowset">
+          <div className="row">
+            <dt>Mode</dt>
+            <dd>{onChain ? 'chain' : 'mock'}</dd>
+          </div>
+          <div className="row">
+            <dt>Contract</dt>
+            <dd>{onChain ? ACCELERATOR_ADDRESS : 'none — nothing here is on a chain'}</dd>
+          </div>
+          <div className="row">
+            <dt>Network</dt>
+            <dd>
+              {!onChain
+                ? '—'
+                : !isConnected
+                  ? `${forkChain.name} (${forkChain.id}), no wallet connected`
+                  : wallet.wrongNetwork
+                    ? `wallet is on the wrong network; expected ${forkChain.name} (${forkChain.id})`
+                    : `${forkChain.name} (${forkChain.id})`}
+            </dd>
+          </div>
+          <div className="row">
+            <dt>Clock</dt>
+            <dd>
+              {onChain ? 'block.timestamp' : 'mock clock'} · {new Date(now * 1000).toISOString()}
+            </dd>
+          </div>
+          <div className="row">
+            <dt>Mock state</dt>
+            <dd>
+              {isChainMode()
+                ? '—'
+                : store.isShared()
+                  ? 'shared through accelerator_mock_state'
+                  : 'local to this tab'}
+            </dd>
+          </div>
+        </dl>
       </section>
 
       <section className="panel">

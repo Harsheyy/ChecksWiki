@@ -5,8 +5,10 @@ import {
   ACCELERATOR_ADDRESS,
   TOKEN_STRATEGY_ADDRESS,
   acceleratorAbi,
+  forkChain,
   tokenStrategyAbi,
 } from './chain'
+import { describeChainError } from './chainErrors'
 import type { AcquisitionPlan } from './types'
 
 /**
@@ -101,10 +103,14 @@ export function useSweep(sourceByTokenId: Map<number, 'opensea' | 'tokenworks'>)
           abi: acceleratorAbi,
           functionName: 'execute',
           args: [calls, values, tokenWorksIds.map(BigInt), tokenWorksPrices, tokenIds.map(BigInt)],
+          chainId: forkChain.id,
         })
         setPhase('done')
       } catch (e) {
-        setError(e instanceof Error ? e.message : 'Sweep failed')
+        // Anything from the wallet or the contract gets translated; the errors
+        // thrown above are already sentences and pass through unchanged.
+        console.error('sweep failed', e)
+        setError(describeChainError(e))
         setPhase('error')
       }
     },
