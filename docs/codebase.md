@@ -1,6 +1,7 @@
 # Checks Wiki — Codebase Reference
 
-Last rewritten 2026-08-12 against the tree at `3ae8dcb`.
+Last rewritten 2026-08-12 against `3ae8dcb`; §2, §7, §10–11, §13–15 updated
+2026-08-18 against `c2568a7`.
 
 `README.md` is the setup guide. This document is the internal reference: what each
 piece does, why it is shaped that way, and which parts have bitten us before.
@@ -74,15 +75,16 @@ apps/
   works/         explore.checks.wiki  — permutation browser (the big one)
   checkmath/     calc.checks.wiki     — buy-vs-compose calculator
   landing/       checks.wiki          — landing page
-  accelerator/   unshipped            — Black Check Accelerator, fully mocked
+  accelerator/   blkchk.checks.wiki   — Black Check Accelerator (mock; unlinked, noindex)
   reroll/        LOCAL ONLY           — gitignored, never deployed (see §9)
 packages/
   shared/        Supabase client, Footer, design tokens
 backend/         Node data pipeline (tsx + viem)
 supabase/
-  functions/     9 Deno edge functions
-  migrations/    001–057
-contracts/       Foundry — ChecksRecipeMinter (deployed)
+  functions/     11 Deno edge functions
+  migrations/    001–073
+contracts/       Foundry — ChecksRecipeMinter + ChecksMarketMinter (deployed),
+                 BlackCheckAccelerator (built, unaudited, NOT deployed)
 Source/          Checks VV Solidity, reference only (gitignored, not compiled here)
 docs/
   plans/         design + impl plans, shipped/ and upcoming/ (gitignored)
@@ -247,33 +249,65 @@ the glyph occupies 8→28 inside a 36px frame, and a `clipPath` can't reference 
 
 ---
 
-## 7. `apps/accelerator` — mocked, unshipped
+## 7. `apps/accelerator` — the Black Check Accelerator
 
-A complete frontend for the Black Check Accelerator with **no chain, no wallet, no
-database**. It exists so the interactions can be judged before the contract is
-written.
+A pool that collects ETH, buys the cheapest route to one single Check, composes it,
+sends it to the Black Check contract and splits the resulting $BLKCHK pro-rata.
+Deployed at **blkchk.checks.wiki**, running the **mock** — the contract exists in
+`contracts/src/` but has not been audited or deployed. The site is unlinked from the
+landing page and served `noindex`; it is not access-controlled (Vercel Hobby cannot
+gate production deployments).
 
 Routes: `/` live pool · `/history` · `/history/:id` · `/me` · `/operator`.
+(`/me` and `/operator` are unlinked and have not been re-checked since the dashboard
+rework.)
 
-- **`src/data/useAccelerator.ts` is the only data seam.** Every route and component
-  reads the app through it. Going live means reimplementing that one file against
-  wagmi and deleting `src/mock/`.
-- Actions are already `async` with a fake 200ms latency, so every call site already
-  awaits and shows a pending state — a promise-returning `writeContract` drops in
-  without touching a component.
-- **`src/data/math.ts` mirrors the contract's arithmetic exactly**, including
-  integer truncation, and stays as-is after the swap. `math.test.ts` is what catches
-  divergence.
-- The orange **dev strip** reaches every reviewable state in one click and obeys the
-  same guards the product does. It disappears with the mock; nothing else may depend
-  on it.
+### The seam
 
-Tests run under vitest (`npm test -w accelerator`) — this is the only app with a
-test runner configured.
+**`src/data/useAccelerator.ts` is the only data seam.** Every route and component
+reads the app through it, and it picks its source from `VITE_CHAIN_MODE`:
 
-> The contract design (`docs/plans/upcoming/2026-08-11-…-design.md`) carries five
-> amendments the mock forced, not yet folded into its impl plan. Read the amendment
-> block before starting the contract.
+| | mock | chain |
+|---|---|---|
+| pools, deposits | `src/mock/store.ts` (in-memory, optionally shared via Supabase) | `useChainAccelerator` → contract reads |
+| clock | `state.nowSeconds`, moved only by the mock | `block.timestamp` |
+| the plan | production's checkmath basket, else a local DP | same |
+
+Both modes have run end to end: the mock in the browser, and chain mode against a
+local **mainnet fork** (`contracts/script/fork-setup.sh`), where a real sweep bought
+54 checks across Seaport and TokenStrategy, ran 53 merges, spent exactly the quote
+and minted 0.015625 $BLKCHK.
+
+### What the mock is and is not
+
+- The plan is **real**: `src/data/market.ts` imports the production DP from
+  `supabase/functions/sync-checkmath/combination.ts` rather than reimplementing it,
+  and the page adopts the basket `checkmath_snapshots` actually computed. The
+  artwork, prices and token ids are the ones a sweep would buy.
+- `src/data/math.ts` mirrors the contract's arithmetic including truncation.
+  `math.test.ts` is what catches divergence — it already caught a fee-dust bug where
+  shares and fee failed to add back up to what was minted.
+- The mock is driven **from the page**, not a dev strip: deposit offers only the
+  outcomes the amount in the field has earned, and "Speed up" beside the clock runs
+  the window down to its last ten seconds. `src/mock/MockBar.tsx` holds the two
+  things that are genuinely view choices — which route the card shows, and starting
+  over.
+- Mock state can be **shared** through `accelerator_mock_state` when
+  `VITE_ACCELERATOR_DB=1`, so two people see the same pool. That row is
+  world-writable by design; anyone with the link can drive it.
+- `usePredictedCheck` simulates the ladder from `all_checks.check_struct` and shows
+  nothing rather than a partial result — a missing burner changes the genes of
+  everything above it.
+
+Tests run under vitest (`npm test -w accelerator`), 81 of them.
+
+### To go live
+
+Reimplement nothing: delete `src/mock/`, drop `accelerator_mock_state`, remove
+`MockBar`, and set `VITE_CHAIN_MODE=1`. Before that: audit and deploy the contract,
+and land spec 3's indexer **first** — `goal_at_activation_wei` and `peak_funding_bps`
+are sampled while a pool is live and cannot be backfilled. Chain-mode wallet failure
+states (rejected signature, wrong network, insufficient balance) are still unwritten.
 
 ---
 
@@ -366,6 +400,11 @@ four `check_struct` blobs inline, so a curated card renders without a second fet
 and works for tokens that aren't in `all_checks` at all. No FK constraints on token
 IDs, for that same reason. A row is deleted when its like count reaches zero.
 
+**`accelerator_mock_state`** — one row, one jsonb document: the accelerator mock's
+shared state. **World-writable on purpose** — the mock has no server and the browser
+is its only writer — and authoritative over nothing. Drop it when the contract
+ships.
+
 **Others:** `editions_checks`, `checkmath_snapshots`, `checkmath_daily`,
 `checkmath_events`, `checkmath_singles`, `pattern_layouts`, `pattern_variations`
 (+ `_staging` twins), `connected_wallets`, `wallet_credits`, `credit_charges`,
@@ -411,6 +450,8 @@ Two concurrency patterns worth copying:
 | `checks-webhook` | Alchemy | Burns and transfers across the collection |
 | `credits-webhook` | Alchemy | Inbound ETH → credits |
 | `siwe-nonce` / `siwe-verify` | browser | Sign-In With Ethereum |
+| `market-fulfillment` | browser | Seaport calldata for an allow-listed fulfiller |
+| `blkchk-stats` | browser | $BLKCHK holder count, derived from Transfer logs |
 
 The stagger is intentional: prices land at :15 and :20 so checkmath at :30 always
 computes on fresh data.
@@ -426,13 +467,16 @@ over weight-units 0–64, where a tier's weight is `2^divisorIndex` — not
 `80/checksCount`, which was the original Checkmath's bug and which also made
 single checks unselectable. Editions are pooled into the weight-1 tier as an
 economic equivalent but keep a `collection` tag so the UI never implies they can be
-composited with Checks VV. The DP deliberately excludes existing single checks from
+composited with Checks VV. Since migration 071 it runs the DP **twice** and stores
+both variants — `optimal_combination` (with Editions) and
+`optimal_combination_no_editions`, the executable one, which is what the accelerator
+sweeps. The DP deliberately excludes existing single checks from
 its own candidate pool: if "compose" were allowed to answer "just buy one", the
 buy-vs-compose comparison would stop being a comparison.
 
 ### Migration history worth knowing
 
-The 57 migrations read as an incident log. The ones that will bite you if unknown:
+The 73 migrations read as an incident log. The ones that will bite you if unknown:
 
 - **003** — dropped SVG columns; rendering moved client-side.
 - **015** — `tokenstr_checks` → `all_checks`. Postgres does **not** rewrite stored
@@ -451,6 +495,10 @@ The 57 migrations read as an incident log. The ones that will bite you if unknow
   recovering the 68% of colour variations and 72% of recipes the build-time cap had
   been discarding. Cards had been advertising "30 colour pairs" while only 4 could
   be opened.
+- **071** — the two combination variants above. A schema change is not shipped until
+  the *deployed* code is reading it; applying this one before the edge function was
+  redeployed is what caused a production incident.
+- **072** — `accelerator_mock_state`, the world-writable mock row. Drop with the mock.
 
 ---
 
@@ -463,6 +511,8 @@ The 57 migrations read as an incident log. The ones that will bite you if unknow
 | TokenStrategy (proxy) | `0x2090Dc81F42f6ddD8dEaCE0D3C3339017417b0Dc` |
 | TokenStrategy (impl) | `0x4839e62bceb19b38938f15e2edeb8cdc98bfbb74` |
 | ChecksRecipeMinter | `0x68D4E9ce1e23274e1Cfb1574D2dBA4Ca84e709aF` |
+| ChecksMarketMinter | deployed 2026-08-17, unaudited, no real mint has run |
+| BlackCheckAccelerator | built, unaudited, **not deployed** |
 | Black Check | `0x718477c471b335ee0ca29b9f4b95edd26d2ede54` |
 
 ### ChecksRecipeMinter
@@ -472,6 +522,34 @@ transaction. `quote()` returns `(totalCost, tokenCost, fee)`; `mintRecipe()` buy
 runs three composites, transfers the survivor (`k1`) to the caller, forwards the fee
 and refunds any excess. Service fee 0.005 ETH, owner-settable, hard-capped at
 `MAX_FEE = 0.05 ETH`. Foundry fork tests in `contracts/test/`.
+
+### BlackCheckAccelerator
+
+Participant-driven, no operator: `deposit()` opens a 72-hour window on the first
+deposit, `execute()` and `expire()` are both permissionless, and payouts are pulled
+with `claim()`. `contracts/docs/AUDIT-NOTES.md` is the handoff document; 22 Foundry
+tests, several against a mainnet fork.
+
+Four things a reader should know before touching it:
+
+- **One transaction.** Gas was measured before the contract was written: 64 fills
+  plus 63 merges came to ~18.2M of the 30M block limit, which is what kept execution
+  single-transaction instead of phased. A stale plan therefore cannot half-execute —
+  a gone listing reverts the whole thing and the pool stays Active.
+- **`_spendWithin`.** A pool may only spend its own money. The contract holds every
+  pool's ETH in one balance, including unclaimed refunds, so planned and actual
+  spend are both checked against `totalDepositedWei`. It reverted before this
+  existed too — but only by arithmetic underflow, which is protection by accident.
+- **`_ownedHere`.** `ownerOf` *reverts* for a burned token, and the ladder re-reads
+  the bag each rung, so ownership checks are try/catch. Without it every real sweep
+  would have reverted on rung two.
+- **Claims are pull-based.** `expire()` and `execute()` settle a pool; they pay
+  nobody. A push loop over every holder can be griefed by one reverting recipient.
+  UI copy has to say *claimable*, not *returned*.
+
+Fork testing gotcha: **anvil's default accounts carry EIP-7702 delegations** on a
+mainnet fork, so payouts to them silently vanish. `contracts/script/fork-setup.sh`
+clears them with `anvil_setCode addr 0x`.
 
 ### TokenStrategy — the `sellTargetNFT` trap
 
@@ -522,6 +600,15 @@ GitHub Actions 2AM UTC → populate-ranked-permutations.ts
                          → record sales/composites → rollup_checkmath_day(today)
 ```
 
+**An accelerator sweep** (chain mode)
+```
+:30 sync-checkmath → checkmath_snapshots.optimal_combination_no_editions
+  → page adopts that basket as the pool's plan (refreshed every 3 min / on focus)
+  → funded → market-fulfillment mints fresh Seaport calldata for the pool address
+  → execute(): fills + 53 merges + mint + settle, one transaction, or reverts whole
+  → survivor → Black Check contract → $BLKCHK minted → claim() pulls each share
+```
+
 **A credited charge**
 ```
 connect → SIWE nonce → sign → siwe-verify → wallet_sessions (24h)
@@ -540,6 +627,11 @@ action → ref guard → ensureSignedIn() → charge_credits(wallet, action, tok
 `VITE_ENABLE_TESTNET`.
 
 **`apps/checkmath/.env`, `apps/landing/.env`** — Supabase URL + anon key only.
+
+**`apps/accelerator/.env`** — Supabase URL + anon key, `VITE_ACCELERATOR_DB` (1 =
+share mock state through Supabase), `VITE_CHAIN_MODE` (1 = read the contract),
+`VITE_ACCELERATOR_ADDRESS` (written by the deploy script). The deployed site sets
+the first three only; chain mode is local-fork work.
 
 **`backend/.env`** — `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `ALCHEMY_API_KEY`,
 `OPENSEA_API_KEY`.
@@ -576,6 +668,10 @@ nothing until the next build.
 | Prices in a table, read live | Retunable by SQL without a redeploy |
 | PostgREST direct on landing | Avoids a 218KB SDK on the page that must paint fastest |
 | Weighted shuffle | Surfaces rare bands and gradients without sorting the whole space |
+| Accelerator sweeps in one tx | Measured at ~18.2M gas of 30M; phased execution would need a recovery path for a half-composed pool |
+| Pull-based claims | A push loop over every holder is griefable by one reverting recipient |
+| Mock imports the production DP | Two implementations of the same knapsack cannot be kept in agreement by intention |
+| Mock market kept across resets | A local re-quote against seeded tokens has no artwork to render |
 
 ---
 
@@ -591,4 +687,11 @@ nothing until the next build.
 4. **TokenStrategy is a proxy.** Selector lookups must target the implementation.
 5. **Three copies of the rendering engine.** Change one, change the others.
 6. **`apps/reroll` must never be deployed**, and its findings are unpublished.
-7. **Never auto-push.** Push only when explicitly asked.
+7. **A migration is not a deploy.** Check what the *deployed* code sees against the
+   new schema; applying 071 before redeploying `sync-checkmath` caused an incident.
+8. **anvil default accounts carry EIP-7702 delegations** on a mainnet fork. Clear
+   them or payouts vanish without an error.
+9. **`blkchk.checks.wiki` is a mock, publicly reachable and world-writable.** It is
+   unlinked and `noindex`, not private, and anyone with the link can reset the pool
+   everyone else is looking at.
+10. **Never auto-push.** Push only when explicitly asked.
