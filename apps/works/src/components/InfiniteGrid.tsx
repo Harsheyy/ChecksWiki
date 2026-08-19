@@ -3,6 +3,8 @@ import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import { PermutationCard, type LikeInfo } from './PermutationCard'
 import { TreePanel } from './TreePanel'
 import { LockedRecipePanel, type LockReason } from './LockedRecipePanel'
+import { BlindMintFlow } from './BlindMintFlow'
+import { compositeMintKind } from '../compositeMint'
 import type { PermutationResult } from '../useAllPermutations'
 
 const CARD     = 160
@@ -78,6 +80,11 @@ export function InfiniteGrid({ permutations, ids, showFlags, hasFilters, hasErro
   // ── Deep-link bridge: token-ID selection ⇄ key-based selection ───────────
   // Apply the initial ?recipe= selection exactly once, after the feed arrives.
   const [lock, setLock] = useState<{ reason: LockReason; perm: PermutationResult } | null>(null)
+  // Buying the composite from the locked panel, without unlocking the recipe.
+  // Held separately from `selected` so the locked panel stays up behind the
+  // mint modal — closing the modal must not reveal a recipe nobody paid for.
+  const [buying, setBuying] = useState<PermutationResult | null>(null)
+  const buyingKind = buying ? compositeMintKind(buying, { dbMode, hideBuy, marketBuy }) : null
 
   const appliedInitial = useRef(!initialSelectedIds)
   useEffect(() => {
@@ -216,6 +223,11 @@ export function InfiniteGrid({ permutations, ids, showFlags, hasFilters, hasErro
             errorMessage={lockedPanelProps.errorMessage}
             onConnect={lockedPanelProps.onConnect}
             onBuyCredits={lockedPanelProps.onBuyCredits}
+            onBuyComposite={compositeMintKind(lock.perm, { dbMode, hideBuy, marketBuy })
+              ? () => setBuying(lock.perm)
+              : undefined}
+            buyPriceEth={lock.perm.total_cost}
+            dismissible={!buying}
             onRetry={async () => {
               if (!onBeforeSelect) return
               const proceed = await onBeforeSelect(lock.perm)
@@ -227,6 +239,9 @@ export function InfiniteGrid({ permutations, ids, showFlags, hasFilters, hasErro
         )}
         {!lock && selectedPerm && (
           <TreePanel result={selectedPerm} ids={ids} onClose={() => setSelected(null)} dbMode={dbMode} hideBuy={hideBuy} marketBuy={marketBuy} likeInfo={getLikeInfo?.(selectedPerm)} tokenPriceMap={tokenPriceMap} />
+        )}
+        {buying && buyingKind && (
+          <BlindMintFlow result={buying} ids={ids} kind={buyingKind} onClose={() => setBuying(null)} />
         )}
       </>
     )
@@ -318,6 +333,11 @@ export function InfiniteGrid({ permutations, ids, showFlags, hasFilters, hasErro
           errorMessage={lockedPanelProps.errorMessage}
           onConnect={lockedPanelProps.onConnect}
           onBuyCredits={lockedPanelProps.onBuyCredits}
+          onBuyComposite={compositeMintKind(lock.perm, { dbMode, hideBuy, marketBuy })
+            ? () => setBuying(lock.perm)
+            : undefined}
+          buyPriceEth={lock.perm.total_cost}
+          dismissible={!buying}
           onRetry={async () => {
             if (!onBeforeSelect) return
             const proceed = await onBeforeSelect(lock.perm)
@@ -329,6 +349,9 @@ export function InfiniteGrid({ permutations, ids, showFlags, hasFilters, hasErro
       )}
       {!lock && selectedPerm && (
         <TreePanel result={selectedPerm} ids={ids} onClose={() => setSelected(null)} dbMode={dbMode} hideBuy={hideBuy} marketBuy={marketBuy} likeInfo={getLikeInfo?.(selectedPerm)} />
+      )}
+      {buying && buyingKind && (
+        <BlindMintFlow result={buying} ids={ids} kind={buyingKind} onClose={() => setBuying(null)} />
       )}
     </>
   )

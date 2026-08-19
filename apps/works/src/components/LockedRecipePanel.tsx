@@ -25,23 +25,37 @@ interface LockedRecipePanelProps {
   errorMessage?: string
   onConnect: () => void
   onBuyCredits: (actionType: 'recipe_view', priceCredits: number) => void
+  /** Buy the composite itself instead of the recipe behind it — omitted when
+   *  no minter can fill this row, so the button never promises a mint that
+   *  would revert. */
+  onBuyComposite?: () => void
+  /** Snapshot cost of the composite in ETH, when one is known. Excludes the
+   *  mint fee, which is why the button reads "from" — the exact total lands in
+   *  the mint modal. */
+  buyPriceEth?: number | null
   onRetry: () => void
   onClose: () => void
+  /** False while the mint modal is open over this panel: that modal is a
+   *  sibling in the DOM, so an outside-click or Escape aimed at it would
+   *  otherwise dismiss the panel out from under a transaction. */
+  dismissible?: boolean
 }
 
 export function LockedRecipePanel({
-  reason, priceCredits, errorMessage, onConnect, onBuyCredits, onRetry, onClose,
+  reason, priceCredits, errorMessage, onConnect, onBuyCredits,
+  onBuyComposite, buyPriceEth, onRetry, onClose, dismissible = true,
 }: LockedRecipePanelProps) {
   const credits = `${priceCredits} credit${priceCredits === 1 ? '' : 's'}`
 
   const panelRef = useRef<HTMLDivElement>(null)
-  useClickOutside(panelRef, onClose)
+  useClickOutside(panelRef, onClose, dismissible)
 
   useEffect(() => {
+    if (!dismissible) return
     function handleKey(e: KeyboardEvent) { if (e.key === 'Escape') onClose() }
     document.addEventListener('keydown', handleKey)
     return () => document.removeEventListener('keydown', handleKey)
-  }, [onClose])
+  }, [onClose, dismissible])
 
   const { body, cta, action } = reason === 'needs-wallet'
     ? {
@@ -81,9 +95,26 @@ export function LockedRecipePanel({
           <path d={CHECKS_PATH} fillRule="evenodd" />
         </svg>
         <p className="locked-panel__message">{body}</p>
-        <button type="button" className="locked-panel__cta" onClick={action}>
-          {cta}
-        </button>
+        <div className="locked-panel__actions">
+          <button type="button" className="locked-panel__cta" onClick={action}>
+            {cta}
+          </button>
+          {/* Only in the needs-credits state: the wallet is connected there,
+              which minting requires, and it is the one case where the user has
+              already decided they want this output. */}
+          {reason === 'needs-credits' && onBuyComposite && (
+            <button type="button" className="locked-panel__cta locked-panel__cta--secondary" onClick={onBuyComposite}>
+              {buyPriceEth != null
+                ? `Buy this composite (from ${buyPriceEth.toFixed(3)} ETH)`
+                : 'Buy this composite'}
+            </button>
+          )}
+        </div>
+        {reason === 'needs-credits' && onBuyComposite && (
+          <p className="locked-panel__note">
+            Mints the output straight to your wallet. The recipe stays locked.
+          </p>
+        )}
         {reason === 'needs-wallet' && (
           <p className="locked-panel__note">
             Browsing every feed is free, and Token Works recipes are always free to open.

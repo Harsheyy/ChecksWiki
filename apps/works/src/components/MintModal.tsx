@@ -33,6 +33,16 @@ interface MintModalProps {
    *  so the modal opens in a `preparing` phase while that resolves — the
    *  Token Works path has an on-chain `quote` and needs no such step. */
   market?: MarketFulfillment
+  /** Holds the modal in `preparing` for a cost the caller is still fetching
+   *  (the Token Works `quote`), so a mint opened straight from a card doesn't
+   *  have to wait behind a closed modal for its price. */
+  preparing?: boolean
+  /** Suppresses the four token ids. Set when the mint was started from the
+   *  locked panel: the buyer is paying for the composite, not for the recipe,
+   *  and printing the ids here would hand over the thing they didn't buy.
+   *  The ids still travel in the transaction the wallet shows — this is about
+   *  not selling something the app then gives away. */
+  hideIds?: boolean
 }
 
 // viem wraps the provider's 4001 into a named error; treat it as "changed my
@@ -51,7 +61,7 @@ function shortHash(hash: string): string {
 
 export function MintModal({
   ids, totalCost, tokenCost, fee, abcdSvg, balanceWei,
-  onMinted, onClose, market,
+  onMinted, onClose, market, preparing, hideIds,
 }: MintModalProps) {
   const [id0, id1, id2, id3] = ids
 
@@ -66,7 +76,7 @@ export function MintModal({
     : isSigning ? 'signing'
     // Only before a transaction exists — once signing starts, a late
     // re-fetch must not drag the modal backwards.
-    : market?.fetching ? 'preparing'
+    : (market?.fetching || preparing) ? 'preparing'
     : 'review'
 
   // A rejection returns quietly to review; anything else is a real failure the
@@ -100,6 +110,7 @@ export function MintModal({
   }, [onClose, inFlight])
 
   function handleConfirm() {
+    if (preparing) return
     if (market) {
       if (!CHECKS_MARKET_MINTER_ADDRESS) return
       if (!market.seaport || !market.calls?.length || !market.values?.length) return
@@ -132,9 +143,11 @@ export function MintModal({
     })
   }
 
-  const canConfirm = market
-    ? Boolean(market.seaport && market.calls?.length && market.values?.length)
-    : true
+  const canConfirm = preparing
+    ? false
+    : market
+      ? Boolean(market.seaport && market.calls?.length && market.values?.length)
+      : true
 
   const heading = phase === 'success' ? 'Minted' : phase === 'mining' ? 'Minting…' : 'Mint Recipe'
 
@@ -156,13 +169,15 @@ export function MintModal({
           <div className="mint-modal__art" dangerouslySetInnerHTML={{ __html: abcdSvg }} />
         )}
 
-        <div className="mint-modal__ids">
-          <span className="mint-modal__id">#{id0}</span>
-          <span className="mint-modal__id">#{id1}</span>
-          <span className="mint-modal__sep">+</span>
-          <span className="mint-modal__id">#{id2}</span>
-          <span className="mint-modal__id">#{id3}</span>
-        </div>
+        {!hideIds && (
+          <div className="mint-modal__ids">
+            <span className="mint-modal__id">#{id0}</span>
+            <span className="mint-modal__id">#{id1}</span>
+            <span className="mint-modal__sep">+</span>
+            <span className="mint-modal__id">#{id2}</span>
+            <span className="mint-modal__id">#{id3}</span>
+          </div>
+        )}
 
         {/* `totalCost > 0` matters for the market path: if the fulfillment
             fetch failed there is no cost to show, and rendering a 0.000 ETH
@@ -193,7 +208,7 @@ export function MintModal({
         {phase === 'preparing' && (
           <p className="mint-modal__status">
             <span className="mint-modal__spinner" aria-hidden="true" />
-            Checking the listings are still live…
+            {market ? 'Checking the listings are still live…' : 'Fetching the current price…'}
           </p>
         )}
 

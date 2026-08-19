@@ -2764,6 +2764,25 @@ body {
   transform: translateY(-1px);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
 }
+/* Two ways out of the same dead end: top up credits, or skip the recipe and
+   buy the output. Stacked rather than side by side so the primary keeps its
+   weight and the second reads as the alternative, not the equal. */
+.locked-panel__actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+}
+.locked-panel__cta--secondary {
+  background: transparent;
+  color: #d0d0d0;
+  border: 1px solid #333;
+  font-weight: 500;
+}
+.locked-panel__cta--secondary:hover {
+  border-color: #4d4d4d;
+  color: #fff;
+}
 .locked-panel__note {
   margin: 0;
   color: #6b6b6b;
