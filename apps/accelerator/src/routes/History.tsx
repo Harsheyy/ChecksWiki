@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useAccelerator } from '../data/useAccelerator'
 import { formatDate, formatEth, formatUnits } from '../data/format'
+import { HoverTip } from '../components/Tooltip'
 import type { Pool } from '../data/types'
 
 const pct = (bps: number) => `${(bps / 100).toFixed(0)}%`
@@ -50,18 +51,42 @@ export function History() {
       ...(position.unitsWei > 0n ? [`${formatUnits(position.unitsWei)} $BLKCHK`] : []),
     ].join(' · ')
 
+    // What the button is actually about to pay out. A refund and a share of a
+    // mint are different things and read differently, so they are spelled out
+    // rather than concatenated into one figure.
+    const refunding = pool.state === 'Refunding'
+    const detail = refunding ? (
+      <>
+        <b>{formatEth(position.claimableEthWei, 4)} ETH</b> — your deposit back in full. No fee is
+        charged on a pool that never swept.
+      </>
+    ) : (
+      <>
+        <b>{formatUnits(position.unitsWei)} $BLKCHK</b> — your share of the mint, net of the 1%
+        fee.
+        {position.claimableEthWei > 0n && (
+          <>
+            {' '}
+            Plus <b>{formatEth(position.claimableEthWei, 4)} ETH</b>, your share of what the pool
+            did not spend.
+          </>
+        )}
+      </>
+    )
+
     return (
-      <button
-        type="button"
-        className="btn btn-primary claim-btn"
-        disabled={pendingPoolId === pool.id}
-        title={`Claim ${amounts} from pool #${pool.id}`}
-        aria-label={`Claim ${amounts} from pool #${pool.id}`}
-        // The row navigates on click; claiming must not also open the pool.
-        onClick={e => { e.stopPropagation(); void onClaim(pool.id) }}
-      >
-        {pendingPoolId === pool.id ? 'Claiming…' : 'Claim'}
-      </button>
+      <HoverTip content={detail}>
+        <button
+          type="button"
+          className="btn btn-primary claim-btn"
+          disabled={pendingPoolId === pool.id}
+          aria-label={`Claim ${amounts} from pool #${pool.id}`}
+          // The row navigates on click; claiming must not also open the pool.
+          onClick={e => { e.stopPropagation(); void onClaim(pool.id) }}
+        >
+          {pendingPoolId === pool.id ? 'Claiming…' : 'Claim'}
+        </button>
+      </HoverTip>
     )
   }
 

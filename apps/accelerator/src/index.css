@@ -689,6 +689,12 @@
   white-space: normal;
 }
 
+/* The tooltip on a control rather than beside one. Right-aligned, and declared
+ * after .tip-body so it actually wins: the claim column sits at the table's
+ * right edge, where a centred body hangs off the page. */
+.hovertip { position: relative; display: inline-block; }
+.hovertip-body { left: auto; transform: none; max-width: 260px; }
+
 /* ─── Pool card ──────────────────────────────────────────────────────────── */
 
 /* One card: state, progress, the way in, then the plan. Deposit sits above the
