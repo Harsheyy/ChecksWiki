@@ -1,7 +1,6 @@
 import { Outlet } from 'react-router'
 import { Footer } from '@checks-wiki/shared/Footer'
 import { Navbar } from './Navbar'
-import { DevStrip } from './mock/DevStrip'
 
 export default function App() {
   return (
@@ -11,7 +10,6 @@ export default function App() {
         <Outlet />
       </main>
       <Footer />
-      <DevStrip />
     </>
   )
 }

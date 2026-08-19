@@ -33,7 +33,7 @@ export function formatAddress(address: string, ens: string | null): string {
   return `${address.slice(0, 6)}…${address.slice(-4)}`
 }
 
-/** Seconds remaining → "2d 04:11" / "04:11" / "closed". */
+/** Seconds remaining → "2d 04:11" / "04:11" / "0:09" / "closed". */
 export function formatCountdown(seconds: number): string {
   if (seconds <= 0) return 'closed'
   const d = Math.floor(seconds / 86_400)
@@ -41,6 +41,10 @@ export function formatCountdown(seconds: number): string {
   const m = Math.floor((seconds % 3600) / 60)
   const hh = String(h).padStart(2, '0')
   const mm = String(m).padStart(2, '0')
+  // Under a minute the clock counts seconds. A window measured in days reads
+  // as days, but the last seconds of one are the part worth watching, and
+  // "00:00" for ten seconds left says the pool has already closed.
+  if (seconds < 60) return `0:${String(seconds).padStart(2, '0')}`
   return d > 0 ? `${d}d ${hh}:${mm}` : `${hh}:${mm}`
 }
 

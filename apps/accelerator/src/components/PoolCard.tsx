@@ -7,6 +7,8 @@ import { useSweep } from '../data/useSweep'
 import { SweepStatus } from './SweepStatus'
 import { PlanArt, PlanBag } from './PlanViews'
 import { Tooltip } from './Tooltip'
+import { store } from '../mock/store'
+import { isChainMode } from '../data/chain'
 import type { Pool } from '../data/types'
 
 /**
@@ -131,6 +133,20 @@ export function PoolCard({ pool }: { pool: Pool }) {
               <span className="stat-label">
                 {isInactive ? 'clock starts on first deposit' : 'till pool closes'}
               </span>
+              {/* The window is 72 hours and the interesting second is the last
+                * one. This runs the clock down to T-10s and lets it tick, so
+                * the close can be watched rather than jumped to. Mock only:
+                * on chain the clock is the chain's. */}
+              {!isChainMode() && !isInactive && !expirable && (
+                <button
+                  type="button"
+                  className="btn btn-mock speed-up"
+                  disabled={secondsLeft !== null && secondsLeft <= 10}
+                  onClick={() => { store.speedUp(pool.id) }}
+                >
+                  {secondsLeft !== null && secondsLeft <= 10 ? 'Closing…' : 'Speed up'}
+                </button>
+              )}
             </div>
           </div>
 
@@ -184,12 +200,17 @@ export function PoolCard({ pool }: { pool: Pool }) {
                 * fund — saying so would be false on the face of the same card
                 * showing 100%. */}
               <p className="note">
+                {/* Settling and being paid are two acts: expire() only closes
+                  * the pool, and every deposit is then withdrawn by the person
+                  * who made it. Saying "returned" here promised a push that the
+                  * contract deliberately does not make — a push loop over every
+                  * holder can be griefed by one reverting recipient. */}
                 {funded
-                  ? 'The window closed with the pool funded but never swept — its plan could not be filled in time. Anyone can settle it now, and every deposit is returned in full.'
-                  : 'The window closed before the pool reached its target. Anyone can settle it, and every deposit is returned in full — no fee is charged on a pool that never swept.'}
+                  ? 'The window closed with the pool funded but never swept — its plan could not be filled in time. Anyone can settle it now, and every deposit becomes claimable in full from History.'
+                  : 'The window closed before the pool reached its target. Anyone can settle it, and every deposit becomes claimable in full from History — no fee is charged on a pool that never swept.'}
               </p>
               <button className="btn" disabled={pending} onClick={() => { void onExpire() }}>
-                {pending ? 'Settling…' : 'Refund the pool'}
+                {pending ? 'Settling…' : 'Settle the pool'}
               </button>
             </div>
           ) : funded && plan ? (

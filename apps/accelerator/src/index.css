@@ -490,7 +490,7 @@
   border-radius: 2px;
   color: var(--text-dim);
 }
-.dash-status--funded { color: var(--accent); border-color: var(--accent); }
+.dash-status--short, .dash-status--funded { color: var(--accent); border-color: var(--accent); }
 .dash-status--blocked { color: var(--stale); border-color: var(--stale); }
 
 /* ─── Checks ─────────────────────────────────────────────────────────────── */
@@ -615,7 +615,13 @@
 
 /* The mark carries the pool's fill level, so it is drawn rather than an <img>:
  * an icon file cannot know how full the pool is. */
-.accel-mark { vertical-align: -0.28em; margin-right: 0.55rem; }
+.accel-mark {
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.13em;
+  margin-right: 0.5rem;
+  overflow: visible;
+}
 .accel-mark-glyph { fill: #fff; }
 .accel-mark-level { fill: var(--accent); }
 .accel-mark-drops circle {
@@ -626,9 +632,9 @@
 .accel-mark-drops circle:nth-child(3) { animation-delay: 0.9s; }
 
 @keyframes accel-drip {
-  0% { opacity: 0; transform: translateY(-2px); }
+  0% { opacity: 0; transform: translateY(0); }
   15% { opacity: 1; }
-  55%, 100% { opacity: 0; transform: translateY(8px); }
+  70%, 100% { opacity: 0; transform: translateY(12px); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -722,7 +728,10 @@
 }
 /* The minimum and its tooltip are one phrase: letting the mark wrap onto its
  * own line left a lone question mark under the text. */
-.deposit-min { white-space: nowrap; }
+/* The minimum is a rule you can fall foul of, not a footnote: it reads at full
+ * strength while the line beside it stays dim. */
+.deposit-min { white-space: nowrap; color: var(--text-dim); }
+.deposit-min b { color: var(--text); font-weight: 400; }
 .deposit-meta > :first-child { min-width: 0; }
 .deposit-projection { color: var(--accent); font-variant-numeric: tabular-nums; }
 
@@ -1020,6 +1029,7 @@
   border-radius: 4px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
 }
+.outcome-item:disabled { opacity: 0.42; cursor: not-allowed; }
 .outcome-head {
   display: flex;
   align-items: baseline;
@@ -1044,3 +1054,32 @@
 }
 .outcome-item:hover { background: var(--surface); color: var(--text); }
 .outcome-label { font-size: 0.78rem; color: var(--text); }
+
+
+/* ─── Mock controls ──────────────────────────────────────────────────────── */
+
+/* Deliberately outside the card and deliberately not styled like it: these are
+ * controls over what is being shown, and a visitor should never mistake one
+ * for something the pool does. */
+.mockbar {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.85rem;
+  padding: 0 0.15rem;
+}
+.mockbar-tag {
+  font-size: 0.66rem;
+  letter-spacing: 0.1em;
+  color: var(--stale, var(--text-dim));
+}
+.mockbar-end { display: flex; align-items: center; gap: 0.5rem; margin-left: auto; }
+
+.btn-mock {
+  padding: 0.2rem 0.55rem;
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  color: var(--text-dim);
+}
+.speed-up { margin-top: 0.35rem; align-self: flex-end; }

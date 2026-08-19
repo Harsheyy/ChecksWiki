@@ -20,22 +20,20 @@ import { CHECKS_PATH } from '../checksPath'
 const GLYPH_ORIGIN = 8
 const GLYPH_SIZE = 20
 
-/* Where the mark sits in its 32-unit box. The glyph is pushed down to leave
- * the top clear: that space is what the deposits fall through. */
-const SIZE = 22
-const LEFT = 5
-const TOP = 9
+/* The glyph fills its box, so the mark can be sized in `em` and sit at the
+ * height of the text beside it. The falling deposits are drawn above the box
+ * and shown by `overflow: visible` — reserving space for them inside would
+ * shrink the check and knock it off the line. */
+const SIZE = 32
+const LEFT = 0
+const TOP = 0
 
 const scale = SIZE / GLYPH_SIZE
 const transform = `translate(${LEFT - GLYPH_ORIGIN * scale},${TOP - GLYPH_ORIGIN * scale}) scale(${scale})`
 
-export function AcceleratorMark({
-  filled,
-  size = 26,
-}: {
+export function AcceleratorMark({ filled }: {
   /** 0–1 of the target raised, or null when no pool is funding. */
   filled: number | null
-  size?: number
 }) {
   const clipId = useId()
   const level = filled === null ? 0 : Math.max(0, Math.min(1, filled))
@@ -45,8 +43,6 @@ export function AcceleratorMark({
     <svg
       className="accel-mark"
       viewBox="0 0 32 32"
-      width={size}
-      height={size}
       aria-hidden="true"
       focusable="false"
     >
@@ -70,9 +66,9 @@ export function AcceleratorMark({
             />
           </g>
           <g className="accel-mark-drops">
-            <circle cx="11" cy="4" r="1.3" />
-            <circle cx="16" cy="2.5" r="1.3" />
-            <circle cx="21" cy="4" r="1.3" />
+            <circle cx="10" cy="-6" r="1.8" />
+            <circle cx="16" cy="-8" r="1.8" />
+            <circle cx="22" cy="-6" r="1.8" />
           </g>
         </>
       )}

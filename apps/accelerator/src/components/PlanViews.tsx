@@ -27,11 +27,11 @@ interface PlanProps {
 /**
  * Switch between the two real routes from the same checkmath row.
  *
- * Lives in the hero caption rather than the bag header, because the bag does
- * not exist when the pool is buying a single and the control still has to be
- * reachable from there.
+ * Rendered by the mock bar above the card rather than inside it. It is a
+ * control over what the card is showing, not part of what the card says, and
+ * putting it in the caption made it read as something the pool itself decides.
  */
-function RouteToggle({ activeRoute }: { activeRoute: AcquisitionPlan['route'] }) {
+export function RouteToggle({ activeRoute }: { activeRoute: AcquisitionPlan['route'] }) {
   const { routeOptions, setRouteView, currentPool } = useAccelerator()
 
   // On chain the plan a funding pool is showing is the plan people deposited
@@ -117,7 +117,6 @@ export function PlanArt({ plan, predicted, executed = false }: PlanProps) {
             </Tooltip>
           )}
         </span>
-        {!executed && <RouteToggle activeRoute={plan.route} />}
         {!executed && !single && (
           <span className="note">
             Tracks the plan: if a listing is taken, the bag changes and so does this check.
@@ -139,7 +138,7 @@ export function PlanArt({ plan, predicted, executed = false }: PlanProps) {
  *
  * Renders nothing at all for a single purchase: the hero above is that check
  * at full size, and a section header over one thumbnail of the same token is
- * noise. The route toggle moves to the hero caption in that case.
+ * noise.
  */
 export function PlanBag({ plan, executed = false }: PlanProps) {
   const { priceByTokenId, sourceByTokenId } = useAccelerator()

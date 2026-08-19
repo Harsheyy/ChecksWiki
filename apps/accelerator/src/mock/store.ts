@@ -84,6 +84,14 @@ const listeners = new Set<() => void>()
  */
 let saveTimer: ReturnType<typeof setTimeout> | null = null
 
+/** The speed-up countdown, when one is running. */
+let clockTimer: ReturnType<typeof setInterval> | null = null
+
+function stopClock() {
+  if (clockTimer) clearInterval(clockTimer)
+  clockTimer = null
+}
+
 function persist() {
   if (!isDbEnabled()) return
   if (saveTimer) clearTimeout(saveTimer)
@@ -310,7 +318,7 @@ export const store = {
 
     // Quote once, then verify what was quoted. A plan captured a moment ago is
     // what a real executor would be holding.
-    const plan = state.quotedPlan ?? cheapestPlan(state.market)
+    let plan = state.quotedPlan ?? cheapestPlan(state.market)
     if (!plan) return
     if (p.totalDepositedWei < requiredWei(plan)) {
       set({ blockedPoolId: null, quotedPlan: null })
@@ -318,10 +326,21 @@ export const store = {
     }
 
     if (!planIsFillable(plan, state.market)) {
-      // Deferred, not failed: drop the stale quote so the next attempt prices
-      // the market as it is now, and say so rather than burning the window.
-      set({ blockedPoolId: id, quotedPlan: null })
-      return
+      // A stale quote is not an incident on its own: re-price against the
+      // market as it stands and carry on. The pool reports a deferred sweep
+      // only when the mock was asked to show one (see deferSweep) — otherwise
+      // a plan restored from shared state, naming a listing this browser never
+      // loaded, would surface as a failure nobody chose to see.
+      const requoted = cheapestPlan(state.market)
+      if (
+        !requoted ||
+        p.totalDepositedWei < requiredWei(requoted) ||
+        !planIsFillable(requoted, state.market)
+      ) {
+        set({ quotedPlan: requoted })
+        return
+      }
+      plan = requoted
     }
 
     set({ quotedPlan: plan })
@@ -552,21 +571,82 @@ export const store = {
    * control offers them directly.
    */
   runScenario(id: number, kind: 'sweep' | 'requote' | 'refund') {
+    // Nothing here tops the pool up or forces a state: the deposit that was
+    // just made is what decides. The picker only offers an outcome the pool
+    // has actually earned, so a sweep here means the money is really there.
     if (kind === 'sweep') {
-      store.setFundingBps(id, 10_000)
       store.attemptExecution(id)
       return
     }
     if (kind === 'requote') {
-      // Overfund first, so losing a listing cannot drop the pool below target
-      // — otherwise this shows "short" rather than the deferred sweep.
-      store.setFundingBps(id, 12_000)
-      store.snipeCheapestListing()
+      store.deferSweep(id)
       return
     }
+    // The clock runs out; settling is still somebody's job. The contract's
+    // expire() is permissionless for exactly this reason, and the card offers
+    // it as "Settle the pool" — pressing it is what closes this pool and opens
+    // the next one.
     store.advanceClock(WINDOW_SECONDS + 1)
-    store.expire(id)
   },
+
+  /**
+   * Show the pool holding off on a sweep because a listing moved under it.
+   *
+   * Takes the listing out of the market and flags the pool in one step, with
+   * no execution attempt in between: an attempt would re-price and sweep, and
+   * the deferred state would never be visible. Set explicitly rather than
+   * inferred, so it appears when someone asked to see it and never by surprise.
+   */
+  deferSweep(id: number) {
+    const plan = state.quotedPlan ?? cheapestPlan(state.market)
+    const taken = plan?.items[0]?.tokenIds[0]
+    set({
+      blockedPoolId: id,
+      quotedPlan: null,
+      market:
+        taken === undefined
+          ? state.market
+          : {
+              ...state.market,
+              listings: state.market.listings.map(l =>
+                l.tokenId === taken ? { ...l, available: false } : l,
+              ),
+            },
+    })
+  },
+
+  /**
+   * Run the window down to its last ten seconds and let it tick.
+   *
+   * The mock clock only moves when something moves it, which makes the one
+   * moment worth watching — the window closing on a pool that is either funded
+   * or not — impossible to actually watch. This drops the clock to T-10s and
+   * advances it a second at a time, settling the pool when it runs out: a
+   * funded pool sweeps, a short one refunds. Exactly what the contract does.
+   */
+  speedUp(id: number) {
+    const p = find(id)
+    if (p.state !== 'Active') throw new Error('Only a funding pool has a window')
+    stopClock()
+    set({ nowSeconds: windowEnds(p) - 10 })
+
+    clockTimer = setInterval(() => {
+      const pool = state.pools.find(x => x.id === id)
+      if (!pool || pool.state !== 'Active') { stopClock(); return }
+
+      if (state.nowSeconds > windowEnds(pool)) {
+        // Stop at the close and leave the pool there. Settling is a separate
+        // act — permissionless in the contract, "Settle the pool" on the card
+        // — and the next pool opens when someone performs it, not when the
+        // clock happens to pass.
+        stopClock()
+        return
+      }
+      set({ nowSeconds: state.nowSeconds + 1 })
+    }, 1000)
+  },
+
+  isCountingDown: () => clockTimer !== null,
 
   restoreMarket() { set({ market: seedMarket(), blockedPoolId: null, quotedPlan: null }) },
 
@@ -577,6 +657,7 @@ export const store = {
   advanceClock(seconds: number) { set({ nowSeconds: state.nowSeconds + seconds }) },
 
   reset() {
+    stopClock()
     // Keep the two routes fetched from production. Resetting is about clearing
     // pool state, not about forgetting what the real market looks like, and a
     // re-fetch only happens on mount — so dropping them would strand the page

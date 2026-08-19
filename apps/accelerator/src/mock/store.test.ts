@@ -143,14 +143,14 @@ describe('execution', () => {
     }
   })
 
-  it('defers rather than failing when the quoted plan goes stale', () => {
+  it('defers rather than failing when a listing is taken', () => {
     const id = current().id
     // Overfund, so losing one listing cannot drop the pool below its target —
     // otherwise this would test "short" rather than "blocked".
     store.setFundingBps(id, 12_000)
     expect(snap().quotedPlan).not.toBeNull()
 
-    store.snipeCheapestListing()
+    store.deferSweep(id)
 
     // Deferred, not failed: still Active, still funded, and flagged so the UI
     // can say why the sweep has not run.
@@ -159,10 +159,22 @@ describe('execution', () => {
     expect(snap().quotedPlan).toBeNull()
   })
 
+  it('re-quotes around a sniped listing instead of blocking on its own', () => {
+    const id = current().id
+    store.setFundingBps(id, 12_000)
+
+    store.snipeCheapestListing()
+
+    // The stale quote is not an incident: a funded pool prices what is left and
+    // sweeps. Only deferSweep shows the deferred state, and only when asked.
+    expect(snap().blockedPoolId).toBeNull()
+    expect(snap().pools.find(p => p.id === id)!.state).toBe('Distributed')
+  })
+
   it('clears the block once it re-quotes', () => {
     const id = current().id
     store.setFundingBps(id, 12_000)
-    store.snipeCheapestListing()
+    store.deferSweep(id)
     expect(snap().blockedPoolId).toBe(id)
 
     // The next attempt prices the market as it is now and sweeps.

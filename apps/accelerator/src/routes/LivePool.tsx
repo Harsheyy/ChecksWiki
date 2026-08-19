@@ -4,6 +4,7 @@ import { BlackCheckStatus } from '../components/BlackCheckStatus'
 import { PoolCard } from '../components/PoolCard'
 import { HolderLedger } from '../components/HolderLedger'
 import { Explainer } from '../components/Explainer'
+import { MockBar } from '../mock/MockBar'
 
 /**
  * The dashboard.
@@ -35,6 +36,7 @@ export function LivePool() {
   return (
     <>
       <BlackCheckStatus />
+      <MockBar />
       <PoolCard pool={currentPool} />
       <HolderLedger pool={currentPool} plan={plan} account={account} />
       <Explainer />

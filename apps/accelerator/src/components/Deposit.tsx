@@ -27,7 +27,7 @@ function parseEth(input: string): bigint | null {
  * and caveats are what you read second.
  */
 export function Deposit({ pool }: { pool: Pool }) {
-  const { deposit, minDepositWei, isExistingHolder, isConnected, projectedUnitsFor } =
+  const { deposit, minDepositWei, isExistingHolder, isConnected, projectedUnitsFor, requiredWei } =
     useAccelerator()
   const [raw, setRaw] = useState('')
   const [pending, setPending] = useState(false)
@@ -61,10 +61,41 @@ export function Deposit({ pool }: { pool: Pool }) {
     }
   }
 
+  /**
+   * Which endings this deposit could actually produce.
+   *
+   * The picker used to top the pool up behind the scenes to reach whichever
+   * ending was clicked, which made the numbers on the card a fiction. It now
+   * only offers what the amount in the field really buys: a sweep needs the
+   * deposit to reach the target, and a pool that reached its target does not
+   * expire short.
+   */
+  const target = requiredWei ?? 0n
+  const fundedAfter = target > 0n && amount !== null && pool.totalDepositedWei + amount >= target
+  const shortfall = target > 0n && amount !== null ? target - pool.totalDepositedWei - amount : 0n
+
   const SCENARIOS = [
-    { key: 'sweep', label: 'It funds and sweeps', hint: 'buys the plan, mints, distributes' },
-    { key: 'requote', label: 'A listing gets sniped', hint: 'sweep deferred, plan re-quoted' },
-    { key: 'refund', label: 'The window closes short', hint: 'everyone refunded in full' },
+    {
+      key: 'sweep',
+      label: 'It funds and sweeps',
+      hint: 'buys the plan, mints, distributes',
+      enabled: fundedAfter,
+      why: `needs ${formatEth(shortfall > 0n ? shortfall : 0n, 3)} ETH more`,
+    },
+    {
+      key: 'requote',
+      label: 'A listing gets sniped',
+      hint: 'sweep deferred, plan re-quoted',
+      enabled: fundedAfter,
+      why: 'only a funded pool has a sweep to defer',
+    },
+    {
+      key: 'refund',
+      label: 'The window closes short',
+      hint: 'everyone refunded in full',
+      enabled: !fundedAfter,
+      why: 'this deposit funds the pool',
+    },
   ] as const
 
   return (
@@ -104,10 +135,11 @@ export function Deposit({ pool }: { pool: Pool }) {
                   type="button"
                   role="menuitem"
                   className="outcome-item"
+                  disabled={!s.enabled}
                   onClick={() => { void onDeposit(s.key) }}
                 >
                   <span className="outcome-label">{s.label}</span>
-                  <span className="note">{s.hint}</span>
+                  <span className="note">{s.enabled ? s.hint : s.why}</span>
                 </button>
               ))}
               <button
@@ -137,14 +169,14 @@ export function Deposit({ pool }: { pool: Pool }) {
         ) : (
           <span className="note">
             {pool.state === 'Inactive'
-              ? 'The first deposit starts the 72-hour clock'
-              : 'Any amount. Your share is the share of the pool you put in'}
+              ? 'Starts the 72-hour clock'
+              : 'Any amount, share is pro-rata'}
           </span>
         )}
 
         {!isExistingHolder && minDepositWei !== null && (
-          <span className="note deposit-min">
-            min {formatEth(minDepositWei, 3)} ETH
+          <span className="deposit-min">
+            min <b>{formatEth(minDepositWei, 3)} ETH</b>
             <Tooltip label="About the minimum">
               A first deposit must be at least 1% of the target, which keeps the depositor list to
               a size the payout can iterate over. It moves with the quote, so leave headroom — an
