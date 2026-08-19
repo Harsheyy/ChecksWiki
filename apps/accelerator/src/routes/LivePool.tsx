@@ -5,6 +5,7 @@ import { PoolCard } from '../components/PoolCard'
 import { HolderLedger } from '../components/HolderLedger'
 import { Explainer } from '../components/Explainer'
 import { MockBar } from '../mock/MockBar'
+import { ClaimNotice } from '../components/ClaimNotice'
 
 /**
  * The dashboard.
@@ -22,6 +23,7 @@ export function LivePool() {
     return (
       <>
         <BlackCheckStatus />
+        <ClaimNotice />
         <section className="panel">
           <h1 className="screen-title">No pool is open</h1>
           <p className="note">
@@ -36,6 +38,7 @@ export function LivePool() {
   return (
     <>
       <BlackCheckStatus />
+      <ClaimNotice />
       <MockBar />
       <PoolCard pool={currentPool} />
       <HolderLedger pool={currentPool} plan={plan} account={account} />

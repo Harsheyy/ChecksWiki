@@ -22,6 +22,9 @@ const CAST: { address: string; ens: string | null }[] = [
   { address: '0xfeedfacecafebeef0123456789abcdef01234567', ens: 'punk6529.eth' },
 ]
 
+/** The wallet the mock connects as. Its positions are the ones the page calls yours. */
+export const ME = CAST[2].address
+
 /** Holders from wei amounts, skipping anyone who contributed nothing. */
 export function holders(...amounts: bigint[]): Holder[] {
   return amounts
@@ -117,6 +120,8 @@ function distributed(
   spentWei: bigint,
   hs: Holder[],
   closedAt: number,
+  /** Leave this pool's position for the connected wallet uncollected. */
+  ownerUnclaimed = false,
 ): Pool {
   const totalDepositedWei = hs.reduce((a, h) => a + h.depositedWei, 0n)
   const acquiredTokenIds = plan.items.flatMap(i => i.tokenIds)
@@ -134,7 +139,10 @@ function distributed(
     acquiredTokenIds,
     finalTokenId: Math.min(...acquiredTokenIds),
     finalColorIndex: mockColorIndex(Math.min(...acquiredTokenIds)),
-    claimedBy: hs.slice(0, Math.max(1, hs.length - 1)).map(h => h.address),
+    claimedBy: hs
+      .slice(0, Math.max(1, hs.length - 1))
+      .map(h => h.address)
+      .filter(a => !(ownerUnclaimed && a === ME)),
     refundReason: null,
     closedAt,
     goalAtCloseWei: (plan.quoteWei * BigInt(10_000 + plan.bufferBps)) / 10_000n,
@@ -203,7 +211,11 @@ export function seedPools(): Pool[] {
     acquiredTokenIds: [],
     finalTokenId: null,
     finalColorIndex: null,
-    claimedBy: [CAST[0].address],
+    // Everyone but the connected wallet has collected. Settling a closed pool
+    // pays nobody — each depositor withdraws their own — so an uncollected
+    // position is the normal resting state, and the dashboard's claim notice
+    // needs one to point at.
+    claimedBy: p4Holders.map(h => h.address).filter(a => a !== ME),
     // Listings kept getting sniped and the target outran the raise. It closed
     // at 89% of goal — a pool that lost to the market, not one nobody wanted.
     refundReason: 'window-expired',
@@ -222,12 +234,16 @@ export function seedPools(): Pool[] {
     SEED_NOW - 17 * DAY,
   )
 
+  // The most recent settled pool is left uncollected too, so the notice has
+  // both halves to report: surplus ETH and $BLKCHK from a pool that swept, and
+  // a refund from one that did not.
   const p6 = distributed(
     6,
     ladderPlan(15n * ETH + 900_000_000_000_000_000n, 700, 13),
     15_640_000_000_000_000_000n,
     holders(5n * ETH, 4n * ETH, 4n * ETH, 2n * ETH, 1n * ETH),
     SEED_NOW - 6 * DAY,
+    true,
   )
 
   // Pool 7 is live and part-funded. An empty Inactive pool is the rarest state

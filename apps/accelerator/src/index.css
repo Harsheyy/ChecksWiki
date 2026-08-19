@@ -1083,3 +1083,23 @@
   color: var(--text-dim);
 }
 .speed-up { margin-top: 0.35rem; align-self: flex-end; }
+
+/* Money you are owed, on a page about the pool that is open now. Accent-edged
+ * rather than warning-coloured: nothing is wrong, there is just something to
+ * collect. */
+.claim-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.85rem;
+  padding: 0.7rem 0.9rem;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  border-radius: 2px;
+}
+.claim-notice b { color: var(--accent); font-weight: 400; }
+.claim-notice-cta { flex: none; text-decoration: none; }

@@ -133,7 +133,7 @@ export function History() {
       {error && <p className="note note-warn">{error}</p>}
 
       <p className="note">
-        A refunded pool returned every deposit in full. Its peak says how close it came before the
+        A refunded pool owes every deposit back in full, withdrawn by each depositor. Its peak says how close it came before the
         target moved out of reach.
       </p>
     </>
