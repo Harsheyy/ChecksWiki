@@ -427,61 +427,51 @@ ships.
 `credited_transfers`, `recipe_mints`, `pricing_config`, `pricing_packages`,
 `wallet_sessions`, `siwe_nonces`, `sync_log`.
 
-**Per-wallet money** (migrations 074/075/076). Two figures, deliberately not added
-together, because they are different money going to different places.
+**Per-wallet money** (migrations 074–077). Every figure is a column on
+`connected_wallets` — one row per wallet, one place to look. `credited_transfers`
+and `recipe_mints` sit behind it as the receipts those columns accumulate from;
+they are not duplicates, they are what makes the totals rebuildable.
 
-**Credits paid in** — `credited_transfers` now stores `wallet_address`,
-`wei_amount`, `usd_value` and `credits` alongside the tx hash it always kept.
-Summed at read time in the `connected_wallets_spend` view rather than stored,
-so it cannot disagree with what was actually credited.
+| column | meaning |
+|---|---|
+| `total_eth_paid`, `total_usd_paid`, `credits_bought`, `purchase_count`, `last_purchase_at` | ETH sent in to buy credits |
+| `total_check_spend_eth`, `checks_acquired`, `mint_count`, `last_mint_at` | Checks bought to compose |
 
-**Checks bought to compose** — `recipe_mints` holds one row per `RecipeMinted`
-event: the four token ids as `token_ids` (`[k1, b1, k2, b2]`), `token_cost_wei`,
-`fee_wei`, and the resulting `abcd_token_id`. `log_recipe_mint` writes that row
-and, in the same call, accumulates `connected_wallets.total_spent_eth` and
-`.checks_purchased` — the two columns that have existed unused since the table
-was hand-made, and now finally have a real writer.
+Kept deliberately separate rather than summed into one "spend": different money
+going to different places, and the sum would mean nothing on its own.
 
-Running totals normally invite drift; here it is contained. The counters are
-bumped only when the ledger insert actually created a row, so a redelivered
-webhook or a re-org replay hits `ON CONFLICT DO NOTHING` and bumps nothing. And
-`recipe_mints` keeps every event, so `recompute_wallet_check_spend()` can rebuild
-both totals from scratch if they are ever doubted.
+Both sides accumulate inside their writer — `credit_wallet_from_transfer` and
+`log_recipe_mint` — and **only when the ledger insert actually created a row**,
+so a redelivered webhook or a re-org replay counts nothing twice. When the
+numbers are doubted, `recompute_wallet_spend()` rebuilds all of them from the
+ledgers. That function is the reason stored totals are acceptable here.
 
-The view reads in **ETH**, the ledgers store **wei** (076). Wei is the exact
-on-chain integer and stays where numbers are recomputed from; the conversion
-happens at read time and is lossless, since Postgres `numeric` is
-arbitrary-precision.
+Everything reads in **ETH**; the ledgers store **wei**, because integers cannot
+round. `recipe_mints.token_cost_wei` is the event's `tokenCost`
+(`msg.value - serviceFee - refund`), not what the wallet offered — Seaport can
+refund excess mid-fill, so the amount sent overstates the spend.
+`total_check_spend_eth` accumulates cost **plus** fee.
 
-`token_cost_wei` is the event's `tokenCost` (`msg.value - serviceFee - refund`),
-not what the wallet offered — Seaport can refund excess mid-fill, so the amount
-sent overstates the spend. `total_spent_eth` accumulates cost **plus** fee, in
-ETH rather than wei, because that column has been named and typed that way since
-it was created; `recipe_mints` retains full wei precision either way.
+History note: 077 renamed `total_spent_eth`/`checks_purchased` (dead and zero
+since the table was hand-made) to the names above, dropped `log_wallet_purchase`
+— dead per the 051 audit and broken by the rename — and dropped the
+`connected_wallets_spend` view that 074–076 had built.
 
-**History.** `credited_transfers` stored only `tx_hash` before 074, so older rows
-carried nothing else. All four missing fields are recoverable, and
-`backend/scripts/backfill-credit-transfers.ts` (idempotent, `--dry-run`) does it:
-sender and value come off the transaction, and `usd_value` comes from reading the
+**Backfill.** `credited_transfers` stored only `tx_hash` before 074.
+`backend/scripts/backfill-credit-transfers.ts` (idempotent, `--dry-run`) recovers
+the rest: sender and value off the transaction, and `usd_value` by reading the
 **same Chainlink feed at the block the payment landed in** — reproducing what the
 webhook would have recorded, not repricing old ETH at today's rate. `credits` is
-then matched against `pricing_packages` on the same 5% tolerance the webhook
-uses; no match leaves it NULL rather than inventing a tier.
+then matched against `pricing_packages` on the webhook's own 5% tolerance; no
+match leaves it NULL rather than inventing a tier. Historical reads need archive
+access; a failed read leaves NULLs and says so.
 
-Historical price reads need archive access (Alchemy serves mainnet archive). A
-failed read leaves the row NULL and says so — a missing figure is recoverable
-later, a wrong one silently poisons every total built on it.
+Of the 10 transfers as of 2026-08-19, 3 are mainnet and fully recovered ($10,
+$10, $5); the other 7 are **Sepolia test transfers** from the dev wallet, left
+NULL on purpose so testnet money never enters a spend figure. Re-running always
+reports those 7 as unresolved — expected, not a failure.
 
-Of the 10 transfers as of 2026-08-19, 3 are mainnet and fully recovered; the
-other 7 are **Sepolia test transfers** from the dev wallet and are deliberately
-left NULL, so testnet money never enters a spend figure. Re-running the backfill
-will always report those 7 as unresolved — expected, not a failure.
-
-The mint side needs no backfill: nothing has been minted yet, so the webhook sees
-everything from the first one onward.
-
-One structural note: the view starts `FROM connected_wallets`, so a wallet that
-somehow minted without ever being logged as connected would not appear in it.
+The mint side needs no backfill: nothing has been minted yet.
 
 ### RPCs
 
