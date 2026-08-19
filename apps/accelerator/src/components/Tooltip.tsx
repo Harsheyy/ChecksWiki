@@ -75,9 +75,10 @@ export function HoverTip({ content, children }: { content: ReactNode; children: 
     setStyle({
       position: 'fixed',
       right: Math.max(8, window.innerWidth - rect.right),
+      // One vertical offset, never both — see .hovertip-body.
       ...(room < 160
-        ? { bottom: window.innerHeight - rect.top + 6 }
-        : { top: rect.bottom + 6 }),
+        ? { bottom: window.innerHeight - rect.top + 6, top: 'auto' as const }
+        : { top: rect.bottom + 6, bottom: 'auto' as const }),
     })
   }
 

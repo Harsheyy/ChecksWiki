@@ -693,7 +693,22 @@
  * after .tip-body so it actually wins: the claim column sits at the table's
  * right edge, where a centred body hangs off the page. */
 .hovertip { position: relative; display: inline-block; }
-.hovertip-body { left: auto; transform: none; max-width: 260px; }
+/* Every offset .tip-body sets has to be cleared, not just the ones that look
+ * wrong. It positions itself with `bottom: calc(100% + 6px)`, and a fixed
+ * element given both a top and a bottom is stretched between them: the box
+ * came out one line tall with its own text hanging out of it. The inline style
+ * supplies exactly one vertical offset; these keep the other unset. */
+.hovertip-body {
+  left: auto;
+  right: auto;
+  top: auto;
+  bottom: auto;
+  transform: none;
+  max-width: 260px;
+  height: auto;
+  z-index: 60;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+}
 
 /* ─── Pool card ──────────────────────────────────────────────────────────── */
 

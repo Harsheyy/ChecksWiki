@@ -47,7 +47,7 @@ export function History() {
     if (position.claimed) return <span className="claim-done">Claimed</span>
 
     const amounts = [
-      `${formatEth(position.claimableEthWei)} ETH`,
+      `${formatEth(position.claimableEthWei, 2)} ETH`,
       ...(position.unitsWei > 0n ? [`${formatUnits(position.unitsWei)} $BLKCHK`] : []),
     ].join(' · ')
 
@@ -57,7 +57,7 @@ export function History() {
     const refunding = pool.state === 'Refunding'
     const detail = refunding ? (
       <>
-        <b>{formatEth(position.claimableEthWei)} ETH</b> — your deposit back in full. No fee is
+        <b>{formatEth(position.claimableEthWei, 2)} ETH</b> — your deposit back in full. No fee is
         charged on a pool that never swept.
       </>
     ) : (
@@ -67,7 +67,7 @@ export function History() {
         {position.claimableEthWei > 0n && (
           <>
             {' '}
-            Plus <b>{formatEth(position.claimableEthWei)} ETH</b>, your share of what the pool
+            Plus <b>{formatEth(position.claimableEthWei, 2)} ETH</b>, your share of what the pool
             did not spend.
           </>
         )}
