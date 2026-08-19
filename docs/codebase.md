@@ -424,8 +424,64 @@ ships.
 **Others:** `editions_checks`, `checkmath_snapshots`, `checkmath_daily`,
 `checkmath_events`, `checkmath_singles`, `pattern_layouts`, `pattern_variations`
 (+ `_staging` twins), `connected_wallets`, `wallet_credits`, `credit_charges`,
-`credited_transfers`, `pricing_config`, `pricing_packages`, `wallet_sessions`,
-`siwe_nonces`, `sync_log`.
+`credited_transfers`, `recipe_mints`, `pricing_config`, `pricing_packages`,
+`wallet_sessions`, `siwe_nonces`, `sync_log`.
+
+**Per-wallet money** (migrations 074/075/076). Two figures, deliberately not added
+together, because they are different money going to different places.
+
+**Credits paid in** — `credited_transfers` now stores `wallet_address`,
+`wei_amount`, `usd_value` and `credits` alongside the tx hash it always kept.
+Summed at read time in the `connected_wallets_spend` view rather than stored,
+so it cannot disagree with what was actually credited.
+
+**Checks bought to compose** — `recipe_mints` holds one row per `RecipeMinted`
+event: the four token ids as `token_ids` (`[k1, b1, k2, b2]`), `token_cost_wei`,
+`fee_wei`, and the resulting `abcd_token_id`. `log_recipe_mint` writes that row
+and, in the same call, accumulates `connected_wallets.total_spent_eth` and
+`.checks_purchased` — the two columns that have existed unused since the table
+was hand-made, and now finally have a real writer.
+
+Running totals normally invite drift; here it is contained. The counters are
+bumped only when the ledger insert actually created a row, so a redelivered
+webhook or a re-org replay hits `ON CONFLICT DO NOTHING` and bumps nothing. And
+`recipe_mints` keeps every event, so `recompute_wallet_check_spend()` can rebuild
+both totals from scratch if they are ever doubted.
+
+The view reads in **ETH**, the ledgers store **wei** (076). Wei is the exact
+on-chain integer and stays where numbers are recomputed from; the conversion
+happens at read time and is lossless, since Postgres `numeric` is
+arbitrary-precision.
+
+`token_cost_wei` is the event's `tokenCost` (`msg.value - serviceFee - refund`),
+not what the wallet offered — Seaport can refund excess mid-fill, so the amount
+sent overstates the spend. `total_spent_eth` accumulates cost **plus** fee, in
+ETH rather than wei, because that column has been named and typed that way since
+it was created; `recipe_mints` retains full wei precision either way.
+
+**History.** `credited_transfers` stored only `tx_hash` before 074, so older rows
+carried nothing else. All four missing fields are recoverable, and
+`backend/scripts/backfill-credit-transfers.ts` (idempotent, `--dry-run`) does it:
+sender and value come off the transaction, and `usd_value` comes from reading the
+**same Chainlink feed at the block the payment landed in** — reproducing what the
+webhook would have recorded, not repricing old ETH at today's rate. `credits` is
+then matched against `pricing_packages` on the same 5% tolerance the webhook
+uses; no match leaves it NULL rather than inventing a tier.
+
+Historical price reads need archive access (Alchemy serves mainnet archive). A
+failed read leaves the row NULL and says so — a missing figure is recoverable
+later, a wrong one silently poisons every total built on it.
+
+Of the 10 transfers as of 2026-08-19, 3 are mainnet and fully recovered; the
+other 7 are **Sepolia test transfers** from the dev wallet and are deliberately
+left NULL, so testnet money never enters a spend figure. Re-running the backfill
+will always report those 7 as unresolved — expected, not a failure.
+
+The mint side needs no backfill: nothing has been minted yet, so the webhook sees
+everything from the first one onward.
+
+One structural note: the view starts `FROM connected_wallets`, so a wallet that
+somehow minted without ever being logged as connected would not appear in it.
 
 ### RPCs
 
@@ -465,6 +521,7 @@ Two concurrency patterns worth copying:
 | `tokenstr-webhook` | Alchemy | TokenStrategy wallet transfers |
 | `checks-webhook` | Alchemy | Burns and transfers across the collection |
 | `credits-webhook` | Alchemy | Inbound ETH → credits |
+| `market-minter-webhook` | Alchemy | `RecipeMinted` → per-wallet check spend |
 | `siwe-nonce` / `siwe-verify` | browser | Sign-In With Ethereum |
 | `market-fulfillment` | browser | Seaport calldata for an allow-listed fulfiller |
 | `blkchk-stats` | browser | $BLKCHK holder count, derived from Transfer logs |

@@ -125,10 +125,15 @@ Deno.serve(async (req: Request) => {
     }
 
     const fromAddress = activity.fromAddress.toLowerCase()
+    // The wei and USD figures are passed through and stored, not just used to
+    // pick a package. Package price is matched against a live oracle, so what a
+    // wallet actually paid is only knowable here, at deposit time.
     const { error } = await supabase.rpc('credit_wallet_from_transfer', {
       p_wallet_address: fromAddress,
       p_credits: matchedPackage.credits,
       p_tx_hash: activity.hash,
+      p_wei_amount: weiAmount.toString(),
+      p_usd_value: usdValue,
     })
     if (error) {
       console.error(`credit_wallet_from_transfer failed for ${fromAddress}:`, error)

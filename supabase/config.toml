@@ -28,6 +28,9 @@ verify_jwt = false
 [functions.credits-webhook]
 verify_jwt = false
 
+[functions.market-minter-webhook]
+verify_jwt = false
+
 # sync-editions-prices and sync-checkmath are also called by pg_net from
 # inside the database (same reasoning as sync-tokenstr/sync-market-prices
 # above) — no Authorization header, so verify_jwt must be disabled here too.
