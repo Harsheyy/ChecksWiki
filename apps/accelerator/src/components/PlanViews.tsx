@@ -93,13 +93,6 @@ export function PlanArt({ plan, predicted, executed = false }: PlanProps) {
 
   return (
     <figure className="plan-art">
-      <div className="composite-frame plan-art-frame">
-        {art ? (
-          <span dangerouslySetInnerHTML={{ __html: art }} />
-        ) : (
-          <span className="check-card-empty" />
-        )}
-      </div>
       <figcaption className="plan-art-caption">
         <span className="plan-art-id">#{outputId ?? '—'}</span>
         <span className="plan-art-meta">
@@ -119,8 +112,7 @@ export function PlanArt({ plan, predicted, executed = false }: PlanProps) {
         </span>
         {!executed && !single && (
           <span className="note">
-            The final check is composed from what the market lists right now — a new listing,
-            or one taken before the sweep, produces a different check.
+            The final check is composed from what the market lists right now.
           </span>
         )}
         {composed.unavailable && !stored && (
@@ -130,6 +122,13 @@ export function PlanArt({ plan, predicted, executed = false }: PlanProps) {
           </span>
         )}
       </figcaption>
+      <div className="composite-frame plan-art-frame">
+        {art ? (
+          <span dangerouslySetInnerHTML={{ __html: art }} />
+        ) : (
+          <span className="check-card-empty" />
+        )}
+      </div>
     </figure>
   )
 }
