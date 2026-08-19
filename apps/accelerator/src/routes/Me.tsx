@@ -62,7 +62,7 @@ export function Me() {
         <dl className="rowset">
           <div className="row"><dt>Pools joined</dt><dd>{lifetime.pools}</dd></div>
           <div className="row"><dt>$BLKCHK earned</dt><dd>{formatUnits(lifetime.units)} $BLKCHK</dd></div>
-          <div className="row"><dt>ETH refunded</dt><dd>{formatEth(lifetime.refunded)} ETH</dd></div>
+          <div className="row"><dt>ETH refunded</dt><dd>{formatEth(lifetime.refunded, 2)} ETH</dd></div>
         </dl>
       </section>
 
@@ -75,11 +75,11 @@ export function Me() {
                 <Link to={pool.closedAt ? `/history/${pool.id}` : '/'}>Pool #{pool.id}</Link>
                 {' · '}{pool.state.toUpperCase()}
               </h2>
-              <span className="value">{formatEth(pos.depositedWei)} ETH in</span>
+              <span className="value">{formatEth(pos.depositedWei, 2)} ETH in</span>
             </div>
 
             <dl className="rowset">
-              <div className="row"><dt>Deposited</dt><dd>{formatEth(pos.depositedWei)} ETH</dd></div>
+              <div className="row"><dt>Deposited</dt><dd>{formatEth(pos.depositedWei, 2)} ETH</dd></div>
               {pool.state !== 'Refunding' && (
                 <div className="row">
                   <dt>{pool.state === 'Distributed' ? '$BLKCHK (net of fee)' : 'Projected $BLKCHK'}</dt>
@@ -89,13 +89,13 @@ export function Me() {
               {pos.claimableEthWei > 0n && (
                 <div className="row">
                   <dt>{pool.state === 'Refunding' ? 'Refund due' : 'ETH refund due'}</dt>
-                  <dd>{formatEth(pos.claimableEthWei)} ETH</dd>
+                  <dd>{formatEth(pos.claimableEthWei, 2)} ETH</dd>
                 </div>
               )}
               {pos.claimedEthWei > 0n && (
                 <div className="row">
                   <dt>ETH refunded</dt>
-                  <dd>{formatEth(pos.claimedEthWei)} ETH</dd>
+                  <dd>{formatEth(pos.claimedEthWei, 2)} ETH</dd>
                 </div>
               )}
             </dl>
