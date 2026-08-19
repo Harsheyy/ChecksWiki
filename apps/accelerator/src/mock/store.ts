@@ -157,14 +157,18 @@ export function hydrateFromDb(): void {
  * funding, because swapping the market under a live pool would restate what
  * depositors were shown.
  */
-export function applyLiveMarket(listings: Market['listings']): void {
+export function applyLiveMarket(
+  listings: Market['listings'],
+  { whileActive = false }: { whileActive?: boolean } = {},
+): void {
   if (listings.length === 0) return
-  // Skipped for a pool that is already funding against an adopted plan:
-  // swapping the market under it would restate what depositors were shown.
-  // A pool with no plan yet has shown nobody anything — which is every pool at
-  // startup, including the seeded live one.
+  // A funding pool keeps the market it was shown, unless the caller says the
+  // market is the real one. On chain the target genuinely floats — that is
+  // what the rules card means by "the target moves" — and refusing the update
+  // there does not protect anyone, it just shows them an hour-old number. In
+  // the mock the pool is a demo, and restating it mid-demo is noise.
   const current = state.pools.find(p => p.state === 'Inactive' || p.state === 'Active')
-  if (current && current.state === 'Active' && state.quotedPlan !== null) return
+  if (!whileActive && current && current.state === 'Active' && state.quotedPlan !== null) return
   set({ market: { listings, fetchedAt: state.nowSeconds }, marketIsLive: true, quotedPlan: null })
 }
 
@@ -176,22 +180,21 @@ export function applyLiveMarket(listings: Market['listings']): void {
  * step. The listings it names are merged into the market so the cards have
  * prices and the pre-sweep verification has something to check against.
  *
- * Skipped for an Active pool: swapping the plan under a pool people have
- * already deposited into would restate what they were shown. The local DP
- * still handles re-quoting after a snipe, which is the case where this stored
- * basket is the stale one.
+ * `whileActive` says whether a funding pool may adopt a newer basket. On
+ * chain it must: the quote is a live number and a pool can be fully funded one
+ * minute and short the next, which the page has to be able to say. In the mock
+ * it must not, or a demo pool restates itself under whoever is looking at it.
  */
-export function applyOptimalBasket(basket: {
-  single: { plan: AcquisitionPlan; listings: Market['listings'] } | null
-  ladder: { plan: AcquisitionPlan; listings: Market['listings'] } | null
-  cheaper: 'BuySingle' | 'CompositeLadder' | null
-}): void {
-  // Skipped for a pool that is already funding against an adopted plan:
-  // swapping the market under it would restate what depositors were shown.
-  // A pool with no plan yet has shown nobody anything — which is every pool at
-  // startup, including the seeded live one.
+export function applyOptimalBasket(
+  basket: {
+    single: { plan: AcquisitionPlan; listings: Market['listings'] } | null
+    ladder: { plan: AcquisitionPlan; listings: Market['listings'] } | null
+    cheaper: 'BuySingle' | 'CompositeLadder' | null
+  },
+  { whileActive = false }: { whileActive?: boolean } = {},
+): void {
   const current = state.pools.find(p => p.state === 'Inactive' || p.state === 'Active')
-  if (current && current.state === 'Active' && state.quotedPlan !== null) return
+  if (!whileActive && current && current.state === 'Active' && state.quotedPlan !== null) return
 
   const incoming = [...(basket.single?.listings ?? []), ...(basket.ladder?.listings ?? [])]
   const known = new Set(state.market.listings.map(l => l.tokenId))

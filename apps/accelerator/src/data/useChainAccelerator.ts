@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
 import { useAccount, useBlock, useConnect, useDisconnect, useReadContract, useReadContracts, useWriteContract } from 'wagmi'
-import { ACCELERATOR_ADDRESS, POOL_STATES, acceleratorAbi } from './chain'
+import { ACCELERATOR_ADDRESS, POOL_STATES, acceleratorAbi, isChainMode } from './chain'
 import { SINGLE_CHECK_UNITS } from './constants'
 import type { Holder, Pool, PoolState } from './types'
 
@@ -87,9 +87,35 @@ export function useChainAccelerator(): ChainAccelerator {
 
   const base = { address: ACCELERATOR_ADDRESS, abi: acceleratorAbi } as const
 
-  const { data: block } = useBlock({ watch: true })
-  const { data: currentPoolId } = useReadContract({ ...base, functionName: 'currentPoolId' })
-  const { data: minDeposit } = useReadContract({ ...base, functionName: 'minDepositWei' })
+  /**
+   * How often the contract is re-read.
+   *
+   * Deposits arrive from other people and execution is permissionless, so pool
+   * state changes without this browser doing anything: without a poll, a page
+   * left open shows the raise as it stood when the tab was opened, and the
+   * auto-sweep it drives would never fire. One mainnet block is the natural
+   * unit — anything finer is re-reading a chain that has not moved.
+   */
+  const CHAIN_POLL_MS = 12_000
+  /**
+   * The mock renders this hook too, against no address at all. Polling there
+   * would be a request every twelve seconds, forever, for a contract that does
+   * not exist — and the deployed site runs the mock.
+   */
+  const onChain = isChainMode() && ACCELERATOR_ADDRESS.length > 0
+  const live = { enabled: onChain, refetchInterval: CHAIN_POLL_MS } as const
+
+  const { data: block } = useBlock({ watch: onChain, query: { enabled: onChain } })
+  const { data: currentPoolId } = useReadContract({
+    ...base,
+    functionName: 'currentPoolId',
+    query: live,
+  })
+  const { data: minDeposit } = useReadContract({
+    ...base,
+    functionName: 'minDepositWei',
+    query: { enabled: onChain },
+  })
 
   // Every pool from 0 to the current one. There is one live pool at a time and
   // a new id per close, so this list is short by construction — a pool a week
@@ -98,18 +124,21 @@ export function useChainAccelerator(): ChainAccelerator {
 
   const { data: poolReads } = useReadContracts({
     contracts: ids.map(id => ({ ...base, functionName: 'getPool' as const, args: [BigInt(id)] })),
-    query: { enabled: ids.length > 0 },
+    query: { enabled: onChain && ids.length > 0, refetchInterval: CHAIN_POLL_MS },
   })
   const { data: holderReads } = useReadContracts({
     contracts: ids.map(id => ({ ...base, functionName: 'holders' as const, args: [BigInt(id)] })),
-    query: { enabled: ids.length > 0 },
+    query: { enabled: onChain && ids.length > 0, refetchInterval: CHAIN_POLL_MS },
   })
   // The bag a settled pool bought. The contract does not store the plan — it
   // never knew the plan — but it does record what it ended up holding, which
   // is enough to say how many merges happened and what they produced.
   const { data: acquiredReads } = useReadContracts({
     contracts: ids.map(id => ({ ...base, functionName: 'acquiredTokenIds' as const, args: [BigInt(id)] })),
-    query: { enabled: ids.length > 0 },
+    // A bag only changes when a pool executes, which is rare — but the read
+    // for a pool that had not executed yet is cached empty, and nothing else
+    // would ever invalidate it.
+    query: { enabled: onChain && ids.length > 0, refetchInterval: 60_000 },
   })
 
   const holderAddresses = (holderReads ?? []).flatMap(r =>
@@ -125,7 +154,7 @@ export function useChainAccelerator(): ChainAccelerator {
         { ...base, functionName: 'claimed' as const, args: [BigInt(id), who as `0x${string}`] },
       ]),
     ),
-    query: { enabled: holderAddresses.length > 0 },
+    query: { enabled: onChain && holderAddresses.length > 0, refetchInterval: CHAIN_POLL_MS },
   })
 
   const pools: Pool[] = []

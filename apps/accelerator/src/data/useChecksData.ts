@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase, hasSupabase } from '@checks-wiki/shared'
 import { BUFFER_BPS_COMPOSITE, BUFFER_BPS_SINGLE, SINGLE_CHECK_UNITS } from './constants'
+import { isChainMode } from './chain'
 import type { Listing } from './market'
 import type { AcquisitionPlan, Tier } from './types'
 
@@ -204,23 +205,51 @@ export async function fetchLiveListings(): Promise<Listing[] | null> {
 }
 
 /**
- * Pull the real market and the real basket into the store, once, at startup.
+ * Keep the market and the basket the page is quoting from up to date.
  *
  * Order matters: listings first so the market is populated and re-quoting has
  * somewhere to go, then the stored basket on top as the plan the pool intends.
+ *
+ * This used to run once, at mount. sync-checkmath writes a new snapshot every
+ * hour at :30, so a page left open showed a target that could be an hour stale
+ * while the card underneath promised that the target moves — someone watching
+ * a pool creep toward funding could be reading a number the market had already
+ * left behind. It now refreshes on an interval and whenever the tab comes back
+ * to the foreground, which is when someone is actually looking.
+ *
+ * Nothing is fetched while the tab is hidden: a background tab that polls for
+ * hours is a cost with no reader.
  */
+const MARKET_REFRESH_MS = 3 * 60 * 1000
+
 export function useLiveMarketSync(): void {
   useEffect(() => {
     let cancelled = false
+    // On chain the quote is a live number and a funding pool must be allowed
+    // to restate it. In the mock it stays put; see applyOptimalBasket.
+    const whileActive = isChainMode()
+
     async function sync() {
+      if (document.hidden) return
       const [listings, basket] = await Promise.all([fetchLiveListings(), fetchOptimalBasket()])
       if (cancelled) return
       const store = await import('../mock/store')
-      if (listings) store.applyLiveMarket(listings)
-      if (basket) store.applyOptimalBasket(basket)
+      if (listings) store.applyLiveMarket(listings, { whileActive })
+      if (basket) store.applyOptimalBasket(basket, { whileActive })
     }
+
     void sync()
-    return () => { cancelled = true }
+    const timer = setInterval(() => { void sync() }, MARKET_REFRESH_MS)
+    const onVisible = () => { if (!document.hidden) void sync() }
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', onVisible)
+
+    return () => {
+      cancelled = true
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', onVisible)
+    }
   }, [])
 }
 
