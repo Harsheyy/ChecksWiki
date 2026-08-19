@@ -612,7 +612,28 @@
 /* ─── Hero ───────────────────────────────────────────────────────────────── */
 
 .hero-head { min-width: 18rem; }
-.hero-icon { vertical-align: -0.18em; margin-right: 0.5rem; }
+
+/* The mark carries the pool's fill level, so it is drawn rather than an <img>:
+ * an icon file cannot know how full the pool is. */
+.accel-mark { vertical-align: -0.28em; margin-right: 0.55rem; }
+.accel-mark-glyph { fill: #fff; }
+.accel-mark-level { fill: var(--accent); }
+.accel-mark-drops circle {
+  fill: var(--accent);
+  animation: accel-drip 2.6s cubic-bezier(0.5, 0, 0.75, 0.4) infinite;
+}
+.accel-mark-drops circle:nth-child(2) { animation-delay: 0.45s; }
+.accel-mark-drops circle:nth-child(3) { animation-delay: 0.9s; }
+
+@keyframes accel-drip {
+  0% { opacity: 0; transform: translateY(-2px); }
+  15% { opacity: 1; }
+  55%, 100% { opacity: 0; transform: translateY(8px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .accel-mark-drops circle { animation: none; opacity: 0.7; }
+}
 .hero-title { font-size: 1.75rem; font-weight: 400; letter-spacing: 0.02em; }
 .hero-tagline { color: var(--text-dim); margin-top: 0.4rem; font-size: 0.85rem; }
 
@@ -680,21 +701,29 @@
 .progress-track--idle { opacity: 0.4; }
 
 .deposit { padding: 1rem; background: var(--bg); border: 1px solid var(--border); border-radius: 2px; }
-.deposit-row { display: flex; align-items: stretch; gap: 0.75rem; flex-wrap: wrap; }
-/* min-width:0 lets the field shrink instead of forcing the button off-canvas;
- * below 480px the button takes its own line rather than fighting for room. */
-.deposit-row .buy-count { min-width: 0; flex: 1 1 12rem; }
-@media (max-width: 480px) {
-  .deposit-row .btn { flex: 1 1 100%; }
-}
+/* The field and its button share a row when there is room and take a full line
+ * each when there is not — this control lives in a ~320px column on the
+ * dashboard, so the wrapped case is the common one and has to look deliberate
+ * rather than like a button that fell off the end. */
+.deposit-row { display: flex; align-items: stretch; gap: 0.6rem; flex-wrap: wrap; }
+.deposit-row .buy-count { min-width: 0; flex: 1 1 14rem; padding: 0.55rem 0.8rem; }
+.deposit-row .buy-count .label { color: var(--text-dim); }
+.deposit-row .deposit-action { flex: 1 1 11rem; display: flex; }
+.deposit-row .deposit-action .btn { width: 100%; justify-content: center; }
+
 .deposit-meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 1rem;
-  margin-top: 0.6rem;
+  gap: 0.3rem 1rem;
+  margin-top: 0.65rem;
   font-size: 0.72rem;
 }
+/* The minimum and its tooltip are one phrase: letting the mark wrap onto its
+ * own line left a lone question mark under the text. */
+.deposit-min { white-space: nowrap; }
+.deposit-meta > :first-child { min-width: 0; }
 .deposit-projection { color: var(--accent); font-variant-numeric: tabular-nums; }
 
 /* ─── What it buys ───────────────────────────────────────────────────────── */

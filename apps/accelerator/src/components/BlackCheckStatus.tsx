@@ -1,5 +1,7 @@
 import { CHECKS_FOR_BLACK_CHECK, useBlackCheckStatus, useBlkchkStats } from '../data/useChecksData'
+import { useAccelerator } from '../data/useAccelerator'
 import { formatUnits } from '../data/format'
+import { AcceleratorMark } from './AcceleratorMark'
 import { Tooltip } from './Tooltip'
 
 /**
@@ -16,12 +18,21 @@ export function BlackCheckStatus() {
   const stats = useBlkchkStats()
   const pct = (checksHeld / CHECKS_FOR_BLACK_CHECK) * 100
 
+  // The mark mirrors the pool below it: null while nothing is funding, else the
+  // share of the target raised. Capped at 1 by the mark itself — an overfunded
+  // pool fills the check, it does not overflow it.
+  const { currentPool, requiredWei } = useAccelerator()
+  const funding =
+    currentPool?.state === 'Active' && requiredWei !== null && requiredWei > 0n
+      ? Number((currentPool.totalDepositedWei * 10_000n) / requiredWei) / 10_000
+      : null
+
   return (
     <section className="panel dash-hero">
       <div className="hero-row">
         <header className="hero-head">
           <h1 className="hero-title">
-            <img src="/checks-icon.svg" alt="" className="hero-icon" width={22} height={22} />
+            <AcceleratorMark filled={funding} />
             Black Check Accelerator
           </h1>
           <p className="hero-tagline">
@@ -45,10 +56,7 @@ export function BlackCheckStatus() {
             <dt className="stat-label">MINTED</dt>
             <dd className="stat-value">
               {loading ? '—' : formatUnits(mintedWei, 6)}
-              <span className="stat-unit">
-                <img src="/checks-icon.svg" alt="" className="unit-mark" width={11} height={11} />
-                $BLKCHK
-              </span>
+              <span className="stat-unit">$BLKCHK</span>
             </dd>
           </div>
           <div className="stat">

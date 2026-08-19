@@ -143,7 +143,7 @@ export function Deposit({ pool }: { pool: Pool }) {
         )}
 
         {!isExistingHolder && minDepositWei !== null && (
-          <span className="note">
+          <span className="note deposit-min">
             min {formatEth(minDepositWei, 3)} ETH
             <Tooltip label="About the minimum">
               A first deposit must be at least 1% of the target, which keeps the depositor list to
