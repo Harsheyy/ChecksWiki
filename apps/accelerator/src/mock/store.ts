@@ -52,6 +52,17 @@ export interface StoreState {
    * accelerator exists to answer.
    */
   routeOptions: { single: AcquisitionPlan | null; ladder: AcquisitionPlan | null }
+  /**
+   * Whether `market` holds real listings rather than the seeded ones.
+   *
+   * It decides what a re-quote is allowed to price against. The seeded market
+   * is invented tokens with invented ids, and a plan built from those cannot
+   * be rendered — the artwork is looked up per token, so the page ends up
+   * saying it cannot draw the result. Once live listings have arrived the mock
+   * keeps them, including across a reset, so every re-quote stays on real
+   * tokens.
+   */
+  marketIsLive: boolean
   totalSupplyWei: bigint
 }
 
@@ -66,6 +77,7 @@ function initial(): StoreState {
     blockedPoolId: null,
     quotedPlan: null,
     routeOptions: { single: null, ladder: null },
+    marketIsLive: false,
     totalSupplyWei: SEED_TOTAL_SUPPLY,
   }
 }
@@ -98,10 +110,13 @@ function persist() {
   saveTimer = setTimeout(() => {
     // Listed explicitly rather than spread-minus-account, so adding a field to
     // StoreState is a decision about whether to share it, not an accident.
-    const { pools, market, nowSeconds, blockedPoolId, quotedPlan, routeOptions, totalSupplyWei } =
-      state
+    const {
+      pools, market, nowSeconds, blockedPoolId, quotedPlan, routeOptions, marketIsLive,
+      totalSupplyWei,
+    } = state
     void saveState({
-      pools, market, nowSeconds, blockedPoolId, quotedPlan, routeOptions, totalSupplyWei,
+      pools, market, nowSeconds, blockedPoolId, quotedPlan, routeOptions, marketIsLive,
+      totalSupplyWei,
     })
   }, 300)
 }
@@ -150,7 +165,7 @@ export function applyLiveMarket(listings: Market['listings']): void {
   // startup, including the seeded live one.
   const current = state.pools.find(p => p.state === 'Inactive' || p.state === 'Active')
   if (current && current.state === 'Active' && state.quotedPlan !== null) return
-  set({ market: { listings, fetchedAt: state.nowSeconds }, quotedPlan: null })
+  set({ market: { listings, fetchedAt: state.nowSeconds }, marketIsLive: true, quotedPlan: null })
 }
 
 /**
@@ -188,6 +203,7 @@ export function applyOptimalBasket(basket: {
       listings: [...state.market.listings, ...incoming.filter(l => !known.has(l.tokenId))],
     },
     routeOptions: { single: basket.single?.plan ?? null, ladder: basket.ladder?.plan ?? null },
+    marketIsLive: true,
     quotedPlan: chosen?.plan ?? state.quotedPlan,
   })
 }
@@ -315,6 +331,10 @@ export const store = {
   attemptExecution(id: number) {
     const p = find(id)
     if (p.state !== 'Active') return
+    // A deferred pool is holding off on purpose. It resumes through
+    // resumeSweep, which re-prices first — otherwise the deposit that funded
+    // the pool would sweep straight past the state it was asked to show.
+    if (state.blockedPoolId === id) return
 
     // Quote once, then verify what was quoted. A plan captured a moment ago is
     // what a real executor would be holding.
@@ -616,6 +636,16 @@ export const store = {
   },
 
   /**
+   * Come back from a deferred sweep: price the market as it stands now, and
+   * go. This is the "tries again" the card promises, and the only thing that
+   * clears the block.
+   */
+  resumeSweep(id: number) {
+    set({ blockedPoolId: null, quotedPlan: cheapestPlan(state.market) })
+    store.attemptExecution(id)
+  },
+
+  /**
    * Run the window down to its last ten seconds and let it tick.
    *
    * The mock clock only moves when something moves it, which makes the one
@@ -658,13 +688,15 @@ export const store = {
 
   reset() {
     stopClock()
-    // Keep the two routes fetched from production. Resetting is about clearing
-    // pool state, not about forgetting what the real market looks like, and a
-    // re-fetch only happens on mount — so dropping them would strand the page
-    // on a locally-derived plan with no way to switch views. The mock's own
-    // listings are not kept: those are the thing being reset.
-    const { routeOptions } = state
-    state = { ...initial(), routeOptions }
+    // Keep what came from production: the two routes, and the listings behind
+    // them. A re-fetch only happens on mount, so dropping the routes would
+    // strand the page on a locally-derived plan with no way to switch views —
+    // and dropping the listings would send the next re-quote back to the
+    // seeded market, whose invented token ids have no artwork to render. The
+    // seeded market is only kept when nothing real has arrived yet.
+    const { routeOptions, marketIsLive } = state
+    const market = marketIsLive ? state.market : seedMarket()
+    state = { ...initial(), routeOptions, market, marketIsLive }
     const { single, ladder } = routeOptions
     state.quotedPlan =
       single && ladder ? (single.quoteWei <= ladder.quoteWei ? single : ladder) : single ?? ladder

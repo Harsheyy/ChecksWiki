@@ -177,8 +177,8 @@ describe('execution', () => {
     store.deferSweep(id)
     expect(snap().blockedPoolId).toBe(id)
 
-    // The next attempt prices the market as it is now and sweeps.
-    store.attemptExecution(id)
+    // Resuming prices the market as it is now and sweeps.
+    store.resumeSweep(id)
     expect(snap().blockedPoolId).toBeNull()
     expect(snap().pools.find(p => p.id === id)!.state).toBe('Distributed')
   })

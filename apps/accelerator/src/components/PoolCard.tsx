@@ -79,6 +79,18 @@ export function PoolCard({ pool }: { pool: Pool }) {
     return () => { cancelled = true }
   }, [pool.id, pool.state, funded, expirable, fundingStatus, sweepNow, onChain])
 
+  /**
+   * A deferred sweep resolves itself, because that is what the card says it
+   * does: the plan re-quotes against the market as it stands and tries again.
+   * On chain this is whoever next calls execute(); here it is a few seconds,
+   * long enough to read the state before it moves on.
+   */
+  useEffect(() => {
+    if (isChainMode() || fundingStatus !== 'blocked') return
+    const id = setTimeout(() => { store.resumeSweep(pool.id) }, 4_000)
+    return () => { clearTimeout(id) }
+  }, [pool.id, fundingStatus])
+
   async function onExpire() {
     setError(null)
     setPending(true)

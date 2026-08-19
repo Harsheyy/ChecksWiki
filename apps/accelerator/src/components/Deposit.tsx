@@ -51,9 +51,13 @@ export function Deposit({ pool }: { pool: Pool }) {
     setPending(true)
     setOutcome(false)
     try {
+      // Armed before the money lands, not after: a deposit that funds the pool
+      // sweeps on the spot, and a sniped listing that arrives afterwards would
+      // be describing a pool that has already closed.
+      if (scenario === 'requote') store.runScenario(pool.id, scenario)
       await deposit(pool.id, amount)
       setRaw('')
-      if (scenario) store.runScenario(pool.id, scenario)
+      if (scenario && scenario !== 'requote') store.runScenario(pool.id, scenario)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Deposit failed')
     } finally {
