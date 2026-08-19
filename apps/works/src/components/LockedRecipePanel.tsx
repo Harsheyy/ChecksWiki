@@ -30,8 +30,7 @@ interface LockedRecipePanelProps {
    *  would revert. */
   onBuyComposite?: () => void
   /** Snapshot cost of the composite in ETH, when one is known. Excludes the
-   *  mint fee, which is why the button reads "from" — the exact total lands in
-   *  the mint modal. */
+   *  mint fee; the exact total lands in the mint modal's breakdown. */
   buyPriceEth?: number | null
   onRetry: () => void
   onClose: () => void
@@ -105,7 +104,7 @@ export function LockedRecipePanel({
           {reason === 'needs-credits' && onBuyComposite && (
             <button type="button" className="locked-panel__cta locked-panel__cta--secondary" onClick={onBuyComposite}>
               {buyPriceEth != null
-                ? `Buy this composite (from ${buyPriceEth.toFixed(3)} ETH)`
+                ? `Buy this composite (${buyPriceEth.toFixed(3)} ETH)`
                 : 'Buy this composite'}
             </button>
           )}
