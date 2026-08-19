@@ -55,7 +55,7 @@ export function Operator() {
             <div className="row"><dt>Holders</dt><dd>{currentPool.holders.length}</dd></div>
             <div className="row">
               <dt>Minimum first deposit</dt>
-              <dd>{minDepositWei === null ? '—' : `${formatEth(minDepositWei, 4)} ETH`}</dd>
+              <dd>{minDepositWei === null ? '—' : `${formatEth(minDepositWei)} ETH`}</dd>
             </div>
           </dl>
         )}
