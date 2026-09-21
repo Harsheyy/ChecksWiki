@@ -5,7 +5,7 @@ import {
   ACCELERATOR_ADDRESS,
   TOKEN_STRATEGY_ADDRESS,
   acceleratorAbi,
-  forkChain,
+  targetChain,
   tokenStrategyAbi,
 } from './chain'
 import { describeChainError } from './chainErrors'
@@ -103,7 +103,7 @@ export function useSweep(sourceByTokenId: Map<number, 'opensea' | 'tokenworks'>)
           abi: acceleratorAbi,
           functionName: 'execute',
           args: [calls, values, tokenWorksIds.map(BigInt), tokenWorksPrices, tokenIds.map(BigInt)],
-          chainId: forkChain.id,
+          chainId: targetChain.id,
         })
         setPhase('done')
       } catch (e) {

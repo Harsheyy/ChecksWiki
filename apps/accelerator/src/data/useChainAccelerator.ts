@@ -1,7 +1,8 @@
 import { useCallback } from 'react'
-import { useAccount, useBlock, useConnect, useDisconnect, useReadContract, useReadContracts, useWriteContract } from 'wagmi'
-import { ACCELERATOR_ADDRESS, POOL_STATES, acceleratorAbi, forkChain, isChainMode } from './chain'
+import { useAccount, useBlock, useDisconnect, useReadContract, useReadContracts, useWriteContract } from 'wagmi'
+import { ACCELERATOR_ADDRESS, POOL_STATES, acceleratorAbi, targetChain, isChainMode } from './chain'
 import { describeChainError } from './chainErrors'
+import { usePoolIndex, type IndexedPool } from './usePoolIndex'
 import { SINGLE_CHECK_UNITS } from './constants'
 import type { Holder, Pool, PoolState } from './types'
 
@@ -31,7 +32,13 @@ interface ChainPool {
   finalTokenId: bigint
 }
 
-function toPool(id: number, raw: ChainPool, holders: Holder[], acquired: number[]): Pool {
+function toPool(
+  id: number,
+  raw: ChainPool,
+  holders: Holder[],
+  acquired: number[],
+  indexed: IndexedPool | undefined,
+): Pool {
   return {
     id,
     state: POOL_STATES[raw.state] as PoolState,
@@ -49,8 +56,11 @@ function toPool(id: number, raw: ChainPool, holders: Holder[], acquired: number[
     claimedBy: [],
     refundReason: raw.state === 3 ? 'window-expired' : null,
     closedAt: raw.closedAt === 0n ? null : Number(raw.closedAt),
-    goalAtCloseWei: null,
-    peakFundingBps: 0,
+    // Supplied by the indexer, not the chain: the goal floats with checkmath
+    // and the peak is usually in the past. Null and zero when a pool closed
+    // before the indexer existed, which the UI renders as an em dash.
+    goalAtCloseWei: indexed?.goalAtCloseWei ?? null,
+    peakFundingBps: indexed?.peakFundingBps ?? 0,
   }
 }
 
@@ -82,9 +92,12 @@ export interface ChainAccelerator {
 
 export function useChainAccelerator(): ChainAccelerator {
   const { address, isConnected } = useAccount()
-  const { connectAsync, connectors } = useConnect()
   const { disconnectAsync } = useDisconnect()
   const { writeContractAsync } = useWriteContract()
+
+  // The goal a closed pool was chasing, and the peak it reached. Neither is on
+  // chain, and neither can be reconstructed after the fact.
+  const indexedPools = usePoolIndex()
 
   const base = { address: ACCELERATOR_ADDRESS, abi: acceleratorAbi } as const
 
@@ -174,23 +187,24 @@ export function useChainAccelerator(): ChainAccelerator {
       return { address: who.toLowerCase(), ens: null, depositedWei: deposited }
     })
     const acquired = ((acquiredReads?.[i]?.result as readonly bigint[] | undefined) ?? []).map(Number)
-    pools.push(toPool(id, raw, holders, acquired))
+    pools.push(toPool(id, raw, holders, acquired, indexedPools.get(id)))
   }
 
   const currentPool = pools.find(p => p.state === 'Inactive' || p.state === 'Active') ?? null
 
   const connect = useCallback(async () => {
-    const connector = connectors[0]
-    if (!connector) {
-      throw new Error('No wallet found in this browser. Install one, then reload.')
-    }
+    // The modal, not connectors[0]: with WalletConnect in the list that index
+    // is whichever adapter happens to be registered first, which is not a
+    // choice anyone made. Lazy-imported so the modal stays out of the entry
+    // chunk.
     try {
-      await connectAsync({ connector })
+      const { openWalletModal } = await import('../appkit')
+      await openWalletModal('Connect')
     } catch (e) {
       console.error('connect failed', e)
       throw new Error(describeChainError(e))
     }
-  }, [connectAsync, connectors])
+  }, [])
 
   const write = useCallback(
     async (functionName: 'deposit' | 'claim' | 'expire', args: unknown[], value?: bigint) => {
@@ -203,7 +217,7 @@ export function useChainAccelerator(): ChainAccelerator {
           // Named explicitly so a wallet on the wrong network fails here, with
           // a sentence about networks, rather than sending a transaction to
           // whatever chain happened to be selected.
-          chainId: forkChain.id,
+          chainId: targetChain.id,
         } as never)
       } catch (e) {
         // Rethrown as a plain Error: every call site already renders

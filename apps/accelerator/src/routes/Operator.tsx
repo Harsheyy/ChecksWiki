@@ -1,7 +1,7 @@
 import { Link } from 'react-router'
 import { useAccelerator } from '../data/useAccelerator'
 import { formatCountdown, formatEth, formatUnits } from '../data/format'
-import { ACCELERATOR_ADDRESS, forkChain, isChainMode } from '../data/chain'
+import { ACCELERATOR_ADDRESS, targetChain, isChainMode } from '../data/chain'
 import { useWalletReadiness } from '../data/useWallet'
 import { store } from '../mock/store'
 import { breakEvenGasPriceWei, sweepCostWei, sweepGas } from '../data/gas'
@@ -58,10 +58,10 @@ export function Operator() {
               {!onChain
                 ? '—'
                 : !isConnected
-                  ? `${forkChain.name} (${forkChain.id}), no wallet connected`
+                  ? `${targetChain.name} (${targetChain.id}), no wallet connected`
                   : wallet.wrongNetwork
-                    ? `wallet is on the wrong network; expected ${forkChain.name} (${forkChain.id})`
-                    : `${forkChain.name} (${forkChain.id})`}
+                    ? `wallet is on the wrong network; expected ${targetChain.name} (${targetChain.id})`
+                    : `${targetChain.name} (${targetChain.id})`}
             </dd>
           </div>
           <div className="row">

@@ -11,5 +11,11 @@
   },
   "devDependencies": {
     "vitest": "^3.2.4"
+  },
+  "overrides": {
+    "@wagmi/core": "3.6.5"
+  },
+  "dependencies": {
+    "@wagmi/core": "3.6.5"
   }
 }

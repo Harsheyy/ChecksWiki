@@ -1,35 +1,53 @@
-import { createConfig, http } from 'wagmi'
-import { defineChain } from 'viem'
-import { injected } from 'wagmi/connectors'
+import { WagmiAdapter } from '@reown/appkit-adapter-wagmi'
+import { mainnet } from '@reown/appkit/networks'
+import { http } from 'wagmi'
+import type { AppKitNetwork } from '@reown/appkit/networks'
 
 /**
- * Chain wiring for the local mainnet fork.
+ * Mainnet, and only mainnet.
  *
- * The accelerator's whole world is mainnet-only — Checks VV, the Black Check
- * contract, the TokenStrategy vault, and the Seaport orders it fills. A public
- * testnet has none of them, so trying the flow there would mean deploying
- * stand-ins and inventing listings. A fork keeps every dependency real and
- * makes the ETH fake instead.
+ * The accelerator's whole world is there and nowhere else — Checks VV, the
+ * Black Check contract, the TokenStrategy vault, and the Seaport orders it
+ * fills. A public testnet has none of them, so a run there would mean deploying
+ * stand-ins and inventing listings, and a green result would prove close to
+ * nothing.
  *
+ * To work against a local fork, point `VITE_RPC_URL` at http://127.0.0.1:8545
+ * and run `contracts/script/fork-setup.sh`. Anvil reports mainnet's chain id
+ * when forking it, so nothing else in this file changes — which is the point:
+ * the rehearsal runs the same code path the real thing does.
+ */
+export const targetChain = mainnet
+export const networks: [AppKitNetwork, ...AppKitNetwork[]] = [mainnet]
+
+export const projectId = import.meta.env.VITE_WALLETCONNECT_PROJECT_ID as string | undefined
+if (!projectId) {
+  // AppKit's WalletConnect flows silently no-op without a project ID — fail
+  // loud so a missing env var is obvious in every environment rather than
+  // showing up as a modal that never connects.
+  console.error(
+    'VITE_WALLETCONNECT_PROJECT_ID is not set — WalletConnect (mobile) connections will not work',
+  )
+}
+
+const rpcUrl =
+  (import.meta.env.VITE_RPC_URL as string | undefined) ||
+  (import.meta.env.VITE_ALCHEMY_API_KEY
+    ? `https://eth-mainnet.g.alchemy.com/v2/${import.meta.env.VITE_ALCHEMY_API_KEY}`
+    : undefined)
+
+export const wagmiAdapter = new WagmiAdapter({
+  networks,
+  projectId: projectId ?? 'MISSING_PROJECT_ID',
+  transports: { [mainnet.id]: http(rpcUrl) },
+})
+
+export const wagmiConfig = wagmiAdapter.wagmiConfig
+
+/**
  * Off unless VITE_CHAIN_MODE=1. Without it the app runs the mock exactly as
  * before, which is what anyone reviewing the design wants.
  */
-export const forkChain = defineChain({
-  id: 31_337,
-  name: 'Mainnet fork',
-  nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-  rpcUrls: { default: { http: ['http://127.0.0.1:8545'] } },
-  testnet: true,
-})
-
-export const wagmiConfig = createConfig({
-  chains: [forkChain],
-  // Injected only: the fork is a local RPC that WalletConnect cannot reach,
-  // so a mobile wallet would connect and then fail every read.
-  connectors: [injected()],
-  transports: { [forkChain.id]: http() },
-})
-
 export function isChainMode(): boolean {
   return import.meta.env.VITE_CHAIN_MODE === '1'
 }
