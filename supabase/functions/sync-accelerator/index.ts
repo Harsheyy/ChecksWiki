@@ -52,6 +52,33 @@ const STATUS = ['Inactive', 'Active', 'Distributed', 'Refunding'] as const
 const BUFFER_BPS_COMPOSITE = 1000n
 const BUFFER_BPS_SINGLE = 300n
 
+/**
+ * Built through factories so `typeof` yields the inferred client types.
+ * `ReturnType<typeof createClient>` resolves to the default generic
+ * instantiation instead, which does not match what `createClient(url, key)`
+ * actually returns and makes every helper parameter reject its argument.
+ */
+function makeDb() {
+  return createClient(
+    Deno.env.get('SUPABASE_URL')!,
+    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+  )
+}
+function makeRpc(key: string) {
+  return createPublicClient({
+    chain: mainnet,
+    transport: http(`https://eth-mainnet.g.alchemy.com/v2/${key}`),
+  })
+}
+type Db = ReturnType<typeof makeDb>
+type Rpc = ReturnType<typeof makeRpc>
+
+/** The one snapshot row the goal is computed from. */
+interface SnapshotRow {
+  cheapest_single_price: number | null
+  optimal_combination_no_editions_cost: number | null
+}
+
 interface PoolTuple {
   state: number
   activatedAt: bigint
@@ -76,14 +103,8 @@ Deno.serve(async () => {
   if (!ACCELERATOR) return json({ error: 'accelerator_address_unset' }, 503)
   if (!ALCHEMY_API_KEY) return json({ error: 'alchemy_key_unset' }, 503)
 
-  const db = createClient(
-    Deno.env.get('SUPABASE_URL')!,
-    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
-  )
-  const rpc = createPublicClient({
-    chain: mainnet,
-    transport: http(`https://eth-mainnet.g.alchemy.com/v2/${ALCHEMY_API_KEY}`),
-  })
+  const db = makeDb()
+  const rpc = makeRpc(ALCHEMY_API_KEY)
   const base = { address: ACCELERATOR, abi } as const
 
   const goalWei = await liveGoalWei(db)
@@ -195,13 +216,13 @@ Deno.serve(async () => {
  * single beats building one, and the goal is the whole reason this table
  * exists.
  */
-async function liveGoalWei(db: ReturnType<typeof createClient>): Promise<bigint | null> {
+async function liveGoalWei(db: Db): Promise<bigint | null> {
   const { data } = await db
     .from('checkmath_snapshots')
     .select('cheapest_single_price, optimal_combination_no_editions_cost')
     .order('computed_at', { ascending: false })
     .limit(1)
-    .maybeSingle()
+    .maybeSingle<SnapshotRow>()
 
   if (!data) return null
 
@@ -219,8 +240,8 @@ async function liveGoalWei(db: ReturnType<typeof createClient>): Promise<bigint 
 
 /** Positions per pool, batched. Mirrored from chain state, never authoritative. */
 async function syncHolders(
-  db: ReturnType<typeof createClient>,
-  rpc: ReturnType<typeof createPublicClient>,
+  db: Db,
+  rpc: Rpc,
   base: { address: `0x${string}`; abi: typeof abi },
   ids: bigint[],
 ): Promise<number> {
