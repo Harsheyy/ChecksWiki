@@ -222,6 +222,56 @@ a product decision — more time to raise from a cold start, against more
 exposure to the quote running away — and it cannot be revisited after
 deployment.
 
+### 1c. The backtest measured a transient, not the steady state
+
+Raised by Harsh, 2026-09-21, and it changes the reading of §1b.
+
+**The accelerator is its own demand shock.** Every pool that takes the single
+route buys a single check and deposits it into BlackCheck, removing it from the
+market permanently. The cheap singles that win 81% of hours today are a finite
+supply being consumed three or four pools at a time. After that the composite
+ladder is the only route, and the 18.2M-gas sweep stops being the 19% case and
+becomes the normal one.
+
+Re-running the drift profile against the composite quote alone — which is what
+the market looks like once cheap singles are gone:
+
+| window | p90 | p95 | max | 3% covers | 10% covers |
+|---|---|---|---|---|---|
+| 24h | 4.4% | 5.7% | 36.6% | 87.0% | 96.9% |
+| 48h | 5.7% | 32.2% | 36.6% | 78.5% | 93.2% |
+| **72h** | **27.0%** | **33.6%** | **36.6%** | **70.2%** | **89.7%** |
+| 96h | 27.0% | 33.6% | 36.6% | 59.3% | 85.8% |
+
+Coverage at 10% is unchanged, but the failure mode is not. Today's tail is 161%
+— a single listing vanishing — and no buffer reaches it. The steady-state tail
+is **bounded at 36.6%**, which a buffer *can* reach. Buffer sizing goes from
+futile to worth doing.
+
+**The asymmetry argues for a larger buffer than 10%.** Surplus refunds
+pro-rata: `claim` pays back `raised - spent - executorRefund`, so over-raising
+costs depositors nothing permanent, only capital locked for the window. Under-
+raising costs them the whole opportunity — the pool expires and nobody gets a
+check. A buffer around 35% would cover essentially every 72-hour window
+observed. The counterweight is that a larger target is harder to reach at all,
+which matters most for the first pools, when there is no depositor base.
+
+Two further effects the backtest cannot see:
+
+- **Composite cost drifts up structurally.** Each ladder pool consumes ~54
+  tokens across tiers, thinning the cheap listings the DP selects. That is a
+  one-directional pressure on the quote which market data from before the
+  product existed does not contain.
+- **Gas stops being negligible.** Not because prices rise, but because every
+  pool becomes an 18.2M-gas sweep rather than one in five. At the worst basefee
+  observed (5.90 gwei) that is 0.108 ETH against a ~1.5 ETH buffer, so still
+  ~7% — but the executor-solvency question now applies to every pool, which is
+  what `AcceleratorExecutorSolvency.t.sol` exists to answer.
+
+**What is tunable and what is not.** `BUFFER_BPS_COMPOSITE` is off-chain and can
+be changed at any time, so it does not need to be right before launch. `WINDOW`
+is a `constant` and cannot. Spend the deliberation there.
+
 ### 2. Per-pool ETH isolation
 
 Every pool's ETH sits in one balance. Claims are pull-based, so an earlier
