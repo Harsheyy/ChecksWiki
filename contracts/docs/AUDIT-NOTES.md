@@ -72,7 +72,7 @@ Written against `docs/superpowers/specs/2026-08-17-accelerator-lifecycle-design.
 ### 1. Executor gas reimbursement — the economics, not the code
 
 `execute` repays its caller's gas out of pool funds, bounded three ways:
-`block.basefee + 5 gwei`, 9% of the raise, and whatever is actually unspent.
+`block.basefee + 5 gwei`, 15% of the raise, and whatever is actually unspent.
 
 A deep sweep measured **18.2M gas**. At 30 gwei that is ~0.55 ETH. If the
 priority cap is too tight during congestion, sending the sweep costs the
@@ -80,23 +80,51 @@ executor money and nobody sends it — the pool sits funded and unswept until th
 window expires and everyone is refunded. Too generous and a griefing executor
 drains the surplus depositors were promised.
 
-**Decided 2026-09-21: `MAX_PRIORITY_FEE = 5 gwei`, `MAX_REFUND_BPS = 900`.**
+**Decided 2026-09-21: `MAX_PRIORITY_FEE = 5 gwei`, `MAX_REFUND_BPS = 1500`.**
 
-`MAX_REFUND_BPS` is at its practical ceiling. A composite pool raises its quote
-plus a 10% buffer, so what is unspent after the fills is ~909 bps of the raise —
-and the refund is capped at the unspent amount regardless. Anything above ~909
-is inert. 900 was chosen rather than something lower because the buffer exists
-to cover composition gas in the first place, and a sweep that never happens
-costs depositors the entire opportunity rather than merely some surplus.
+`MAX_REFUND_BPS` is a backstop, not a target. The refund is already bounded by
+what the sweep actually cost and by what the pool has not spent, so this ceiling
+cannot hand anyone money they did not burn. It can only stop a legitimate sweep
+from being repaid.
+
+It was set to 900 and then raised to 1500 the same day, on the following
+reasoning. Sweep gas is driven by the size of the bag — `fills = N`,
+`merges = N-1` — and is essentially independent of the price of checks. A buffer
+expressed as a flat percentage of the quote therefore protects in inverse
+proportion to the risk:
+
+| quote | raise (+10%) | cap at 900 bps | executor whole below |
+|---|---|---|---|
+| 6 ETH | 6.60 | 0.594 | ~33 gwei |
+| 15.9 ETH | 17.49 | 1.574 | ~86 gwei |
+| 40 ETH | 44.00 | 3.960 | ~217 gwei |
+
+A cheap market is exactly where a tight ceiling bites, and a pool can then fund
+to 100% and still be unsweepable at ordinary gas prices, for reasons invisible
+to everyone involved. 1500 leaves room for a funding target that budgets gas as
+an absolute amount derived from the plan — `quote x (1 + drift) + estimated gas`
+— rather than guessing it as a fraction of the quote. At a 6 ETH quote under
+that model the gas budget is ~0.82 ETH and 900 bps caps below it; 1500 does not.
+
+The buffer itself is off-chain and can be changed at any time. This constant
+cannot, which is why it is set permissively enough not to foreclose the better
+model.
 
 Break-even, using the measured 18,221,795 gas plus 40,000 `REFUND_OVERHEAD`
-against a 17.5 ETH raise:
+against a 17.5 ETH raise with today's flat 10% buffer, where unspent is 1.59 ETH:
 
-| `MAX_REFUND_BPS` | cap | executor whole below |
+| `MAX_REFUND_BPS` | binding cap | executor whole below |
 |---|---|---|
-| 500 | 0.875 ETH | ~48 gwei |
-| 750 | 1.312 ETH | ~72 gwei |
-| **900** | **1.575 ETH** | **~87 gwei** |
+| 500 | 0.875 ETH (bps) | ~48 gwei |
+| 750 | 1.312 ETH (bps) | ~72 gwei |
+| 900 | 1.574 ETH (bps) | ~86 gwei |
+| **1500** | **1.590 ETH (unspent)** | **~87 gwei** |
+
+Note what that last row says: **under today's buffer the change from 900 to 1500
+does nothing**, because the unspent cap binds first either way. It is not a
+loosening of protection now, it is headroom for a funding target that budgets
+gas as an absolute amount later. Raising it after deployment would be
+impossible; lowering the buffer to match is always possible.
 
 Above ~87 gwei of effective gas price the executor is out of pocket and may
 simply not call `execute`. Accepted: a pool funded during sustained congestion

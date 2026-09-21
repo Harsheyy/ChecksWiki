@@ -153,7 +153,7 @@ contract BlackCheckAcceleratorPayoutTest is Test {
      */
     function test_theConstantsAreWhatWasDecided() public view {
         assertEq(acc.MAX_PRIORITY_FEE(), 5 gwei, "MAX_PRIORITY_FEE");
-        assertEq(acc.MAX_REFUND_BPS(), 900, "MAX_REFUND_BPS");
+        assertEq(acc.MAX_REFUND_BPS(), 1500, "MAX_REFUND_BPS");
         assertEq(acc.minDepositWei(), 0.05 ether, "minDepositWei");
         assertEq(
             acc.FEE_RECIPIENT(),

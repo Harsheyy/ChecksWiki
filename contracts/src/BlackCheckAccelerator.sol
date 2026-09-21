@@ -74,13 +74,20 @@ contract BlackCheckAccelerator is IBlackCheckAccelerator, ReentrancyGuard {
     uint256 public constant MAX_PRIORITY_FEE = 5 gwei;
 
     /// @notice Ceiling on the executor's refund, as a share of what was raised.
-    /// @dev    The buffer a pool raises over its quote — 10% on a composite —
-    ///         is ~909 bps of the raise, and the refund can never exceed what
-    ///         is unspent, so a ceiling above that is inert. 900 is therefore
-    ///         the practical maximum, chosen because the buffer exists to cover
-    ///         composition gas in the first place: a sweep that does not happen
-    ///         costs depositors the whole opportunity, not just the surplus.
-    uint256 public constant MAX_REFUND_BPS = 900; // 9%
+    /// @dev    A backstop, not a target. The refund is already bounded by what
+    ///         the sweep actually cost and by what the pool has not spent, so
+    ///         this cannot hand anyone money they did not burn — it can only
+    ///         stop a legitimate sweep from being repaid.
+    ///
+    ///         Set against the funding target this contract cannot see. A flat
+    ///         percentage buffer makes the margin scale with the price of
+    ///         checks, while the sweep's gas scales with the size of the bag,
+    ///         so a cheap market is exactly where a tight ceiling bites: at a
+    ///         6 ETH quote, 900 bps caps the refund below the cost of the
+    ///         sweep it is meant to pay for. 1500 leaves room for a gas budget
+    ///         computed off-chain from the plan rather than guessed as a
+    ///         fraction of the quote. See AUDIT-NOTES.
+    uint256 public constant MAX_REFUND_BPS = 1500; // 15%
 
     /// @dev `divisorIndex` of a single check. Above 5 Checks refuses to
     ///      composite, which is what terminates the ladder.
