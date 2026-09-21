@@ -4,23 +4,27 @@ import {
   fundingTargetWei,
   mergeGas,
   sweepGas,
+  sweepGasConservative,
 } from './gas'
 
 const GWEI = 1_000_000_000n
 
 /**
  * Measured by contracts/test/AcceleratorSweepGas.t.sol against real mainnet
- * tokens. These are the numbers this module is fitted to, and the reason this
- * file exists: a divergence between the estimator and the chain is a real
- * finding, the same way math.test.ts catches the contract's arithmetic drifting
- * from its TypeScript mirror.
+ * tokens, and read from the fixture that test WRITES rather than copied here by
+ * hand.
+ *
+ * That distinction is the point. These numbers used to be literals typed out of
+ * a console.log, which meant this file's claim to catch a divergence between
+ * estimator and chain was unenforceable: if the measured gas moved — a new fork
+ * block, a repricing, different storage warmth — the copies did not move with
+ * it and nothing failed. Now a re-run of the Foundry suite rewrites the fixture
+ * and these tests fail on the spot.
  */
-const MEASURED_MERGE_GAS: Array<[tokens: number, gas: number]> = [
-  [8, 798_791],
-  [16, 1_697_153],
-  [32, 3_528_635],
-  [64, 7_097_136],
-]
+import calibration from '../../../../contracts/test/fixtures/sweep-calibration.json'
+
+const MEASURED_MERGE_GAS: Array<[tokens: number, gas: number]> =
+  calibration.bagSizes.map((n: number, i: number) => [n, calibration.mergeGas[i]])
 
 describe('mergeGas', () => {
   it.each(MEASURED_MERGE_GAS)('predicts a measured %i-token bag', (tokens, measured) => {
@@ -33,6 +37,16 @@ describe('mergeGas', () => {
   it('a bag of one has nothing to merge', () => {
     expect(mergeGas(1)).toBe(0n)
     expect(mergeGas(0)).toBe(0n)
+  })
+
+  it('is fitted to the coefficients the fixture reports', () => {
+    // If the Foundry suite refits COLD/WARM, this catches the constants in
+    // gas.ts going stale against it.
+    const predicted64 =
+      32 * calibration.coldPerFirstRungMerge + 31 * calibration.warmPerMerge
+    const error = Math.abs(predicted64 - Number(mergeGas(64))) / predicted64
+
+    expect(error).toBeLessThan(0.02)
   })
 
   it('grows with the bag, because every token must be bought and burned', () => {
@@ -52,6 +66,24 @@ describe('sweepGas', () => {
 
   it('fits in a block, which is what keeps execution single-transaction', () => {
     expect(sweepGas(64, 64)).toBeLessThan(30_000_000n)
+  })
+})
+
+describe('sweepGasConservative', () => {
+  /**
+   * Measured in contracts/test/AcceleratorSweepGas.t.sol: a 44-token mixed-tier
+   * bag of 32/8/4 cost 5,233,973 gas where the fitted curve predicted
+   * 4,847,751. The margin exists to cover that, and it must actually cover it.
+   */
+  it('covers the measured mixed-tier overrun', () => {
+    const MEASURED_MIXED_44 = 5_233_973
+
+    expect(Number(mergeGas(44))).toBeLessThan(MEASURED_MIXED_44)
+    expect(Number(sweepGasConservative(44, 0))).toBeGreaterThanOrEqual(MEASURED_MIXED_44)
+  })
+
+  it('is strictly more cautious than the raw curve', () => {
+    expect(sweepGasConservative(64, 64)).toBeGreaterThan(sweepGas(64, 64))
   })
 })
 

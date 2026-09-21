@@ -46,10 +46,11 @@ export const FILL_GAS = 170_000n
  * rung, because a real basket is mixed-tier — the DP picks across 80/40/20/
  * 10/5/4 — and a rung-shaped model assumes every token starts at tier 80.
  *
- * Known limit: the calibration bags were uniform tier-80. A mixed bag reaches
- * the same `tokens - 1` merges by a different shape of ladder, so this is an
- * extrapolation there, corroborated end to end by the 54-token real-bag sweep
- * but not separately measured.
+ * The calibration bags were uniform tier-80. A mixed bag reaches the same
+ * `tokens - 1` merges by a different shape of ladder and costs about 7% more —
+ * measured, see MIXED_TIER_MARGIN_BPS. This function stays the raw fitted
+ * curve so it can be checked against the contract's own measurements; use
+ * `sweepGasConservative` for anything that informs a decision.
  */
 export function mergeGas(tokens: number): bigint {
   if (tokens <= 1) return 0n
@@ -61,9 +62,33 @@ export function sweepGas(tokens: number, fills: number): bigint {
   return BigInt(fills) * FILL_GAS + mergeGas(tokens)
 }
 
-/** What that sweep costs in wei at a given gas price. */
+/**
+ * How much dearer a mixed-tier bag runs than the fitted curve.
+ *
+ * MEASURED, not assumed: a 44-token bag of 32 eighties, 8 forties and 4
+ * twenties cost 5,233,973 gas against a prediction of 4,847,751 — 7.4% over.
+ * The curve was fitted on uniform tier-80 bags, where every token enters the
+ * ladder at the same rung; a real basket spans 80/40/20/10/5/4 and carries
+ * survivors up into rungs that already hold tokens, which touches more.
+ *
+ * It matters which way the error points. Under-predicting gas makes a sweep
+ * look affordable when it is not, so anything advising a human uses the
+ * conservative figure and the raw curve stays for comparison against the
+ * contract's own measurements.
+ */
+export const MIXED_TIER_MARGIN_BPS = 1000 // 10%, covering the measured 7.4%
+
+/**
+ * What to budget for a real basket: the fitted curve plus the mixed-tier
+ * margin. Use this anywhere the answer informs a decision.
+ */
+export function sweepGasConservative(tokens: number, fills: number): bigint {
+  return (sweepGas(tokens, fills) * BigInt(10_000 + MIXED_TIER_MARGIN_BPS)) / 10_000n
+}
+
+/** What that sweep costs in wei at a given gas price, with the margin applied. */
 export function sweepCostWei(tokens: number, fills: number, gasPriceWei: bigint): bigint {
-  return sweepGas(tokens, fills) * gasPriceWei
+  return sweepGasConservative(tokens, fills) * gasPriceWei
 }
 
 /**
@@ -103,5 +128,7 @@ export function breakEvenGasPriceWei(
   const byShare = (raiseWei * BigInt(maxRefundBps)) / 10_000n
   const cap = unspent < byShare ? unspent : byShare
 
-  return cap / sweepGas(tokens, fills)
+  // Conservative on purpose: a break-even quoted too high tells whoever is
+  // about to press the button that they will be repaid when they will not.
+  return cap / sweepGasConservative(tokens, fills)
 }

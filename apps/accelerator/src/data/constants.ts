@@ -25,6 +25,13 @@ export const WINDOW_SECONDS = 3 * 86_400 // 72 hours
  */
 export const MIN_DEPOSIT_BPS = 100 // 1%
 
+/**
+ * Ceiling on what the pool will reimburse whoever sends the sweep, as a share
+ * of what it raised. Mirrors `MAX_REFUND_BPS` in the contract, where it is a
+ * `constant` and cannot be changed after deployment.
+ */
+export const MAX_REFUND_BPS = 1500 // 15%
+
 /** Service fee, denominated in $BLKCHK rather than ETH. */
 export const FEE_BPS_UNITS = 100 // 1% of minted supply
 

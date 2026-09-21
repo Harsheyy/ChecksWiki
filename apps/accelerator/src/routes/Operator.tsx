@@ -4,6 +4,8 @@ import { formatCountdown, formatEth, formatUnits } from '../data/format'
 import { ACCELERATOR_ADDRESS, forkChain, isChainMode } from '../data/chain'
 import { useWalletReadiness } from '../data/useWallet'
 import { store } from '../mock/store'
+import { breakEvenGasPriceWei, sweepCostWei, sweepGas } from '../data/gas'
+import { MAX_REFUND_BPS } from '../data/constants'
 
 /**
  * Diagnostics, not controls.
@@ -108,6 +110,57 @@ export function Operator() {
             </div>
           </dl>
         )}
+      </section>
+
+      {/* Whether anyone can afford to press the button.
+        *
+        * `execute` is permissionless, which means nobody is obliged to call it.
+        * A pool that cannot reimburse the gas its own sweep costs will sit
+        * funded and unswept until its window expires and refunds everyone —
+        * with no revert and no error to explain it. This is the only place that
+        * failure is visible before it happens. */}
+      <section className="panel">
+        <div className="panel-head"><h2>Sweep economics</h2></div>
+        {!plan || !currentPool ? (
+          <p className="note">No plan to price.</p>
+        ) : (
+          <dl className="rowset">
+            <div className="row">
+              <dt>Tokens to buy and merge</dt>
+              <dd>{plan.items.length} · {Math.max(plan.items.length - 1, 0)} merges</dd>
+            </div>
+            <div className="row">
+              <dt>Estimated sweep gas</dt>
+              <dd>{sweepGas(plan.items.length, plan.items.length).toLocaleString()}</dd>
+            </div>
+            <div className="row">
+              <dt>Cost at 1 gwei</dt>
+              <dd>{formatEth(sweepCostWei(plan.items.length, plan.items.length, 1_000_000_000n))} ETH</dd>
+            </div>
+            <div className="row">
+              <dt>Break-even gas price</dt>
+              <dd>
+                {(() => {
+                  const raised = currentPool.totalDepositedWei
+                  if (raised <= plan.quoteWei) return 'not yet funded'
+                  const wei = breakEvenGasPriceWei(
+                    raised, plan.quoteWei, plan.items.length, plan.items.length, MAX_REFUND_BPS,
+                  )
+                  return `${(Number(wei) / 1e9).toFixed(1)} gwei`
+                })()}
+              </dd>
+            </div>
+            <div className="row">
+              <dt>Refund ceiling</dt>
+              <dd>{MAX_REFUND_BPS / 100}% of the raise</dd>
+            </div>
+          </dl>
+        )}
+        <p className="note">
+          Above the break-even price, sending the sweep costs the sender money and a
+          rational one will not send it. Gas is estimated from the plan, against a curve
+          measured on a fork — see contracts/test/AcceleratorSweepGas.t.sol.
+        </p>
       </section>
 
       <section className="panel">

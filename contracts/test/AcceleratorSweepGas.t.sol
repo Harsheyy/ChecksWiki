@@ -208,6 +208,147 @@ contract AcceleratorSweepGasTest is Test {
 
         console.log("per-fill gas assumption", ASSUMED_FILL_GAS);
         console.log("full sweep = 64 x fill + mergeGas(64) =", ASSUMED_FILL_GAS * 64 + measured[3]);
+
+        _writeCalibration(sizes, measured, cold, warm);
+    }
+
+    /// Merges a set pairwise into the next tier up, returning the survivors.
+    function _mergeUp(uint256[] memory set) internal returns (uint256[] memory keeps) {
+        uint256 pairs = set.length / 2;
+        keeps = new uint256[](pairs);
+        uint256[] memory burns = new uint256[](pairs);
+        for (uint256 i; i < pairs; i++) {
+            uint256 a = set[2 * i];
+            uint256 b = set[2 * i + 1];
+            (keeps[i], burns[i]) = a < b ? (a, b) : (b, a);
+        }
+        CHECKS.compositeMany(keeps, burns);
+    }
+
+    function _slice(uint256[] memory xs, uint256 from, uint256 to)
+        internal
+        pure
+        returns (uint256[] memory out)
+    {
+        out = new uint256[](to - from);
+        for (uint256 i; i < out.length; i++) out[i] = xs[from + i];
+    }
+
+    /**
+     * The model against a MIXED-TIER bag, which is what the DP actually buys.
+     *
+     * The curve above was fitted on uniform tier-80 bags, where the first rung
+     * pairs everything at once. A real basket spans 80/40/20/10/5/4, so tokens
+     * enter the ladder at different rungs and the shape is different — which is
+     * exactly the case the estimator extrapolates into and had no measurement
+     * for.
+     *
+     * The bag is built by compositing rather than by hunting mainnet for
+     * pre-existing tier-40s and tier-20s, which would take tens of thousands of
+     * sequential fork calls. That prep leaves the storage warm and would make
+     * the measurement far too cheap, so `vm.cool` marks the Checks contract
+     * cold again first. The slots keep their values — a purchased tier-40 has
+     * non-zero storage in production too — only the access cost is reset, which
+     * is the thing being measured.
+     */
+    function test_gas_theModelHoldsForAMixedTierBag() public {
+        uint256[] memory eighties = _collect80s(64);
+
+        // 32 stay as they are. 16 become 8 forties, another 16 become 8 forties
+        // which then become 4 twenties.
+        uint256[] memory keep32 = _slice(eighties, 0, 32);
+        uint256[] memory forties = _mergeUp(_slice(eighties, 32, 48));
+        uint256[] memory twenties = _mergeUp(_mergeUp(_slice(eighties, 48, 64)));
+
+        uint256[] memory bag = new uint256[](44);
+        for (uint256 i; i < 32; i++) bag[i] = keep32[i];
+        for (uint256 i; i < 8; i++) bag[32 + i] = forties[i];
+        for (uint256 i; i < 4; i++) bag[40 + i] = twenties[i];
+
+        // Everything above was preparation. Forget it was touched.
+        vm.cool(address(CHECKS));
+
+        // The ladder as the contract runs it: rung by rung, merging only
+        // same-tier tokens and carrying survivors up into the next rung.
+        // Tiers are tracked in memory rather than read back with getCheck,
+        // because those reads would warm the storage this is trying to measure.
+        uint256[][6] memory byTier;
+        byTier[0] = keep32;
+        byTier[1] = forties;
+        byTier[2] = twenties;
+        byTier[3] = new uint256[](0);
+        byTier[4] = new uint256[](0);
+        byTier[5] = new uint256[](0);
+
+        uint256 merges;
+        uint256 mergeGas;
+
+        for (uint256 tier; tier <= 5; tier++) {
+            uint256[] memory rung = byTier[tier];
+            if (rung.length == 0) continue;
+            assertEq(rung.length % 2, 0, "a well-formed bag leaves no token stranded");
+
+            uint256 before = gasleft();
+            uint256[] memory up = _mergeUp(rung);
+            mergeGas += before - gasleft();
+            merges += rung.length / 2;
+
+            if (tier < 5) {
+                uint256[] memory next = byTier[tier + 1];
+                uint256[] memory combined = new uint256[](next.length + up.length);
+                for (uint256 i; i < next.length; i++) combined[i] = next[i];
+                for (uint256 i; i < up.length; i++) combined[next.length + i] = up[i];
+                byTier[tier + 1] = combined;
+            } else {
+                assertEq(up.length, 1, "the ladder must terminate in one check");
+            }
+        }
+
+        assertEq(merges, 43, "44 tokens take 43 merges, whatever tiers they start at");
+
+        // The estimator's form: tokens x cold touch + merges x merge base.
+        uint256 predicted = 44 * 11_498 + 43 * 100_973;
+        console.log("mixed bag: tokens / merges", bag.length, merges);
+        console.log("  measured ", mergeGas);
+        console.log("  predicted", predicted);
+
+        assertApproxEqRel(
+            predicted, mergeGas, 0.15e18,
+            "the estimator must hold for a mixed-tier bag, not only a uniform one"
+        );
+    }
+
+    /**
+     * Writes the measured curve where the TypeScript estimator can read it.
+     *
+     * apps/accelerator/src/data/gas.test.ts used to hold these numbers as
+     * hand-copied literals, which meant its claim to catch a divergence
+     * between estimator and chain was unenforceable: if the measured gas moved,
+     * the copies did not, and nothing failed. Now the fixture is generated here
+     * and read there, so a change in what the chain charges breaks a test.
+     */
+    function _writeCalibration(
+        uint256[4] memory sizes,
+        uint256[4] memory measured,
+        uint256 cold,
+        uint256 warm
+    ) internal {
+        string memory obj = "calibration";
+        vm.serializeUint(obj, "coldPerFirstRungMerge", cold);
+        vm.serializeUint(obj, "warmPerMerge", warm);
+        vm.serializeUint(obj, "assumedFillGas", ASSUMED_FILL_GAS);
+        vm.serializeUint(obj, "forkBlock", block.number);
+
+        uint256[] memory bags = new uint256[](4);
+        uint256[] memory gas = new uint256[](4);
+        for (uint256 i; i < 4; i++) {
+            bags[i] = sizes[i];
+            gas[i] = measured[i];
+        }
+        vm.serializeUint(obj, "bagSizes", bags);
+        string memory out = vm.serializeUint(obj, "mergeGas", gas);
+
+        vm.writeJson(out, "./test/fixtures/sweep-calibration.json");
     }
 
     function test_gas_fullSweep_64fills_63merges() public {

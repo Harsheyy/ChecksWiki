@@ -7,7 +7,11 @@ evm_version = "cancun"
 remappings = ["@openzeppelin/=lib/openzeppelin-contracts/", "forge-std/=lib/forge-std/src/"]
 # Reads test/fixtures/opensea-fulfillment.json — real OpenSea calldata
 # captured from the market-fulfillment edge function.
-fs_permissions = [{ access = "read", path = "./test/fixtures" }]
+# Read: the captured OpenSea fulfilment payloads.
+# Write: AcceleratorSweepGas writes its measured gas curve here, and the
+# accelerator app's gas.test.ts reads that file rather than hand-copied
+# literals — so a change in measured gas fails a test instead of going unnoticed.
+fs_permissions = [{ access = "read-write", path = "./test/fixtures" }]
 
 [rpc_endpoints]
 mainnet = "${MAINNET_RPC_URL}"

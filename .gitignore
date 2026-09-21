@@ -48,3 +48,8 @@ apps/reroll/
 contracts/src/RerollHunter.sol
 backend/scripts/_tmp-*.ts
 backend/.epochs-cache.json
+
+# Side effect of running `deno check` on supabase/functions locally. The
+# functions already pin their imports in the esm.sh URLs, and nothing in CI
+# runs Deno, so the lockfile is noise rather than a reproducibility guarantee.
+deno.lock

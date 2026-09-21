@@ -1,0 +1,18 @@
+{
+  "assumedFillGas": 170000,
+  "bagSizes": [
+    8,
+    16,
+    32,
+    64
+  ],
+  "coldPerFirstRungMerge": 132561,
+  "forkBlock": 26028495,
+  "mergeGas": [
+    798791,
+    1697153,
+    3528635,
+    7097136
+  ],
+  "warmPerMerge": 92102
+}
