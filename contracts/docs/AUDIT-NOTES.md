@@ -152,6 +152,76 @@ and `AcceleratorExecutorSolvency.t.sol` pins it so it cannot grow unnoticed.
 ~350 positions, and it is the product's headline: participation falls from 80
 whole checks to 0.05 ETH.
 
+### 1b. What the buffer is actually for — measured, 2026-09-21
+
+Backtested over 610 hourly `checkmath_snapshots` rows joined to hourly mainnet
+basefees (2026-08-17 to 2026-09-21), using the measured gas curve above.
+
+**Gas is not what the buffer is protecting against.**
+
+| basefee over 610 hourly samples | gwei |
+|---|---|
+| p50 | 0.09 |
+| p80 | 0.20 |
+| p95 | 0.68 |
+| p99 | 1.96 |
+| max | 5.90 |
+
+At the worst hour in the window a full 54-token composite sweep costs **0.12
+ETH**, and a single-check sweep **0.0013 ETH**. Gas consumes a median of
+**0.20%** of the buffer and at most **3.79%**. Both the flat policy and a
+gas-budgeted one cover 100% of hours.
+
+The earlier analysis in this section reasoned about 45–150 gwei. Those prices
+do not occur in this market, and the conclusions that depended on them — that a
+flat percentage under-protects, that a gas budget is needed — do not apply at
+observed gas. `MAX_REFUND_BPS = 1500` stands because it costs nothing (unspent
+binds first under any percentage buffer) and is cheap insurance against a
+different gas regime, not because it is needed today.
+
+**The buffer is a drift buffer, and drift is a jump, not a slope.**
+
+How far the quote rises inside a funding window, across 719 windows:
+
+| percentile | rise |
+|---|---|
+| p50 | 0.0% |
+| p80 | 2.2% |
+| p90 | 21.6% |
+| p95 | 155.2% |
+
+A bigger buffer barely helps, because the tail is not reachable by any buffer:
+3% covers 84.7% of windows and 30% covers 90.4%. The cause is in §5 — listings
+get sniped and relisted higher — and the cheapest single is where it bites.
+
+**Route volatility, which is the real lever:**
+
+| route | coefficient of variation | range |
+|---|---|---|
+| cheapest single | 133.5% | 5.80 – 69.00 ETH |
+| composite ladder | 5.2% | 13.89 – 18.97 ETH |
+
+The single route wins on price in 81% of hours and is roughly half the cost,
+but it rests on one listing that can vanish. The composite route costs about
+twice as much and barely moves. A pool that targets the cheapest single is
+cheap and fragile; one that targets the ladder is dear and predictable.
+
+**`WINDOW` is the constant that matters most here, and it is immutable:**
+
+| window | p90 rise | windows a 10% buffer covers |
+|---|---|---|
+| 12h | 0.4% | 96.0% |
+| 24h | 2.2% | 94.8% |
+| 48h | 3.1% | 92.3% |
+| **72h** | **21.6%** | **89.7%** |
+| 96h | 155.2% | 86.0% |
+
+Every doubling of the window costs roughly two to three points of funding
+success, because it gives the market more time to move the target. 72 hours is
+a product decision — more time to raise from a cold start, against more
+exposure to the quote running away — and it cannot be revisited after
+deployment.
+
 ### 2. Per-pool ETH isolation
 
 Every pool's ETH sits in one balance. Claims are pull-based, so an earlier
