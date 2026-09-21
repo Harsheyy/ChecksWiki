@@ -69,8 +69,12 @@ describe('funding', () => {
     expect(requiredWei(plan(10n * ETH, 300))).toBe((103n * ETH) / 10n)
   })
 
-  it('sets the minimum deposit at 1% of the target', () => {
-    expect(minDepositWei(plan(10n * ETH, 1000))).toBe(11n * ETH / 100n)
+  it('sets the minimum deposit at a fixed amount, not a share of the target', () => {
+    // The contract cannot see the target — the quote lives off-chain — so the
+    // floor is set once at deploy and is immutable. A target ten times larger
+    // does not move it.
+    expect(minDepositWei()).toBe(50_000_000_000_000_000n) // 0.05 ETH
+    expect(minDepositWei()).toBe(minDepositWei())
   })
 
   it('reads short below the target and funded at or above it', () => {

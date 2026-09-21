@@ -17,13 +17,22 @@ export const BUFFER_BPS_SINGLE = 300
 export const WINDOW_SECONDS = 3 * 86_400 // 72 hours
 
 /**
- * A new holder's first deposit must be at least this share of the live funding
- * target. It floats with the quote, and it applies only to the deposit that
- * opens a position — top-ups have no minimum. The point is to stop dust
- * *positions*, not dust *additions*, and it keeps the holder count near 100 so
- * the distribution loop stays bounded.
+ * A new holder's first deposit must clear this floor. It applies only to the
+ * deposit that OPENS a position — top-ups have no minimum. The point is to stop
+ * dust *positions*, not dust *additions*: every position is an iteration in the
+ * payout loop at execution, so the holder count has to stay bounded.
+ *
+ * ABSOLUTE, not a share of the target. An earlier design floated it at 1% of
+ * the live funding target, but the contract cannot see the target — the quote
+ * lives off-chain and `minDepositWei` is set once at deploy and is `immutable`.
+ * A floating minimum would need an oracle, and an oracle that can raise the
+ * minimum is an oracle that can lock depositors out.
+ *
+ * Must match the value the contract was deployed with, which is the constant in
+ * contracts/script/DeployAcceleratorMainnet.s.sol. In chain mode the real value
+ * is read from the contract and this is only the mock's stand-in.
  */
-export const MIN_DEPOSIT_BPS = 100 // 1%
+export const MIN_DEPOSIT_WEI = 50_000_000_000_000_000n // 0.05 ETH
 
 /**
  * Ceiling on what the pool will reimburse whoever sends the sweep, as a share

@@ -294,11 +294,11 @@ export const store = {
     }
 
     const existing = p.holders.find(h => h.address === account)
-    if (!existing) {
-      const plan = cheapestPlan(state.market)
-      if (plan && weiAmount < minDepositWei(plan)) {
-        throw new Error('Below the minimum for a first deposit')
-      }
+    // Only the deposit that OPENS a position has to clear the floor, and the
+    // floor no longer depends on the plan: it is a fixed amount in the
+    // contract, so there is nothing to price it against.
+    if (!existing && weiAmount < minDepositWei()) {
+      throw new Error('Below the minimum for a first deposit')
     }
 
     const holders = existing

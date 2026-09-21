@@ -16,8 +16,8 @@ const RULES: { title: string; body: string }[] = [
     body: 'That opens a 72-hour window. Deposit any amount of ETH — your share of everything that follows is the share of the pool you put in.',
   },
   {
-    title: 'A first deposit must be at least 1% of the target',
-    body: 'This keeps the depositor list short enough for the payout to iterate over. Top-ups have no minimum, and a rising target never invalidates a position you already hold.',
+    title: 'Opening a position has a minimum',
+    body: 'A fixed amount, set when the contract was deployed and unchangeable afterwards. It keeps the depositor list short enough for the payout to iterate over. Unlike the target it never moves, so it cannot go stale between quoting it and sending it. Top-ups have no minimum, and a rising target never invalidates a position you already hold.',
   },
   {
     title: 'The target moves',

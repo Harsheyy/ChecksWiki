@@ -199,9 +199,10 @@ export function Deposit({ pool }: { pool: Pool }) {
           <span className="deposit-min">
             min <b>{formatEth(minDepositWei, 3)} ETH</b>
             <Tooltip label="About the minimum">
-              A first deposit must be at least 1% of the target, which keeps the depositor list to
-              a size the payout can iterate over. It moves with the quote, so leave headroom — an
-              amount sized against an older quote can be refused. Top-ups have no minimum.
+              Opening a position takes at least this much, which keeps the depositor list to a
+              size the payout can iterate over. It is a fixed amount set when the contract was
+              deployed, so unlike the target it never moves — what clears the minimum today still
+              clears it tomorrow. Top-ups have no minimum.
             </Tooltip>
           </span>
         )}

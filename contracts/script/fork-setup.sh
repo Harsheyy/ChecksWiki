@@ -45,9 +45,37 @@ for a in "${ACCOUNTS[@]}"; do
 done
 
 echo "deploying BlackCheckAccelerator…"
+
+# --legacy, because forge's EIP-1559 estimation asks anvil for fee history,
+# anvil forwards that upstream, and a rate-limited or flaky fork source turns
+# it into "Failed to get EIP-1559 fees". The fork's gas price is fiction
+# anyway.
+#
+# Not piped into grep: that swallowed a failed broadcast once and still printed
+# the address from the SIMULATION, so the setup looked like it had worked and
+# the contract had no code. Failures must be loud here.
 forge script script/DeployAccelerator.s.sol \
-  --rpc-url "$RPC" --broadcast --private-key "$DEPLOYER_KEY" 2>&1 |
-  grep -E "BlackCheckAccelerator:|minDepositWei|currentPoolId"
+  --rpc-url "$RPC" --broadcast --legacy --with-gas-price 1000000000 \
+  --private-key "$DEPLOYER_KEY"
+
+DEPLOYED=$(python3 -c "
+import json
+d = json.load(open('broadcast/DeployAccelerator.s.sol/1/run-latest.json'))
+print(next(t['contractAddress'] for t in d['transactions']
+           if t.get('contractName') == 'BlackCheckAccelerator'))
+")
+
+# Assert rather than announce: a printed address that has no code behind it is
+# worse than an error, because everything downstream quietly reads zeroes.
+if [ "$(cast code "$DEPLOYED" --rpc-url "$RPC")" = "0x" ]; then
+  echo "FAILED: no code at $DEPLOYED — the broadcast did not land." >&2
+  exit 1
+fi
+echo
+echo "BlackCheckAccelerator: $DEPLOYED"
 
 echo
-echo "Set VITE_CHAIN_MODE=1 and VITE_ACCELERATOR_ADDRESS=<address above> in apps/accelerator/.env"
+echo "In apps/accelerator/.env set:"
+echo "  VITE_CHAIN_MODE=1"
+echo "  VITE_ACCELERATOR_ADDRESS=$DEPLOYED"
+echo "  VITE_RPC_URL=$RPC"

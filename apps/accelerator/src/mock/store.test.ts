@@ -50,14 +50,14 @@ describe('activation', () => {
 })
 
 describe('the minimum deposit', () => {
-  it('rejects a first deposit below 1% of the target', () => {
+  it('rejects a first deposit below the floor', () => {
     const id = current().id
-    expect(() => store.deposit(id, minDepositWei(plan()) - 1n)).toThrow(/minimum/i)
+    expect(() => store.deposit(id, minDepositWei() - 1n)).toThrow(/minimum/i)
   })
 
   it('accepts a top-up of any size from an existing holder', () => {
     const id = current().id
-    store.deposit(id, minDepositWei(plan()))
+    store.deposit(id, minDepositWei())
     // The floor stops dust positions, not dust additions.
     expect(() => store.deposit(id, 1n)).not.toThrow()
     expect(current().holders).toHaveLength(1)
@@ -65,11 +65,16 @@ describe('the minimum deposit', () => {
 
   it('does not invalidate a position when the target rises', () => {
     const id = current().id
-    store.deposit(id, minDepositWei(plan()))
+    store.deposit(id, minDepositWei())
     const before = current().holders[0].depositedWei
+    const targetBefore = requiredWei(plan())
 
-    store.nudgePrices(50) // every listing 50% dearer, so the minimum grows
-    expect(minDepositWei(plan())).toBeGreaterThan(before)
+    store.nudgePrices(50) // every listing 50% dearer
+
+    // The target moves. The floor does not — it is immutable in the contract,
+    // so a deposit that cleared it cannot stop clearing it.
+    expect(requiredWei(plan())).toBeGreaterThan(targetBefore)
+    expect(minDepositWei()).toBe(50_000_000_000_000_000n)
 
     // Still a holder, and still able to add below the new minimum.
     expect(current().holders[0].depositedWei).toBe(before)

@@ -1,4 +1,4 @@
-import { FEE_BPS_UNITS, MIN_DEPOSIT_BPS } from './constants'
+import { FEE_BPS_UNITS, MIN_DEPOSIT_WEI } from './constants'
 import type { AcquisitionPlan, FundingStatus, Pool } from './types'
 
 /**
@@ -17,13 +17,17 @@ export function requiredWei(plan: AcquisitionPlan): bigint {
 }
 
 /**
- * The smallest deposit that may *open* a position, as a share of the live
- * target. Floats with the quote, so a first-time deposit sized against an
- * older quote can fail — the UI must quote it with headroom rather than
- * pre-filling the exact figure. Top-ups are exempt; see `store.deposit`.
+ * The smallest deposit that may *open* a position.
+ *
+ * A fixed amount, not a share of the target: the contract sets it once at
+ * deploy and it is `immutable`, because the target lives off-chain and the
+ * contract never learns it. It therefore does not move when the quote moves,
+ * and a first deposit sized against an older quote cannot go stale.
+ *
+ * Top-ups are exempt; see `store.deposit`.
  */
-export function minDepositWei(plan: AcquisitionPlan): bigint {
-  return (requiredWei(plan) * BigInt(MIN_DEPOSIT_BPS)) / 10_000n
+export function minDepositWei(): bigint {
+  return MIN_DEPOSIT_WEI
 }
 
 /**

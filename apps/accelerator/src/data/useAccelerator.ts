@@ -195,7 +195,7 @@ export function useAccelerator() {
     requiredWei: plan ? requiredWei(plan) : null,
     // On chain the floor is whatever the contract was deployed with, not 1% of
     // a quote it cannot see.
-    minDepositWei: onChain ? chain.minDepositWei : plan ? minDepositWei(plan) : null,
+    minDepositWei: onChain ? chain.minDepositWei : minDepositWei(),
     fundingBps: currentPool && plan ? fundingBps(currentPool, plan) : 0,
     windowEndsAt: currentPool ? windowEndsAt(currentPool, WINDOW_SECONDS) : null,
     isExistingHolder:
