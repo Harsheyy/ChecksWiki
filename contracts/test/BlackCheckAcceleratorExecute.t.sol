@@ -3,6 +3,7 @@ pragma solidity ^0.8.20;
 
 import {Test, console} from "forge-std/Test.sol";
 import {BlackCheckAccelerator} from "../src/BlackCheckAccelerator.sol";
+import {IBlackCheckAccelerator} from "../src/interfaces/IBlackCheckAccelerator.sol";
 
 /**
  * The end-to-end test: real OpenSea calldata, real Checks, real Black Check
@@ -193,7 +194,7 @@ contract BlackCheckAcceleratorExecuteTest is Test {
         BlackCheckAccelerator.Pool memory p = acc.getPool(0);
 
         // ── The fills really happened ────────────────────────────────────────
-        assertEq(uint256(p.state), uint256(BlackCheckAccelerator.State.Distributed));
+        assertEq(uint256(p.state), uint256(IBlackCheckAccelerator.State.Distributed));
         assertEq(p.ethSpentWei, FILL_TOTAL, "spend must equal the four listing prices exactly");
 
         // ── The ladder really ran ────────────────────────────────────────────
@@ -223,7 +224,7 @@ contract BlackCheckAcceleratorExecuteTest is Test {
 
         // ── A fresh pool took its place ──────────────────────────────────────
         assertEq(acc.currentPoolId(), 1);
-        assertEq(uint256(acc.getPool(1).state), uint256(BlackCheckAccelerator.State.Inactive));
+        assertEq(uint256(acc.getPool(1).state), uint256(IBlackCheckAccelerator.State.Inactive));
 
         console.log("minted        ", p.blkchkMinted);
         console.log("fee units     ", p.feeUnits);
@@ -276,7 +277,7 @@ contract BlackCheckAcceleratorExecuteTest is Test {
         // assumed — this is that check firing.
         bag[63] = 999_999;
 
-        vm.expectRevert(abi.encodeWithSelector(BlackCheckAccelerator.NotOwned.selector, 999_999));
+        vm.expectRevert(abi.encodeWithSelector(IBlackCheckAccelerator.NotOwned.selector, 999_999));
         acc.execute(calls, values, none, none, bag);
     }
 
@@ -290,7 +291,7 @@ contract BlackCheckAcceleratorExecuteTest is Test {
         uint256[] memory small = new uint256[](4);
         (small[0], small[1], small[2], small[3]) = (T1, T2, T3, T4);
 
-        vm.expectRevert(BlackCheckAccelerator.LadderStalled.selector);
+        vm.expectRevert(IBlackCheckAccelerator.LadderStalled.selector);
         acc.execute(calls, values, none, none, small);
     }
 
@@ -317,7 +318,7 @@ contract BlackCheckAcceleratorExecuteTest is Test {
         uint256[] memory none = new uint256[](0);
 
         vm.expectRevert(
-            abi.encodeWithSelector(BlackCheckAccelerator.Overspend.selector, FILL_TOTAL * 4, 2 ether)
+            abi.encodeWithSelector(IBlackCheckAccelerator.Overspend.selector, FILL_TOTAL * 4, 2 ether)
         );
         acc.execute(calls, values, none, none, bag);
     }
@@ -336,7 +337,7 @@ contract BlackCheckAcceleratorExecuteTest is Test {
         uint256[] memory none = new uint256[](0);
 
         vm.warp(block.timestamp + 3 days + 1);
-        vm.expectRevert(BlackCheckAccelerator.WindowClosed.selector);
+        vm.expectRevert(IBlackCheckAccelerator.WindowClosed.selector);
         acc.execute(calls, values, none, none, bag);
     }
 

@@ -3,6 +3,7 @@ pragma solidity ^0.8.20;
 
 import {Test} from "forge-std/Test.sol";
 import {BlackCheckAccelerator} from "../src/BlackCheckAccelerator.sol";
+import {IBlackCheckAccelerator} from "../src/interfaces/IBlackCheckAccelerator.sol";
 
 /**
  * Lifecycle tests for BlackCheckAccelerator: deposits, the window, expiry and
@@ -60,7 +61,7 @@ contract BlackCheckAcceleratorLifecycleTest is Test {
     // ── Activation ───────────────────────────────────────────────────────────
 
     function test_startsInactiveWithNoClock() public view {
-        assertEq(uint256(acc.getPool(0).state), uint256(BlackCheckAccelerator.State.Inactive));
+        assertEq(uint256(acc.getPool(0).state), uint256(IBlackCheckAccelerator.State.Inactive));
         assertEq(acc.windowEndsAt(0), 0, "an inactive pool has no deadline");
     }
 
@@ -68,7 +69,7 @@ contract BlackCheckAcceleratorLifecycleTest is Test {
         _deposit(alice, 1 ether);
 
         BlackCheckAccelerator.Pool memory p = acc.getPool(0);
-        assertEq(uint256(p.state), uint256(BlackCheckAccelerator.State.Active));
+        assertEq(uint256(p.state), uint256(IBlackCheckAccelerator.State.Active));
         assertEq(p.activatedAt, block.timestamp);
         assertEq(acc.windowEndsAt(0), block.timestamp + 3 days);
     }
@@ -88,7 +89,7 @@ contract BlackCheckAcceleratorLifecycleTest is Test {
     function test_rejectsAFirstDepositBelowTheMinimum() public {
         vm.deal(alice, 1 ether);
         vm.prank(alice);
-        vm.expectRevert(BlackCheckAccelerator.BelowMinimum.selector);
+        vm.expectRevert(IBlackCheckAccelerator.BelowMinimum.selector);
         acc.deposit{value: MIN_DEPOSIT - 1}();
     }
 
@@ -116,7 +117,7 @@ contract BlackCheckAcceleratorLifecycleTest is Test {
 
         vm.deal(bob, 1 ether);
         vm.prank(bob);
-        vm.expectRevert(BlackCheckAccelerator.WindowClosed.selector);
+        vm.expectRevert(IBlackCheckAccelerator.WindowClosed.selector);
         acc.deposit{value: 1 ether}();
     }
 
@@ -124,7 +125,7 @@ contract BlackCheckAcceleratorLifecycleTest is Test {
         _deposit(alice, 1 ether);
 
         vm.prank(carol);
-        vm.expectRevert(BlackCheckAccelerator.WindowStillOpen.selector);
+        vm.expectRevert(IBlackCheckAccelerator.WindowStillOpen.selector);
         acc.expire();
 
         vm.warp(block.timestamp + 3 days + 1);
@@ -133,7 +134,7 @@ contract BlackCheckAcceleratorLifecycleTest is Test {
         vm.prank(carol);
         acc.expire();
 
-        assertEq(uint256(acc.getPool(0).state), uint256(BlackCheckAccelerator.State.Refunding));
+        assertEq(uint256(acc.getPool(0).state), uint256(IBlackCheckAccelerator.State.Refunding));
     }
 
     function test_expiryOpensAFreshPool() public {
@@ -142,9 +143,9 @@ contract BlackCheckAcceleratorLifecycleTest is Test {
         acc.expire();
 
         assertEq(acc.currentPoolId(), 1);
-        assertEq(uint256(acc.getPool(1).state), uint256(BlackCheckAccelerator.State.Inactive));
+        assertEq(uint256(acc.getPool(1).state), uint256(IBlackCheckAccelerator.State.Inactive));
         // And the closed pool stays claimable for its participants.
-        assertEq(uint256(acc.getPool(0).state), uint256(BlackCheckAccelerator.State.Refunding));
+        assertEq(uint256(acc.getPool(0).state), uint256(IBlackCheckAccelerator.State.Refunding));
     }
 
     // ── Refunds ──────────────────────────────────────────────────────────────
@@ -175,7 +176,7 @@ contract BlackCheckAcceleratorLifecycleTest is Test {
         vm.prank(alice);
         acc.claim(0);
         vm.prank(alice);
-        vm.expectRevert(BlackCheckAccelerator.AlreadyClaimed.selector);
+        vm.expectRevert(IBlackCheckAccelerator.AlreadyClaimed.selector);
         acc.claim(0);
     }
 
@@ -185,14 +186,14 @@ contract BlackCheckAcceleratorLifecycleTest is Test {
         acc.expire();
 
         vm.prank(carol);
-        vm.expectRevert(BlackCheckAccelerator.NothingToClaim.selector);
+        vm.expectRevert(IBlackCheckAccelerator.NothingToClaim.selector);
         acc.claim(0);
     }
 
     function test_refusesToPayBeforeAPoolCloses() public {
         _deposit(alice, 1 ether);
         vm.prank(alice);
-        vm.expectRevert(BlackCheckAccelerator.WrongState.selector);
+        vm.expectRevert(IBlackCheckAccelerator.WrongState.selector);
         acc.claim(0);
     }
 
@@ -209,7 +210,7 @@ contract BlackCheckAcceleratorLifecycleTest is Test {
 
     function test_rejectsUnrelatedNfts() public {
         vm.prank(carol);
-        vm.expectRevert(BlackCheckAccelerator.BadTarget.selector);
+        vm.expectRevert(IBlackCheckAccelerator.BadTarget.selector);
         acc.onERC721Received(carol, carol, 1, "");
     }
 }

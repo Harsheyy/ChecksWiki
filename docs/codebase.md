@@ -593,6 +593,13 @@ deposit, `execute()` and `expire()` are both permissionless, and payouts are pul
 with `claim()`. `contracts/docs/AUDIT-NOTES.md` is the handoff document; 22 Foundry
 tests, several against a mainnet fork.
 
+Laid out after VV's Checks: types in `src/interfaces/` (`IBlackCheckAccelerator`
+holds `State`, `Pool`, the events and the errors), stateless mechanics in
+`src/libraries/` (`Ladder`, `SafeUnits`), and behavior alone in the contract. Both
+libraries are `internal`, so they inline and need no deploy-time linking. The
+reasoning that used to sit in header comments now lives in AUDIT-NOTES, and the
+source's `@dev` notes point there by heading.
+
 Four things a reader should know before touching it:
 
 - **One transaction.** Gas was measured before the contract was written: 64 fills

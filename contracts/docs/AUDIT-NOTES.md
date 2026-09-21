@@ -1,8 +1,25 @@
 # BlackCheckAccelerator — notes for the audit
 
 **Status: unaudited, never deployed to a public chain.** Everything below was
-established on a local mainnet fork. The contract is
-`contracts/src/BlackCheckAccelerator.sol`.
+established on a local mainnet fork.
+
+```
+contracts/src/
+  BlackCheckAccelerator.sol        the contract — behavior only
+  interfaces/
+    IBlackCheckAccelerator.sol     State, Pool, events, errors
+    IChecks.sol                    struct layouts copied from the deployed contract
+    IBlkChk.sol
+    ITokenStrategy.sol             carries the sellTargetNFT selector warning
+  libraries/
+    Ladder.sol                     the reading half of the ladder; changes no state
+    SafeUnits.sol                  $BLKCHK transfers, return value checked
+```
+
+Both libraries are `internal` throughout, so they inline at compile time and
+need no deploy-time linking. **This document is where the contract's reasoning
+lives** — the source carries `@dev` notes that point here rather than essays,
+so a claim you cannot find in the code should be findable below.
 
 ## What it does
 
@@ -18,6 +35,29 @@ Inactive ──first deposit──▶ Active (72h) ──execute──▶ Distri
 There is no operator. `deposit` activates, `execute` and `expire` are both
 permissionless, `claim` is pull-based. No participant depends on anyone's
 continued cooperation to recover funds.
+
+## Four ways this departs from the spec
+
+Written against `docs/superpowers/specs/2026-08-17-accelerator-lifecycle-design.md`.
+
+1. **The minimum deposit is absolute, not 1% of the target.** See "The minimum
+   deposit is absolute" below.
+
+2. **Execution is permissionless, not automatic.** The spec says the deposit
+   that crosses the funding threshold triggers the sweep. It cannot: the sweep
+   needs Seaport calldata, which is built off-chain against live listings.
+   `execute` is instead open to anyone and reimburses its caller's gas, so the
+   incentive to call it exists without a privileged role.
+
+3. **The executor's gas is reimbursed from the pool.** Charging ~18M gas to
+   whoever happens to cross the funding line would make depositors stall at 99%
+   forever. The buffer — 10% over quote for a ladder, 3% for a single — exists
+   to cover exactly this, so the cost is socialised across depositors rather
+   than falling on one. The economics are "Executor gas reimbursement" below.
+
+4. **The fee is denominated in `$BLKCHK`, not ETH.** 1% of what was minted, plus
+   truncation dust. No fee is ever charged in ETH, so a refunding pool returns
+   every deposit whole.
 
 ## Five things to look at first
 
@@ -96,7 +136,7 @@ came from an assumption about an external contract, not from its own logic.
 | `sellTargetNFT` declared with two arguments | Every Token Works purchase reverts. The two-arg selector does not exist on the deployed vault; it comes from reading Etherscan's synthetic `payableAmount` field as a parameter. 37 of the 54 tokens in a real bag come from that vault. |
 | `ownerOf` called bare on a burned token | Every sweep reverts on the second rung. Checks' `ownerOf` **reverts** for a burned token rather than returning a non-owner, and the ladder re-reads the bag each rung — where most tokens have already been burned. |
 | Fee dust folded into `feeUnits`, then shares divided by `minted - feeUnits` | Shares and fee stop reconciling to what was minted; a silent shortfall. Pro-rata now divides `distributableUnits`, the nominal net. |
-| Overspend guarded only by arithmetic underflow | See §2. |
+| Overspend guarded only by arithmetic underflow | See "Per-pool ETH isolation". |
 
 ## Gas
 

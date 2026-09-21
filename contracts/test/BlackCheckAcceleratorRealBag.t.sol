@@ -3,6 +3,7 @@ pragma solidity ^0.8.20;
 
 import {Test, console} from "forge-std/Test.sol";
 import {BlackCheckAccelerator} from "../src/BlackCheckAccelerator.sol";
+import {IBlackCheckAccelerator} from "../src/interfaces/IBlackCheckAccelerator.sol";
 
 /**
  * The sweep the pool would actually run today.
@@ -195,7 +196,7 @@ contract BlackCheckAcceleratorRealBagTest is Test {
         BlackCheckAccelerator.Pool memory p = acc.getPool(0);
 
         // ── Both venues really paid ──────────────────────────────────────────
-        assertEq(uint256(p.state), uint256(BlackCheckAccelerator.State.Distributed));
+        assertEq(uint256(p.state), uint256(IBlackCheckAccelerator.State.Distributed));
         assertEq(p.ethSpentWei, expectedSpend, "spend must equal vault prices plus listing prices");
         for (uint256 i; i < twIds.length; i++) {
             // Bought, not gifted: the vault held these a moment ago.
