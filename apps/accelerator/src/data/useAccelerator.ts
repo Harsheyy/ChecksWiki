@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { store } from '../mock/store'
 import { isChainMode } from './chain'
 import { useChainAccelerator } from './useChainAccelerator'
@@ -62,6 +62,35 @@ function useWallClock(enabled: boolean): number {
   return now
 }
 
+/**
+ * Chain time, ticking.
+ *
+ * The countdown has to be measured in the clock the contract uses —
+ * `block.timestamp` — but blocks arrive every twelve seconds at best, so a
+ * countdown that only moves when one lands either jumps in twelve-second steps
+ * or, if nothing is being mined, sits frozen and looks broken.
+ *
+ * So: anchor on the newest block's timestamp, and interpolate with wall time
+ * until the next one re-anchors it.
+ *
+ * The tradeoff is deliberate. If the chain stalls — an idle anvil mines nothing
+ * — this runs ahead of what the contract believes, and the countdown can reach
+ * zero while the window is still open. That costs a reverted `expire()` with a
+ * message saying so. A frozen clock tells the viewer nothing at all, which is
+ * the worse of the two lies.
+ */
+function useChainClock(blockTimestamp: number | null, wallClock: number): number | null {
+  const anchor = useRef<{ chain: number; wall: number } | null>(null)
+
+  if (blockTimestamp !== null && anchor.current?.chain !== blockTimestamp) {
+    anchor.current = { chain: blockTimestamp, wall: Math.floor(Date.now() / 1000) }
+  }
+  if (anchor.current === null) return null
+
+  // wallClock is read so this recomputes once a second.
+  return anchor.current.chain + (wallClock - anchor.current.wall)
+}
+
 /** What the pool will produce, derived from the live plan rather than chosen. */
 export interface PredictedOutput {
   tokenId: number
@@ -93,6 +122,7 @@ export function useAccelerator() {
   const chain = useChainAccelerator()
   const onChain = isChainMode()
   const wallClock = useWallClock(onChain)
+  const chainClock = useChainClock(chain.blockTimestamp, wallClock)
 
   const pools = onChain ? chain.pools : state.pools
   const currentPool = onChain
@@ -184,7 +214,7 @@ export function useAccelerator() {
     // settable, the chain's is block.timestamp — what the contract actually
     // compares against — and the wall clock is only a fallback for the moment
     // before the first block is read.
-    now: onChain ? chain.blockTimestamp ?? wallClock : state.nowSeconds,
+    now: onChain ? chainClock ?? wallClock : state.nowSeconds,
     onChain,
 
     // The live quote and everything derived from it.

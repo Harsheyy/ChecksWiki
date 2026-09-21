@@ -1,5 +1,5 @@
 import { useAccount, useBalance, useSwitchChain } from 'wagmi'
-import { targetChain, isChainMode } from './chain'
+import { targetChain, isChainMode, targetChainId,} from './chain'
 import { describeChainError } from './chainErrors'
 
 /**
@@ -21,20 +21,20 @@ export function useWalletReadiness() {
   const { switchChainAsync, isPending } = useSwitchChain()
   const { data: balance } = useBalance({
     address,
-    chainId: targetChain.id,
+    chainId: targetChainId,
     query: { enabled: onChain && Boolean(address), refetchInterval: 12_000 },
   })
 
   return {
     /** Connected, but the wallet is pointed somewhere the contract is not. */
-    wrongNetwork: onChain && isConnected && chainId !== undefined && chainId !== targetChain.id,
+    wrongNetwork: onChain && isConnected && chainId !== undefined && chainId !== targetChainId,
     expectedChainName: targetChain.name,
     switching: isPending,
     /** null in the mock, and until the first read lands. */
     balanceWei: onChain ? balance?.value ?? null : null,
     async switchNetwork() {
       try {
-        await switchChainAsync({ chainId: targetChain.id })
+        await switchChainAsync({ chainId: targetChainId })
       } catch (e) {
         console.error('switch network failed', e)
         throw new Error(describeChainError(e))

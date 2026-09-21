@@ -119,7 +119,10 @@ export function useChainAccelerator(): ChainAccelerator {
   const onChain = isChainMode() && ACCELERATOR_ADDRESS.length > 0
   const live = { enabled: onChain, refetchInterval: CHAIN_POLL_MS } as const
 
-  const { data: block } = useBlock({ watch: onChain, query: { enabled: onChain } })
+  // refetchInterval, not `watch`: the rest of this file polls the same way, and
+  // `watch` produced no updates at all against an HTTP transport — the
+  // countdown sat frozen between transactions.
+  const { data: block } = useBlock({ query: live })
   const { data: currentPoolId } = useReadContract({
     ...base,
     functionName: 'currentPoolId',

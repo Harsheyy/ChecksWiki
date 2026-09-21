@@ -1,6 +1,7 @@
 import { WagmiAdapter } from '@reown/appkit-adapter-wagmi'
 import { mainnet } from '@reown/appkit/networks'
 import { http } from 'wagmi'
+import { defineChain } from 'viem'
 import type { AppKitNetwork } from '@reown/appkit/networks'
 
 /**
@@ -17,8 +18,39 @@ import type { AppKitNetwork } from '@reown/appkit/networks'
  * when forking it, so nothing else in this file changes — which is the point:
  * the rehearsal runs the same code path the real thing does.
  */
-export const targetChain = mainnet
-export const networks: [AppKitNetwork, ...AppKitNetwork[]] = [mainnet]
+/**
+ * The rehearsal chain, when VITE_RPC_URL points at a local fork.
+ *
+ * Deliberately id 31337 rather than 1, even though anvil reports 1 when
+ * forking mainnet. A fork that calls itself mainnet is a trap: the wallet
+ * picks its OWN RPC for a chain it recognises, so MetaMask talks to real
+ * Ethereum while the app reads the fork, and the two disagree silently. The
+ * visible symptom is a gas estimate the wallet cannot produce, because the
+ * contract does not exist on the chain it is asking. The invisible one is a
+ * transaction signed against mainnet for real money.
+ *
+ * Start anvil with --chain-id 31337 to match. The only thing this costs is
+ * that the rehearsal runs on a different chain id than production; everything
+ * else — the contracts, the listings, the balances — is still mainnet state.
+ */
+const forkRpcUrl = import.meta.env.VITE_RPC_URL as string | undefined
+
+const forkChain = defineChain({
+  id: 31_337,
+  name: 'Mainnet fork',
+  nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+  rpcUrls: { default: { http: [forkRpcUrl ?? 'http://127.0.0.1:8545'] } },
+  testnet: true,
+})
+
+export const targetChain = (forkRpcUrl ? forkChain : mainnet) as AppKitNetwork
+export const networks: [AppKitNetwork, ...AppKitNetwork[]] = [targetChain]
+
+/**
+ * The same chain as a plain number. `AppKitNetwork['id']` is `string | number`
+ * because CAIP ids exist; wagmi's hooks want a number.
+ */
+export const targetChainId: number = forkRpcUrl ? forkChain.id : mainnet.id
 
 export const projectId = import.meta.env.VITE_WALLETCONNECT_PROJECT_ID as string | undefined
 if (!projectId) {
@@ -31,7 +63,7 @@ if (!projectId) {
 }
 
 const rpcUrl =
-  (import.meta.env.VITE_RPC_URL as string | undefined) ||
+  forkRpcUrl ||
   (import.meta.env.VITE_ALCHEMY_API_KEY
     ? `https://eth-mainnet.g.alchemy.com/v2/${import.meta.env.VITE_ALCHEMY_API_KEY}`
     : undefined)
@@ -39,7 +71,7 @@ const rpcUrl =
 export const wagmiAdapter = new WagmiAdapter({
   networks,
   projectId: projectId ?? 'MISSING_PROJECT_ID',
-  transports: { [mainnet.id]: http(rpcUrl) },
+  transports: { [targetChainId]: http(rpcUrl) },
 })
 
 export const wagmiConfig = wagmiAdapter.wagmiConfig
