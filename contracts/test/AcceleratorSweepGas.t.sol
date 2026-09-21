@@ -71,13 +71,18 @@ contract AcceleratorSweepGasTest is Test {
         return this.onERC721Received.selector;
     }
 
+    /// Where the last scan stopped, so four sequential collections in one test
+    /// do not rescan ids already taken or burned.
+    uint256 _cursor = 1;
+
     /// Collects `count` live tier-80 checks (divisorIndex 0) and moves them here.
     function _collect80s(uint256 count) internal returns (uint256[] memory ids) {
         ids = new uint256[](count);
         uint256 found;
         // Checks Originals are token ids in the Editions range. Scanning from 1
         // finds plenty of untouched 80s: most originals were never composited.
-        for (uint256 id = 1; id < 4_000 && found < count; id++) {
+        uint256 id = _cursor;
+        for (; id < 9_000 && found < count; id++) {
             address owner;
             try CHECKS.ownerOf(id) returns (address o) {
                 owner = o;
@@ -99,7 +104,110 @@ contract AcceleratorSweepGasTest is Test {
                 continue;
             }
         }
+        _cursor = id;
         require(found == count, "not enough tier-80 checks found on this fork");
+    }
+
+    /**
+     * Runs the ladder on a fresh bag of `count` tokens and reports what the
+     * merges cost, plus what the first rung cost per merge.
+     *
+     * The first rung is dearer than every rung above it — 32 cold storage
+     * slots on a 64-bag — and the question this answers is whether that is a
+     * property of the RUNG (first one is expensive) or of the TOKENS (a
+     * token's first touch is expensive, whatever size the bag). Only the second
+     * lets you predict a bag size you have not measured.
+     */
+    function _measureLadder(uint256 count)
+        internal
+        returns (uint256 merges, uint256 mergeGas, uint256 firstRungPerMerge)
+    {
+        uint256[] memory live = _collect80s(count);
+        bool first = true;
+
+        while (live.length > 1) {
+            uint256 pairs = live.length / 2;
+            uint256[] memory keeps = new uint256[](pairs);
+            uint256[] memory burns = new uint256[](pairs);
+            for (uint256 i; i < pairs; i++) {
+                uint256 a = live[2 * i];
+                uint256 b = live[2 * i + 1];
+                (keeps[i], burns[i]) = a < b ? (a, b) : (b, a);
+            }
+
+            uint256 before = gasleft();
+            CHECKS.compositeMany(keeps, burns);
+            uint256 used = before - gasleft();
+
+            mergeGas += used;
+            merges += pairs;
+            if (first) {
+                firstRungPerMerge = used / pairs;
+                first = false;
+            }
+
+            live = keeps;
+        }
+    }
+
+    /**
+     * The calibration curve: what a sweep costs at four bag sizes.
+     *
+     * Layer 1 of the buffer test plan. A funding target that budgets gas as an
+     * amount needs to predict the gas for a bag it has never seen, and this is
+     * the ground truth it is fitted against — measured on real mainnet tokens,
+     * not modelled.
+     *
+     * The model under test:
+     *
+     *     mergeGas(N) = (N/2) x COLD + (N/2 - 1) x WARM
+     *
+     * one cold merge per pair on the first rung, everything above it warm.
+     */
+    function test_gas_calibrationCurveAcrossBagSizes() public {
+        uint256[4] memory sizes = [uint256(8), 16, 32, 64];
+        uint256[4] memory measured;
+        uint256[4] memory firstRung;
+
+        for (uint256 i; i < sizes.length; i++) {
+            (uint256 merges, uint256 gas, uint256 perMerge) = _measureLadder(sizes[i]);
+
+            assertEq(merges, sizes[i] - 1, "a bag of N takes N-1 merges");
+            measured[i] = gas;
+            firstRung[i] = perMerge;
+
+            console.log("bag / merges / merge gas", sizes[i], merges, gas);
+            console.log("   first-rung gas per merge", perMerge);
+        }
+
+        // The cold cost belongs to the TOKENS, not to the rung's position: the
+        // first rung of an 8-bag costs about the same per merge as the first
+        // rung of a 64-bag. That is what makes the model extrapolate.
+        for (uint256 i = 1; i < sizes.length; i++) {
+            assertApproxEqRel(
+                firstRung[i], firstRung[0], 0.05e18,
+                "first-rung cost per merge must not depend on bag size"
+            );
+        }
+
+        // Fit from the 64-bag and check it predicts the smaller ones.
+        uint256 cold = firstRung[3];
+        uint256 warm = (measured[3] - (32 * cold)) / 31;
+        console.log("fitted COLD per merge", cold);
+        console.log("fitted WARM per merge", warm);
+
+        for (uint256 i; i < sizes.length; i++) {
+            uint256 n = sizes[i];
+            uint256 predicted = (n / 2) * cold + (n / 2 - 1) * warm;
+            console.log("bag / predicted / measured", n, predicted, measured[i]);
+            assertApproxEqRel(
+                predicted, measured[i], 0.03e18,
+                "the model must predict a measured bag within 3%"
+            );
+        }
+
+        console.log("per-fill gas assumption", ASSUMED_FILL_GAS);
+        console.log("full sweep = 64 x fill + mergeGas(64) =", ASSUMED_FILL_GAS * 64 + measured[3]);
     }
 
     function test_gas_fullSweep_64fills_63merges() public {

@@ -232,6 +232,32 @@ needed. The merges are fixed, so the break-even is ~357k gas per fill against a
 Note the first rung costs ~133k per merge against ~92k for later rungs — 32 cold
 storage slots — so the total is not 63 × a flat rate.
 
+### The merge curve, calibrated
+
+Measured across four bag sizes on real mainnet tokens
+(`AcceleratorSweepGas.t.sol`), because a funding target that budgets gas as an
+amount has to predict a bag it has never seen:
+
+| bag | merges | merge gas | first-rung gas/merge |
+|---|---|---|---|
+| 8 | 7 | 798,791 | 129,647 |
+| 16 | 15 | 1,697,153 | 130,977 |
+| 32 | 31 | 3,528,635 | 131,231 |
+| 64 | 63 | 7,097,136 | 132,561 |
+
+The expensive first rung is a property of the **tokens**, not of the rung's
+position: a token's first touch pays for cold storage whatever size the bag is,
+which is why the per-merge cost barely moves across an eightfold range. That is
+what makes the curve extrapolate.
+
+```
+mergeGas(N) = (N/2) x 132,561  +  (N/2 - 1) x 92,102
+```
+
+Predicts every measured size within 1%, and the test asserts 3%. Add
+`fills x ~170,000` for the buys — conservative, since a basic Seaport order is
+the cheapest order type and a real bag will include dearer ones.
+
 ## What is proven, and what is not
 
 Proven on a mainnet fork:
