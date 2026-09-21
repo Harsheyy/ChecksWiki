@@ -39,3 +39,10 @@ verify_jwt = false
 
 [functions.sync-checkmath]
 verify_jwt = false
+
+# sync-accelerator is called by pg_net from inside the database on the hourly
+# cron (migration 079), same as the sync-* functions above — no Authorization
+# header, so the platform's JWT gate must be off. It uses the service-role key
+# internally and writes only accelerator_pools and accelerator_pool_holders.
+[functions.sync-accelerator]
+verify_jwt = false
