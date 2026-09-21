@@ -136,6 +136,18 @@ block — only to the 72-hour window. Each additional gwei is ~0.018 ETH of
 exposure to an executor who sets `tx.gasprice` at the cap and pockets the
 spread, so 5 costs at most ~0.037 ETH more than 3 in that scenario.
 
+**`REFUND_OVERHEAD` is too small, and known to be.** `gasStart` is taken inside
+`execute`, so the refund cannot see the intrinsic 21,000, the calldata, or the
+dispatch. `REFUND_OVERHEAD = 40,000` exists to offset that; measured on a fork
+the uncovered gap is **~60,100 gas**, and that measurement excludes the
+intrinsic and calldata a real transaction also pays, because forge charges
+neither. So the true shortfall is larger.
+
+At 45 gwei, 60k gas is ~0.0027 ETH. Left as it is rather than raised, because
+it is a rounding error against a sweep costing ~0.8 ETH and the constant cannot
+be changed after deployment — but it is a standing small tax on whoever sweeps,
+and `AcceleratorExecutorSolvency.t.sol` pins it so it cannot grow unnoticed.
+
 `minDepositWei` stays **0.05 ETH**, set at deploy. It bounds a 17.5 ETH pool at
 ~350 positions, and it is the product's headline: participation falls from 80
 whole checks to 0.05 ETH.
