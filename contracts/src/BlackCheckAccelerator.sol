@@ -65,11 +65,22 @@ contract BlackCheckAccelerator is IBlackCheckAccelerator, ReentrancyGuard {
 
     /// @notice Priority fee the pool will pay the executor above base fee.
     /// @dev    Caps the obvious attack: call `execute` with an enormous
-    ///         `tx.gasprice` and drain the surplus. See AUDIT-NOTES, "Executor gas reimbursement".
-    uint256 public constant MAX_PRIORITY_FEE = 3 gwei;
+    ///         `tx.gasprice` and drain the surplus. Five rather than three
+    ///         because the sweep is ~18.2M gas — over half a block, and large
+    ///         enough that a builder may pass it over at a thin bid. It is not
+    ///         time-critical to any particular block, only to the window, so it
+    ///         does not need to bid harder than that. See AUDIT-NOTES,
+    ///         "Executor gas reimbursement".
+    uint256 public constant MAX_PRIORITY_FEE = 5 gwei;
 
     /// @notice Ceiling on the executor's refund, as a share of what was raised.
-    uint256 public constant MAX_REFUND_BPS = 500; // 5%
+    /// @dev    The buffer a pool raises over its quote — 10% on a composite —
+    ///         is ~909 bps of the raise, and the refund can never exceed what
+    ///         is unspent, so a ceiling above that is inert. 900 is therefore
+    ///         the practical maximum, chosen because the buffer exists to cover
+    ///         composition gas in the first place: a sweep that does not happen
+    ///         costs depositors the whole opportunity, not just the surplus.
+    uint256 public constant MAX_REFUND_BPS = 900; // 9%
 
     /// @dev `divisorIndex` of a single check. Above 5 Checks refuses to
     ///      composite, which is what terminates the ladder.

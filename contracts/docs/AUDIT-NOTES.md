@@ -72,7 +72,7 @@ Written against `docs/superpowers/specs/2026-08-17-accelerator-lifecycle-design.
 ### 1. Executor gas reimbursement — the economics, not the code
 
 `execute` repays its caller's gas out of pool funds, bounded three ways:
-`block.basefee + 3 gwei`, 5% of the raise, and whatever is actually unspent.
+`block.basefee + 5 gwei`, 9% of the raise, and whatever is actually unspent.
 
 A deep sweep measured **18.2M gas**. At 30 gwei that is ~0.55 ETH. If the
 priority cap is too tight during congestion, sending the sweep costs the
@@ -80,8 +80,37 @@ executor money and nobody sends it — the pool sits funded and unswept until th
 window expires and everyone is refunded. Too generous and a griefing executor
 drains the surplus depositors were promised.
 
-The right number is a product decision that has not been made. `MAX_PRIORITY_FEE`
-and `MAX_REFUND_BPS` are the knobs.
+**Decided 2026-09-21: `MAX_PRIORITY_FEE = 5 gwei`, `MAX_REFUND_BPS = 900`.**
+
+`MAX_REFUND_BPS` is at its practical ceiling. A composite pool raises its quote
+plus a 10% buffer, so what is unspent after the fills is ~909 bps of the raise —
+and the refund is capped at the unspent amount regardless. Anything above ~909
+is inert. 900 was chosen rather than something lower because the buffer exists
+to cover composition gas in the first place, and a sweep that never happens
+costs depositors the entire opportunity rather than merely some surplus.
+
+Break-even, using the measured 18,221,795 gas plus 40,000 `REFUND_OVERHEAD`
+against a 17.5 ETH raise:
+
+| `MAX_REFUND_BPS` | cap | executor whole below |
+|---|---|---|
+| 500 | 0.875 ETH | ~48 gwei |
+| 750 | 1.312 ETH | ~72 gwei |
+| **900** | **1.575 ETH** | **~87 gwei** |
+
+Above ~87 gwei of effective gas price the executor is out of pocket and may
+simply not call `execute`. Accepted: a pool funded during sustained congestion
+may sit unswept until its window expires, and refund everyone in full.
+
+`MAX_PRIORITY_FEE` went to 5 because the sweep is over half a block and may be
+passed over at a thin bid, while not being time-critical to any particular
+block — only to the 72-hour window. Each additional gwei is ~0.018 ETH of
+exposure to an executor who sets `tx.gasprice` at the cap and pockets the
+spread, so 5 costs at most ~0.037 ETH more than 3 in that scenario.
+
+`minDepositWei` stays **0.05 ETH**, set at deploy. It bounds a 17.5 ETH pool at
+~350 positions, and it is the product's headline: participation falls from 80
+whole checks to 0.05 ETH.
 
 ### 2. Per-pool ETH isolation
 
