@@ -217,10 +217,14 @@ cheap and fragile; one that targets the ladder is dear and predictable.
 | 96h | 155.2% | 86.0% |
 
 Every doubling of the window costs roughly two to three points of funding
-success, because it gives the market more time to move the target. 72 hours is
-a product decision — more time to raise from a cold start, against more
-exposure to the quote running away — and it cannot be revisited after
-deployment.
+success, because it gives the market more time to move the target.
+
+**Decided 2026-09-21: `WINDOW` stays 3 days.** Taken deliberately with the
+numbers above in hand, not inherited as a default. The reasoning that wins is
+the cold start: the first pools have no depositor base and must raise 7–17 ETH
+from nothing, and 24 hours is not long enough to do that by word of mouth. The
+~6 points of funding success given up against a 24-hour window is the price of
+being able to fund at all. It cannot be revisited after deployment.
 
 ### 1c. The backtest measured a transient, not the steady state
 
