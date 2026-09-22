@@ -23,16 +23,11 @@ export function MockBar() {
   const { plan } = useAccelerator()
   const [confirming, setConfirming] = useState(false)
 
-  if (isChainMode()) {
-    return (
-      <div className="mockbar">
-        <span className="mockbar-tag">Chain</span>
-        <span className="note">
-          reading the accelerator contract on Ethereum — this is real money
-        </span>
-      </div>
-    )
-  }
+  // Nothing at all in chain mode. This component's whole reason to exist is
+  // driving the mock; on Ethereum there is no mock to drive, and a banner
+  // announcing which mode you are in is only worth the space when one of the
+  // modes is pretend.
+  if (isChainMode()) return null
 
   return (
     <div className="mockbar">
