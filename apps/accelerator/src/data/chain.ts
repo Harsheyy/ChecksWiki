@@ -82,6 +82,17 @@ export function isChainMode(): boolean {
 export const ACCELERATOR_ADDRESS = (import.meta.env.VITE_ACCELERATOR_ADDRESS ?? '') as `0x${string}`
 
 /**
+ * Where to read the contract.
+ *
+ * Built from the configured address rather than written out, so it cannot end
+ * up pointing at a contract the app is not talking to — which is the only way
+ * a "verify this yourself" link can be worse than no link at all.
+ */
+export const contractExplorerUrl: string | null = ACCELERATOR_ADDRESS
+  ? `https://evm.now/address/${ACCELERATOR_ADDRESS.toLowerCase()}/code`
+  : null
+
+/**
  * Only what the app actually calls. A hand-written slice rather than the full
  * artifact, so a change to the contract that this app depends on shows up as a
  * type error here rather than as a runtime revert.

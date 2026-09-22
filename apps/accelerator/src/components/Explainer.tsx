@@ -1,3 +1,5 @@
+import { contractExplorerUrl } from '../data/chain'
+
 /**
  * The rules.
  *
@@ -56,6 +58,14 @@ export function Explainer() {
       <p className="rules-foot">
         $BLKCHK has a hard maximum supply, and 64 single checks exhaust it. This is a finite thing.
       </p>
+      {contractExplorerUrl && (
+        <p className="rules-foot">
+          Every rule above is enforced by the contract, not by us.{' '}
+          <a href={contractExplorerUrl} target="_blank" rel="noreferrer">
+            Read it yourself ›
+          </a>
+        </p>
+      )}
     </section>
   )
 }

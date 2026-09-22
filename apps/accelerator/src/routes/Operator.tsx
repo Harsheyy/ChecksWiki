@@ -1,7 +1,13 @@
 import { Link } from 'react-router'
 import { useAccelerator } from '../data/useAccelerator'
 import { formatCountdown, formatEth, formatUnits } from '../data/format'
-import { ACCELERATOR_ADDRESS, targetChain, isChainMode, targetChainId,} from '../data/chain'
+import {
+  ACCELERATOR_ADDRESS,
+  contractExplorerUrl,
+  targetChain,
+  isChainMode,
+  targetChainId,
+} from '../data/chain'
 import { useWalletReadiness } from '../data/useWallet'
 import { store } from '../mock/store'
 import { breakEvenGasPriceWei, sweepCostWei, sweepGas } from '../data/gas'
@@ -50,7 +56,15 @@ export function Operator() {
           </div>
           <div className="row">
             <dt>Contract</dt>
-            <dd>{onChain ? ACCELERATOR_ADDRESS : 'none — nothing here is on a chain'}</dd>
+            <dd>
+              {onChain && contractExplorerUrl ? (
+                <a href={contractExplorerUrl} target="_blank" rel="noreferrer">
+                  {ACCELERATOR_ADDRESS}
+                </a>
+              ) : (
+                'none — nothing here is on a chain'
+              )}
+            </dd>
           </div>
           <div className="row">
             <dt>Network</dt>
