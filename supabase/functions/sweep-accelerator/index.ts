@@ -38,6 +38,7 @@ import {
   planFromSnapshot,
   STATUS,
   estimateSweepGas,
+  EXPIRE_GAS,
   TOKEN_STRATEGY,
   tokenStrategyAbi,
   type Snapshot,
@@ -102,11 +103,44 @@ Deno.serve(async () => {
     }
 
     const block = await rpc.getBlock()
+
+    // ── A dead pool blocks everyone's money until someone expires it ────────
+    //
+    // `claim` requires the pool to be Distributed or Refunding, so while a pool
+    // sits Active with its window elapsed, NOT ONE depositor can withdraw
+    // anything. Until `expire` lands their ETH is simply stuck, and the first
+    // depositor who notices pays the gas to unblock everybody else.
+    //
+    // An earlier version of this function skipped expiring, on the grounds that
+    // a bot racing to expire pools it failed to sweep looked bad for no
+    // benefit. The benefit is the difference between locked funds and unlocked
+    // funds, which is not nothing — so it expires them.
     if (pool.activatedAt !== 0n && block.timestamp > pool.activatedAt + 259_200n) {
-      // The window has closed. Expiring is permissionless and cheap, but it is
-      // deliberately left alone: anyone can call it, and a bot racing to expire
-      // pools it failed to sweep is a bad look for no benefit.
-      return json({ skipped: 'window_closed', poolId })
+      const basefeeNow = block.baseFeePerGas ?? 0n
+      const needed = (EXPIRE_GAS * (basefeeNow + 2_000_000_000n) * GAS_SAFETY_BPS) / 10_000n
+      const balance = await rpc.getBalance({ address: account.address })
+      if (balance < needed) {
+        return json({ skipped: 'underfunded_for_expire', poolId, neededWei: needed, balanceWei: balance })
+      }
+
+      try {
+        // Simulated first, like the sweep. The likely reason this reverts is
+        // that someone else expired it between our read and our send, which is
+        // a fine outcome and not an error.
+        await rpc.simulateContract({ ...base, functionName: 'expire', account })
+      } catch (e) {
+        return json({ skipped: 'expire_unavailable', poolId, detail: String(e).slice(0, 300) })
+      }
+
+      const hash = await wallet.writeContract({ ...base, functionName: 'expire' })
+      const receipt = await rpc.waitForTransactionReceipt({ hash })
+      return json({
+        expired: receipt.status === 'success',
+        poolId,
+        hash,
+        gasUsed: receipt.gasUsed,
+        note: 'depositors can now claim; each must claim their own position',
+      })
     }
 
     // ── Has it reached its target? ──────────────────────────────────────────

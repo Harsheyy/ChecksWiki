@@ -16,6 +16,7 @@ export const acceleratorAbi = parseAbi([
   'function claimed(uint256 poolId, address who) view returns (bool)',
   'function windowEndsAt(uint256 poolId) view returns (uint256)',
   'function execute(bytes[] seaportCalls, uint256[] seaportValues, uint256[] tokenWorksIds, uint256[] tokenWorksPrices, uint256[] tokenIds)',
+  'function expire()',
   // The custom errors, so a failed simulation says WHY. An unattended bot's
   // logs are the only window into why a funded pool is not being swept, and
   // "0x3f9a3b48" is not an explanation. CallFailed(0) is.
@@ -127,6 +128,13 @@ const COLD_TOUCH_GAS = 11_498n
 const MERGE_BASE_GAS = 100_973n
 /** Mixed-tier bags run ~7% over the fitted curve; 10% covers it. */
 const MIXED_TIER_MARGIN_BPS = 1000n
+
+/**
+ * `expire` is a storage write, an event and opening the next pool. Held as a
+ * generous constant rather than estimated: it is small either way, and the
+ * point of the figure is only to check the wallet can cover it.
+ */
+export const EXPIRE_GAS = 100_000n
 
 export function estimateSweepGas(tokens: number, fills: number): bigint {
   const merges = tokens > 1 ? BigInt(tokens) * COLD_TOUCH_GAS + BigInt(tokens - 1) * MERGE_BASE_GAS : 0n
