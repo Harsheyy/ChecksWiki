@@ -32,6 +32,25 @@ export const COLD_TOUCH_GAS = 11_498n
 export const MERGE_BASE_GAS = 100_973n
 
 /**
+ * What `execute` costs before it buys anything.
+ *
+ * Verifying ownership of every token, minting, measuring the balance delta,
+ * the pro-rata loop over holders, settling the pool, reimbursing the caller and
+ * opening the next pool. None of it scales with the size of the bag.
+ *
+ * MEASURED, and measured because the model was wrong without it: a real
+ * single-route sweep on a fork — one fill, no merges — used 917,435 gas where
+ * fills-and-merges alone predicted 170,000. On a 64-token bag that constant is
+ * noise; on a one-token bag it is most of the bill, and omitting it told an
+ * executor a sweep was affordable at five times the gas price it really was.
+ *
+ * Fitted as the residual of that sweep, so it absorbs whatever the single fill
+ * cost above FILL_GAS. That makes it conservative for cheap orders and about
+ * right for dear ones.
+ */
+export const BASE_SWEEP_GAS = 747_435n
+
+/**
  * One Seaport fill. Deliberately conservative: taken from a basic order, which
  * is the cheapest order type Seaport has, and a real bag will include dearer
  * ones. Vault buys are cheaper and are counted at the same rate rather than
@@ -57,9 +76,9 @@ export function mergeGas(tokens: number): bigint {
   return BigInt(tokens) * COLD_TOUCH_GAS + BigInt(tokens - 1) * MERGE_BASE_GAS
 }
 
-/** Gas for the whole sweep: buy every token, then merge them down to one. */
+/** Gas for the whole sweep: the fixed cost, plus every buy, plus every merge. */
 export function sweepGas(tokens: number, fills: number): bigint {
-  return BigInt(fills) * FILL_GAS + mergeGas(tokens)
+  return BASE_SWEEP_GAS + BigInt(fills) * FILL_GAS + mergeGas(tokens)
 }
 
 /**

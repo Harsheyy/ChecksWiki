@@ -134,8 +134,12 @@ export function Operator() {
               <dd>{sweepGas(plan.items.length, plan.items.length).toLocaleString()}</dd>
             </div>
             <div className="row">
+              {/* Six decimals: at sub-gwei basefees a sweep costs a fraction of
+                * a milli-ETH, and three decimals renders every sweep as 0.000. */}
               <dt>Cost at 1 gwei</dt>
-              <dd>{formatEth(sweepCostWei(plan.items.length, plan.items.length, 1_000_000_000n))} ETH</dd>
+              <dd>
+                {formatEth(sweepCostWei(plan.items.length, plan.items.length, 1_000_000_000n), 6)} ETH
+              </dd>
             </div>
             <div className="row">
               <dt>Break-even gas price</dt>

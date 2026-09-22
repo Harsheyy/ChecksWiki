@@ -1,7 +1,6 @@
 import { WagmiAdapter } from '@reown/appkit-adapter-wagmi'
 import { mainnet } from '@reown/appkit/networks'
 import { http } from 'wagmi'
-import { defineChain } from 'viem'
 import type { AppKitNetwork } from '@reown/appkit/networks'
 
 /**
@@ -19,38 +18,33 @@ import type { AppKitNetwork } from '@reown/appkit/networks'
  * the rehearsal runs the same code path the real thing does.
  */
 /**
- * The rehearsal chain, when VITE_RPC_URL points at a local fork.
+ * Always chain 1, including against a local fork.
  *
- * Deliberately id 31337 rather than 1, even though anvil reports 1 when
- * forking mainnet. A fork that calls itself mainnet is a trap: the wallet
- * picks its OWN RPC for a chain it recognises, so MetaMask talks to real
- * Ethereum while the app reads the fork, and the two disagree silently. The
- * visible symptom is a gas estimate the wallet cannot produce, because the
- * contract does not exist on the chain it is asking. The invisible one is a
- * transaction signed against mainnet for real money.
+ * A fork MUST report mainnet's chain id, and it is not a convenience. Seaport's
+ * EIP-712 domain separator includes the chain id and is recomputed whenever
+ * `block.chainid` differs from the one it was deployed against. Real listings
+ * are signed for chain 1, so on a fork calling itself 31337 every signature
+ * recovers to the wrong address and fills revert with `InvalidSigner()` — the
+ * entire OpenSea half of a sweep stops working. That was tried, and this
+ * comment is the result.
  *
- * Start anvil with --chain-id 31337 to match. The only thing this costs is
- * that the rehearsal runs on a different chain id than production; everything
- * else — the contracts, the listings, the balances — is still mainnet state.
+ * The cost is a genuine hazard, and it is the wallet's to manage rather than
+ * this file's: because the chain id says "Ethereum", a wallet will reach for
+ * its OWN mainnet RPC unless told otherwise, and then it signs against real
+ * mainnet while this app reads the fork. Point the wallet's Ethereum RPC at the
+ * fork for the duration — ideally in a browser profile you do not use for
+ * anything real — and put it back afterwards.
  */
 const forkRpcUrl = import.meta.env.VITE_RPC_URL as string | undefined
 
-const forkChain = defineChain({
-  id: 31_337,
-  name: 'Mainnet fork',
-  nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-  rpcUrls: { default: { http: [forkRpcUrl ?? 'http://127.0.0.1:8545'] } },
-  testnet: true,
-})
-
-export const targetChain = (forkRpcUrl ? forkChain : mainnet) as AppKitNetwork
+export const targetChain = mainnet as AppKitNetwork
 export const networks: [AppKitNetwork, ...AppKitNetwork[]] = [targetChain]
 
 /**
  * The same chain as a plain number. `AppKitNetwork['id']` is `string | number`
  * because CAIP ids exist; wagmi's hooks want a number.
  */
-export const targetChainId: number = forkRpcUrl ? forkChain.id : mainnet.id
+export const targetChainId: number = mainnet.id
 
 export const projectId = import.meta.env.VITE_WALLETCONNECT_PROJECT_ID as string | undefined
 if (!projectId) {

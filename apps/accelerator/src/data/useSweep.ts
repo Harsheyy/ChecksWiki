@@ -71,12 +71,28 @@ export function useSweep(sourceByTokenId: Map<number, 'opensea' | 'tokenworks'>)
             { body: { tokenIds: openSeaIds.map(String), fulfiller: ACCELERATOR_ADDRESS } },
           )
           if (fnError || !data || data.error) {
+            // supabase-js leaves `data` null on a non-2xx and reports only
+            // "Edge Function returned a non-2xx status code", which hides the
+            // function's own explanation — a 403 fulfiller_not_allowed looked
+            // identical to a sold-out listing. The body is on the error's
+            // Response; read it.
+            let body: FulfillmentResponse | null = data ?? null
+            if (!body && fnError && 'context' in fnError) {
+              try {
+                body = await (fnError as { context: Response }).context.json()
+              } catch {
+                // Not JSON. Fall through to the generic message below.
+              }
+            }
+
             // "not_listed" is the ordinary case rather than a failure of ours:
             // a listing sold between the quote and the sweep.
             const detail =
-              data?.error === 'not_listed'
-                ? `listings gone: ${(data.tokenIds ?? []).join(', ')}`
-                : data?.error ?? fnError?.message ?? 'fulfillment failed'
+              body?.error === 'not_listed'
+                ? `listings gone: ${(body.tokenIds ?? []).join(', ')}`
+                : body?.error === 'fulfiller_not_allowed'
+                  ? 'this pool is not on the fulfilment allowlist'
+                  : body?.error ?? fnError?.message ?? 'fulfillment failed'
             throw new Error(detail)
           }
           calls = data.calls

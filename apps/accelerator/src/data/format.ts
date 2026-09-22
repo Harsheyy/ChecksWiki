@@ -36,16 +36,20 @@ export function formatAddress(address: string, ens: string | null): string {
 /** Seconds remaining → "2d 04:11" / "04:11" / "0:09" / "closed". */
 export function formatCountdown(seconds: number): string {
   if (seconds <= 0) return 'closed'
+
   const d = Math.floor(seconds / 86_400)
   const h = Math.floor((seconds % 86_400) / 3600)
   const m = Math.floor((seconds % 3600) / 60)
-  const hh = String(h).padStart(2, '0')
-  const mm = String(m).padStart(2, '0')
-  // Under a minute the clock counts seconds. A window measured in days reads
-  // as days, but the last seconds of one are the part worth watching, and
-  // "00:00" for ten seconds left says the pool has already closed.
-  if (seconds < 60) return `0:${String(seconds).padStart(2, '0')}`
-  return d > 0 ? `${d}d ${hh}:${mm}` : `${hh}:${mm}`
+  const s = seconds % 60
+
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const clock = `${pad(h)}:${pad(m)}:${pad(s)}`
+
+  // Seconds are shown at every scale, including a window measured in days.
+  // Without them the text changes once a minute, which reads as a stopped
+  // clock rather than a slow one — and a countdown that looks stopped makes
+  // people doubt everything else on the page.
+  return d > 0 ? `${d}d ${clock}` : clock
 }
 
 export function formatDate(unixSeconds: number): string {

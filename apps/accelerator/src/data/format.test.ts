@@ -56,11 +56,20 @@ describe('formatAddress', () => {
 })
 
 describe('formatCountdown', () => {
-  it('renders days, hours and minutes', () => {
-    expect(formatCountdown(2 * 86_400 + 4 * 3600 + 11 * 60)).toBe('2d 04:11')
+  it('renders days, hours, minutes and seconds', () => {
+    expect(formatCountdown(2 * 86_400 + 4 * 3600 + 11 * 60 + 9)).toBe('2d 04:11:09')
   })
   it('drops the day segment under 24 hours', () => {
-    expect(formatCountdown(4 * 3600 + 11 * 60)).toBe('04:11')
+    expect(formatCountdown(4 * 3600 + 11 * 60 + 9)).toBe('04:11:09')
+  })
+  it('keeps seconds at every scale, so the clock visibly moves', () => {
+    // A minute-resolution countdown on a 72-hour window changes once every
+    // sixty seconds, which is indistinguishable from a broken one.
+    expect(formatCountdown(3 * 86_400)).toBe('3d 00:00:00')
+    expect(formatCountdown(3 * 86_400 - 1)).toBe('2d 23:59:59')
+  })
+  it('counts the last seconds down', () => {
+    expect(formatCountdown(9)).toBe('00:00:09')
   })
   it('reports a passed deadline', () => {
     expect(formatCountdown(-1)).toBe('closed')
