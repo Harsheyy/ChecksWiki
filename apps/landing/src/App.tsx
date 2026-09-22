@@ -40,10 +40,11 @@ const TOOLS: Tool[] = [
   {
     id: 'accelerator',
     name: 'Black Check Accelerator',
-    description: 'Fast-track the path from singles to the Black Check.',
-    href: null,
-    label: 'SOON',
-    status: 'coming-soon',
+    description:
+      'Pool ETH with anyone to buy and compose a single check. Join from 0.05 ETH instead of owning eighty.',
+    href: 'https://blkchk.checks.wiki',
+    label: 'blkchk ›',
+    status: 'live',
   },
 ]
 
