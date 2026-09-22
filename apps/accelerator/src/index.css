@@ -812,7 +812,7 @@
 
 /* ─── How this works: scenes ─────────────────────────────────────────────── */
 
-/* Four SVG scenes, drawn from the live pool. One plays at a time (Explainer's
+/* Four SVG scenes, drawn from one fixed example. One plays at a time (Explainer's
  * useSpotlight adds .is-playing and remounts it, so it starts from zero).
  *
  * Every animated mark has a resting frame in its base rule, and every
@@ -879,13 +879,6 @@
 }
 @keyframes scene-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 
-.scene-fact {
-  font-size: 0.68rem;
-  color: var(--text-dim);
-  font-variant-numeric: tabular-nums;
-  margin: 0.55rem 0 0.4rem;
-  min-height: 1em;
-}
 .scene-step {
   display: flex;
   align-items: center;
@@ -913,12 +906,12 @@
 .sc-card { fill: #000; stroke: var(--border); }
 .sc-track { fill: var(--surface-raised); stroke: var(--border); }
 /* Anything scaled or nudged in place pivots on its own centre. */
-.sc-pool-fill, .sc-buy-fill, .sc-ghost, .sc-bought, .sc-input, .sc-merged, .sc-single, .sc-black {
+.sc-pool-fill, .sc-buy-fill, .sc-bought, .sc-input, .sc-merged, .sc-black {
   transform-box: fill-box;
 }
 
-/* 01 Pool: drops fall, the check fills to this pool's level, the ring shows
- * what is left of the window. */
+/* 01 Pool: drops fall, the check fills, the ring shows what is left of the
+ * window. */
 .sc-ring { fill: none; stroke: var(--border); stroke-width: 1.5; }
 .sc-ring-run { fill: none; stroke: var(--text-dim); stroke-width: 1.5; stroke-dashoffset: var(--ring-off); }
 .sc-pool-fill { transform-origin: 50% 100%; transform: scaleY(var(--level)); }
@@ -942,25 +935,18 @@
   75%, 100% { opacity: 0; transform: translateY(46px); }
 }
 
-/* 02 Buy: raised climbs to this pool's level while the target wanders, the
- * unfunded gap fills in as a ghost, and the check it will produce is bought. */
+/* 02 Buy: raised climbs while the target wanders, meets it once the target
+ * settles, and the check is bought. */
 .sc-buy-fill { transform-origin: 0 50%; transform: scaleX(var(--raised-w)); }
-.sc-ghost { fill: var(--accent); opacity: 0.25; transform-origin: 0 50%; }
 .sc-target line { stroke: var(--text); stroke-width: 1.5; }
 .sc-bought { transform-origin: 50% 50%; }
 
 .is-playing .sc-buy-fill { animation: sc-buy-fill var(--beat) ease-in-out both; }
-.is-playing .sc-ghost { animation: sc-ghost var(--beat) ease-in-out both; }
 .is-playing .sc-target { animation: sc-target var(--beat) ease-in-out both; }
 .is-playing .sc-bought { animation: sc-bought var(--beat) var(--ease-out) both; }
 @keyframes sc-buy-fill {
   0% { transform: scaleX(0); }
-  45%, 100% { transform: scaleX(var(--raised-w)); }
-}
-@keyframes sc-ghost {
-  0%, 45% { transform: scaleX(0); opacity: 0; }
-  50% { opacity: 0.25; }
-  70%, 100% { transform: scaleX(1); opacity: 0.25; }
+  65%, 100% { transform: scaleX(var(--raised-w)); }
 }
 @keyframes sc-target {
   0% { transform: translateX(-14px); }
@@ -973,18 +959,13 @@
   85%, 100% { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-/* 03 Merge: this plan's bag converges on the check it produces. At rest it
- * shows the bag — the "many" is the point; the "one" is what plays. A single
- * bought outright has no bag and simply arrives. */
+/* 03 Merge: the bag converges on the check it produces. At rest it shows the
+ * bag — the "many" is the point; the "one" is what plays. */
 .sc-input { transform-origin: 50% 50%; }
 .sc-merged { opacity: 0; transform-origin: 50% 50%; }
-.sc-single { transform-origin: 50% 50%; }
-.sc-inputs-more { transition: opacity 0.3s; }
 
 .is-playing .sc-input { animation: sc-converge var(--beat) cubic-bezier(0.6, 0, 0.4, 1) both; }
 .is-playing .sc-merged { animation: sc-merged var(--beat) var(--ease-out) both; }
-.is-playing .sc-single { animation: sc-single var(--beat) var(--ease-out) both; }
-.is-playing .sc-inputs-more { animation: sc-fade-out var(--beat) linear both; }
 @keyframes sc-converge {
   0%, 15% { opacity: 1; transform: translate(0, 0) scale(1); }
   55%, 100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.4); }
@@ -993,14 +974,9 @@
   0%, 50% { opacity: 0; transform: scale(0.4); }
   68%, 100% { opacity: 1; transform: scale(1); }
 }
-@keyframes sc-single {
-  0% { opacity: 0; transform: scale(0.6); }
-  30%, 100% { opacity: 1; transform: scale(1); }
-}
-@keyframes sc-fade-out { 0%, 15% { opacity: 1; } 40%, 100% { opacity: 0; } }
 
-/* 04 Claim: the single drops into Black Check, and $BLKCHK splits by each
- * depositor's real share. Yours is the bright one. */
+/* 04 Claim: the single drops into Black Check, and $BLKCHK splits by share.
+ * Yours is the bright one. */
 .sc-black-glyph { fill: #000; stroke: var(--border-strong); stroke-width: 0.5; }
 .sc-drop-in { opacity: 0; }
 .sc-black { transform-origin: 50% 50%; }

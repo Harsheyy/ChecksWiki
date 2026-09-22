@@ -1,20 +1,15 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 import { ACCELERATOR_ADDRESS, contractExplorerUrl } from '../data/chain'
 import { CHECKS_PATH } from '../checksPath'
-import { useAccelerator } from '../data/useAccelerator'
-import { useCheckColor, usePredictedCheck } from '../data/usePredictedCheck'
-import { WINDOW_SECONDS } from '../data/constants'
-import { formatEth, formatUnits } from '../data/format'
 
 /**
  * How this works.
  *
  * Four scenes carry the mechanism — pool, buy, merge, claim — so the page can
- * be understood without reading. They are drawn from the live pool, not a
- * made-up example: the fill is this pool's funding, the merge is this plan's
- * bag collapsing into the check it will actually produce, and the split is
- * these depositors' real shares. With no live pool they fall back to a
- * generic example.
+ * be understood without reading. They draw one fixed example rather than the
+ * live pool, deliberately: the pool card above already reports the live
+ * numbers, and an explainer fed live data goes wrong at the edges (an empty
+ * pool had it splitting $BLKCHK among depositors who did not exist).
  *
  * They play one at a time, in order, while the section is on screen: all four
  * moving at once asked the reader to watch four things and follow none.
@@ -58,84 +53,29 @@ const RULES: { title: string; body: string }[] = [
   },
 ]
 
-/* Colours from Source/EightyColors.sol, for the fallback example, so even the
- * made-up checks are ones the contract could render. */
+
+/* Colours from Source/EightyColors.sol, so the checks drawn here are ones the
+ * contract could actually render. */
 const PALETTE = ['#E84AA9', '#F2A93C', '#5FCD8C', '#4576D0', '#FF7F8E', '#F9DA4D', '#6C31D7', '#3EB8A1']
 
 /** How long each scene holds the spotlight. Matches --beat in index.css. */
 const SCENE_MS = 4500
 
-/** Everything the scenes draw from the pool, flattened for the SVGs. */
-interface Live {
-  /** Raised over target; 1 is funded. */
-  raised: number
-  /** Remaining fraction of the 72h window; 1 before the first deposit. */
-  windowLeft: number
-  hoursLeft: number | null
-  raisedEth: string | null
-  targetEth: string | null
-  single: boolean
-  outputId: number | null
-  outputColor: string
-  /** What goes into the merge, lowest id first. Empty for a single. */
-  inputs: { id: number; color: string }[]
-  tokenCount: number
-  merges: number
-  shares: { frac: number; you: boolean }[]
-  netUnits: string | null
-  depositors: number
-}
-
-/** At most this many bought tokens are drawn; the rest are counted. */
-const MAX_INPUTS = 12
-
-function useLive(): Live {
-  const { currentPool: pool, plan, predicted, fundingBps, requiredWei, windowEndsAt, now, account } = useAccelerator()
-
-  const single = plan?.route === 'BuySingle'
-  const bought = (plan?.items.flatMap(i => i.tokenIds) ?? []).sort((a, b) => a - b)
-  const outputId = single ? bought[0] ?? null : predicted?.tokenId ?? null
-
-  // Same two sources PlanArt uses: a single is read as it is stored, a
-  // composite is simulated through the ladder. Both hooks run every render
-  // and one is idle, since hooks cannot be called conditionally.
-  const composed = usePredictedCheck(single ? [] : predicted?.steps ?? [], single ? null : outputId)
-  const singleColor = useCheckColor(single ? outputId : null)
-
-  const secondsLeft = windowEndsAt === null ? null : Math.max(0, windowEndsAt - now)
-  const total = pool?.totalDepositedWei ?? 0n
-  const holders = [...(pool?.holders ?? [])].sort((a, b) => (b.depositedWei > a.depositedWei ? 1 : -1))
-  const me = account?.toLowerCase()
-
-  // Five segments at most; everyone smaller shares the last one, unless it is you.
-  const shares = total === 0n ? [] : holders.slice(0, 5).map(h => ({
-    frac: Number((h.depositedWei * 10_000n) / total) / 10_000,
-    you: h.address.toLowerCase() === me,
-  }))
-  const rest = 1 - shares.reduce((n, sh) => n + sh.frac, 0)
-  if (holders.length > 5 && rest > 0) shares.push({ frac: rest, you: holders.slice(5).some(h => h.address.toLowerCase() === me) })
-
-  const net = plan ? plan.resultingUnits - (plan.resultingUnits * 100n) / 10_000n : null
-
-  return {
-    raised: fundingBps / 10_000,
-    windowLeft: secondsLeft === null ? 1 : secondsLeft / WINDOW_SECONDS,
-    hoursLeft: secondsLeft === null ? null : Math.ceil(secondsLeft / 3600),
-    raisedEth: pool ? formatEth(total, 2) : null,
-    targetEth: requiredWei === null ? null : formatEth(requiredWei, 2),
-    single,
-    outputId,
-    outputColor: (single ? singleColor : composed.color) ?? PALETTE[2],
-    inputs: single ? [] : bought.slice(0, MAX_INPUTS).map((id, i) => ({
-      id,
-      color: composed.inputColors.get(id) ?? PALETTE[i % PALETTE.length],
-    })),
-    tokenCount: bought.length,
-    merges: predicted?.merges ?? 0,
-    shares,
-    netUnits: net === null ? null : formatUnits(net, 4),
-    depositors: holders.length,
-  }
+/**
+ * The example every scene draws: a pool 72% of the way to its target with
+ * most of its window left, a bag of eight checks merging into #412 (the lowest
+ * id, which is the one that survives), and three depositors.
+ */
+const EXAMPLE = {
+  raised: 0.72,
+  windowLeft: 0.6,
+  inputs: [412, 530, 871, 1104, 1873, 2210, 3056, 3391],
+  output: { id: 412, color: PALETTE[2] },
+  shares: [
+    { frac: 0.45, you: false },
+    { frac: 0.3, you: true },
+    { frac: 0.25, you: false },
+  ],
 }
 
 /**
@@ -162,24 +102,23 @@ function Glyph({ x, y, size, className, fill }: {
 /** CSS custom properties, typed loosely enough for React's style prop. */
 const vars = (v: Record<string, string | number>) => v as CSSProperties
 
-/** 01 — deposits fall in, the check fills to this pool's level, the clock runs. */
-function PoolScene({ live }: { live: Live }) {
+/** 01 — deposits fall in, the check fills, the 72h clock runs down. */
+function PoolScene() {
   const clip = useId()
   const C = 2 * Math.PI * 36
-  const level = Math.max(0.04, Math.min(1, live.raised))
   return (
     <svg
       viewBox="0 0 160 100"
       className="scene-svg"
       aria-hidden="true"
-      style={vars({ '--level': level, '--ring-off': C * (1 - live.windowLeft), '--c': C })}
+      style={vars({ '--level': EXAMPLE.raised, '--ring-off': C * (1 - EXAMPLE.windowLeft), '--c': C })}
     >
       <defs>
         <clipPath id={clip}><Glyph x={58} y={36} size={44} /></clipPath>
       </defs>
       <circle cx="80" cy="58" r="36" className="sc-ring" />
       <circle cx="80" cy="58" r="36" className="sc-ring-run" strokeDasharray={C} transform="rotate(-90 80 58)" />
-      <text x="122" y="24" className="sc-label">{live.hoursLeft === null ? '72h' : `${live.hoursLeft}h left`}</text>
+      <text x="124" y="24" className="sc-label">72h</text>
       <Glyph x={58} y={36} size={44} className="sc-glyph" />
       <g clipPath={`url(#${clip})`}>
         <rect x="58" y="36" width="44" height="44" className="sc-fill sc-pool-fill" />
@@ -193,92 +132,73 @@ function PoolScene({ live }: { live: Live }) {
   )
 }
 
-/* The bar spans 0–125% of the target, so the target sits at 80% of it and a
- * funded pool visibly reaches it rather than filling the whole track. */
+/* The bar spans 0–125% of the target, so the target sits at 80% of it. */
 const BAR_X = 16
 const BAR_W = 128
 const TARGET_AT = 0.8
 
-/** 02 — raised climbs to where this pool is, the rest is still to come, then it buys. */
-function BuyScene({ live }: { live: Live }) {
-  const raisedW = Math.min(live.raised, 1.25) * TARGET_AT
+/** 02 — raised climbs while the target wanders, meets it, and it buys. */
+function BuyScene() {
   const targetX = BAR_X + BAR_W * TARGET_AT
-  const gapX = BAR_X + BAR_W * raisedW
   return (
-    <svg viewBox="0 0 160 100" className="scene-svg" aria-hidden="true" style={vars({ '--raised-w': raisedW })}>
+    <svg viewBox="0 0 160 100" className="scene-svg" aria-hidden="true" style={vars({ '--raised-w': TARGET_AT })}>
       <rect x={BAR_X} y="54" width={BAR_W} height="8" className="sc-track" />
       <rect x={BAR_X} y="54" width={BAR_W} height="8" className="sc-fill sc-buy-fill" />
-      {gapX < targetX && (
-        <rect x={gapX} y="54" width={targetX - gapX} height="8" className="sc-ghost" />
-      )}
       <g className="sc-target">
         <line x1={targetX} y1="44" x2={targetX} y2="70" />
         <text x={targetX} y="82" className="sc-label" textAnchor="middle">target</text>
       </g>
       <text x={BAR_X} y="46" className="sc-label">raised</text>
       <g className="sc-bought">
-        <Glyph x={targetX - 10} y={12} size={20} fill={live.outputColor} />
+        <Glyph x={targetX - 10} y={12} size={20} fill={EXAMPLE.output.color} />
       </g>
     </svg>
   )
 }
 
-/** 03 — this plan's bag converges on the check it produces. A single just arrives. */
-function MergeScene({ live }: { live: Live }) {
-  const inputs = live.single ? [] : live.inputs.length > 0
-    ? live.inputs
-    : PALETTE.map((color, id) => ({ id, color }))
-  const cols = Math.min(6, Math.max(2, Math.ceil(inputs.length / 2)))
+/** 03 — the bag converges on one check; the lowest id is the one left. */
+function MergeScene() {
+  const cols = 4
   const size = 12
   const gap = 20
   const startX = 80 - ((cols - 1) * gap + size) / 2
   return (
     <svg viewBox="0 0 160 100" className="scene-svg" aria-hidden="true">
-      {inputs.map((t, i) => {
+      {EXAMPLE.inputs.map((id, i) => {
         const x = startX + (i % cols) * gap
         const y = 16 + Math.floor(i / cols) * gap
         return (
           <g
-            key={t.id}
+            key={id}
             className="sc-input"
             style={vars({ '--dx': `${80 - (x + size / 2)}px`, '--dy': `${38 - (y + size / 2)}px` })}
           >
-            <Glyph x={x} y={y} size={size} fill={t.color} />
+            <Glyph x={x} y={y} size={size} fill={PALETTE[i % PALETTE.length]} />
           </g>
         )
       })}
-      <g className={live.single ? 'sc-single' : 'sc-merged'}>
-        <Glyph x={66} y={24} size={28} fill={live.outputColor} />
-        {live.outputId !== null && (
-          <text x="80" y="68" className="sc-label sc-label-strong" textAnchor="middle">#{live.outputId}</text>
-        )}
+      <g className="sc-merged">
+        <Glyph x={66} y={24} size={28} fill={EXAMPLE.output.color} />
+        <text x="80" y="68" className="sc-label sc-label-strong" textAnchor="middle">#{EXAMPLE.output.id}</text>
       </g>
-      {!live.single && live.tokenCount > inputs.length && (
-        <text x="80" y="88" className="sc-label sc-inputs-more" textAnchor="middle">
-          +{live.tokenCount - inputs.length} more
-        </text>
-      )}
     </svg>
   )
 }
 
-/** 04 — the single drops into Black Check, and $BLKCHK splits by real share. */
-function ClaimScene({ live }: { live: Live }) {
-  const shares = live.shares.length > 0
-    ? live.shares
-    : [{ frac: 0.5, you: false }, { frac: 0.3, you: true }, { frac: 0.2, you: false }]
+/** 04 — the single drops into Black Check, and $BLKCHK splits by share. */
+function ClaimScene() {
   const W = 112
-  const segments = shares.map((sh, i) => ({
+  const segments = EXAMPLE.shares.map((sh, i) => ({
     ...sh,
     i,
-    x: 24 + W * shares.slice(0, i).reduce((n, prev) => n + prev.frac, 0),
-    w: Math.max(1, W * sh.frac - 2),
+    x: 24 + W * EXAMPLE.shares.slice(0, i).reduce((n, prev) => n + prev.frac, 0),
+    w: W * sh.frac - 2,
   }))
   const mine = segments.find(sg => sg.you)
   return (
     <svg viewBox="0 0 160 100" className="scene-svg" aria-hidden="true">
       <g className="sc-drop-in">
-        <Glyph x={71} y={0} size={18} fill={live.outputColor} />
+        <Glyph x={71} y={0} size={18} fill={EXAMPLE.output.color} />
       </g>
       <g className="sc-black">
         <rect x="58" y="24" width="44" height="44" rx="2" className="sc-card" />
@@ -300,51 +220,30 @@ function ClaimScene({ live }: { live: Live }) {
   )
 }
 
-interface Scene {
-  key: string
-  Art: (p: { live: Live }) => React.JSX.Element
-  title: (l: Live) => string
-  body: (l: Live) => string
-  /** One line of this pool's numbers, or null to show nothing. */
-  fact: (l: Live, pool: boolean) => string | null
-}
-
-const SCENES: Scene[] = [
+const SCENES = [
   {
     key: 'pool',
     Art: PoolScene,
-    title: () => 'Everyone chips in',
-    body: () => 'The first deposit starts a 72-hour clock. Put in any amount; your share is your slice of the pool.',
-    fact: (l, pool) => !pool ? null
-      : l.hoursLeft === null ? 'Waiting for the first deposit'
-      : `${Math.round(l.raised * 100)}% raised · ${l.hoursLeft}h left`,
+    title: 'Everyone chips in',
+    body: 'The first deposit starts a 72-hour clock. Put in any amount; your share is your slice of the pool.',
   },
   {
     key: 'buy',
     Art: BuyScene,
-    title: () => 'It buys itself',
-    body: () => 'The target is the cheapest route to one single check, and it moves with the market. Once the pool covers it, it buys. Nobody presses a button.',
-    fact: (l, pool) => pool && l.targetEth ? `${l.raisedEth} of ${l.targetEth} ETH` : null,
+    title: 'It buys itself',
+    body: 'The target is the cheapest route to one single check, and it moves with the market. Once the pool covers it, it buys. Nobody presses a button.',
   },
   {
     key: 'merge',
     Art: MergeScene,
-    title: l => (l.single ? 'Bought as one' : 'Merged down to one'),
-    body: l => l.single
-      ? 'Right now a single check is cheaper bought outright than composed, so there is nothing to merge. The market decides which, and it can change hour to hour.'
-      : 'Smaller checks are cheaper right now, so it buys those and merges them in the same transaction. The lowest token id survives, so the result is known in advance.',
-    fact: l => l.outputId === null ? null
-      : l.single ? `#${l.outputId}, bought outright`
-      : `${l.tokenCount} checks → #${l.outputId}, ${l.merges} merges`,
+    title: 'Merged down to one',
+    body: 'If smaller checks are cheaper, it buys those and merges them in the same transaction. The lowest token id survives, so the result is known in advance.',
   },
   {
     key: 'claim',
     Art: ClaimScene,
-    title: () => 'You claim $BLKCHK',
-    body: () => 'The single goes into Black Check, which mints $BLKCHK. You claim your share of the mint, after a 1% fee, along with your share of any ETH the pool did not spend.',
-    fact: (l, pool) => pool && l.netUnits && l.depositors > 0
-      ? `≈${l.netUnits} $BLKCHK across ${l.depositors} depositor${l.depositors === 1 ? '' : 's'}`
-      : null,
+    title: 'You claim $BLKCHK',
+    body: 'The single goes into Black Check, which mints $BLKCHK. You claim your share of the mint, after a 1% fee, along with your share of any ETH the pool did not spend.',
   },
 ]
 
@@ -391,8 +290,6 @@ function useSpotlight(count: number) {
 }
 
 export function Explainer() {
-  const { currentPool } = useAccelerator()
-  const live = useLive()
   const { ref: scenesRef, playing: playingIndex, run, pick } = useSpotlight(SCENES.length)
 
   return (
@@ -408,9 +305,8 @@ export function Explainer() {
       </div>
 
       <ol className={`scenes${playingIndex !== null ? ' is-sequenced' : ''}`} ref={scenesRef}>
-        {SCENES.map(({ key, Art, title, body, fact }, i) => {
+        {SCENES.map(({ key, Art, title, body }, i) => {
           const playing = playingIndex === i
-          const line = fact(live, currentPool !== null)
           return (
             <li
               key={key}
@@ -419,13 +315,12 @@ export function Explainer() {
             >
               {/* Remounted each time it takes the spotlight, so it plays from the top. */}
               <div className="scene-art" key={playing ? `run-${run}` : 'rest'}>
-                <Art live={live} />
+                <Art />
                 {playing && <span className="scene-progress" />}
               </div>
-              {line && <div className="scene-fact">{line}</div>}
               <div className="scene-step">{String(i + 1).padStart(2, '0')}</div>
-              <h3 className="scene-title">{title(live)}</h3>
-              <p className="scene-body">{body(live)}</p>
+              <h3 className="scene-title">{title}</h3>
+              <p className="scene-body">{body}</p>
             </li>
           )
         })}
