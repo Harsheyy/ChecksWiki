@@ -15,19 +15,21 @@ import {BlackCheckAccelerator} from "../src/BlackCheckAccelerator.sol";
  *      mistake is corrected by deploying again at a new address and abandoning
  *      this one.
  *
- *      Sign with a hardware wallet or an encrypted keystore. Do NOT pass
- *      --private-key: it lands in shell history, and `contracts/.env` holds a
- *      key meant for anvil's fork, which must never be pointed at mainnet.
+ *      DECIDED 2026-09-21: an encrypted keystore. Do NOT pass --private-key —
+ *      it lands in shell history, and `contracts/.env` holds a key meant for
+ *      anvil's fork which must never be pointed at mainnet. The same key also
+ *      owns ChecksRecipeMinter and ChecksMarketMinter and is the hardcoded
+ *      FEE_RECIPIENT, so getting it out of plaintext is worth doing regardless
+ *      of this deploy.
  *
- * Run (hardware wallet):
+ * Once, to encrypt the key (prompts for the key, then a password):
+ *   cast wallet import accelerator-deployer --interactive
+ *
+ * Then, to deploy (prompts for that password):
  *   forge script script/DeployAcceleratorMainnet.s.sol \
  *     --rpc-url $MAINNET_RPC_URL --broadcast --verify \
- *     --ledger --sender <deployer address>
- *
- * Run (encrypted keystore, created with `cast wallet import`):
- *   forge script script/DeployAcceleratorMainnet.s.sol \
- *     --rpc-url $MAINNET_RPC_URL --broadcast --verify \
- *     --account <name> --sender <deployer address>
+ *     --account accelerator-deployer \
+ *     --sender 0xb7b14847a686db0C9bE10c22A203836E47b5EbC5
  *
  * Afterwards, in this order, and not before: verify on Etherscan, record the
  * address in deployments/mainnet.json, add it to FULFILLMENT_ALLOWED_FULFILLERS

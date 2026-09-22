@@ -310,6 +310,13 @@ depositors cannot claim, because `claim` requires `Distributed` or `Refunding`.
 That is the reason the bot expires dead pools rather than only sweeping live
 ones.
 
+**Deployer.** An encrypted keystore (`cast wallet import accelerator-deployer`),
+never `--private-key` on a command line. The deployer address owns both live
+minter contracts and is the hardcoded `FEE_RECIPIENT`, so it is worth keeping
+out of plaintext whatever it is used for. It holds no power over the
+accelerator: there is no owner, and its only privilege was choosing
+`minDepositWei` at construction.
+
 **Wallet policy.** The sweep wallet is a hot key in Supabase secrets and must
 not be the deployer. The deployer address owns `ChecksRecipeMinter` and
 `ChecksMarketMinter` and is the hardcoded `FEE_RECIPIENT`; the sweep wallet
