@@ -3,6 +3,7 @@ import { useAccount, useBlock, useDisconnect, useReadContract, useReadContracts,
 import { ACCELERATOR_ADDRESS, POOL_STATES, acceleratorAbi, targetChain, isChainMode } from './chain'
 import { describeChainError } from './chainErrors'
 import { usePoolIndex, type IndexedPool } from './usePoolIndex'
+import { useEnsNames } from './useEnsNames'
 import { SINGLE_CHECK_UNITS } from './constants'
 import type { Holder, Pool, PoolState } from './types'
 
@@ -174,6 +175,10 @@ export function useChainAccelerator(): ChainAccelerator {
     query: { enabled: onChain && holderAddresses.length > 0, refetchInterval: CHAIN_POLL_MS },
   })
 
+  // Reverse records for everyone in the ledger. Resolved off the critical
+  // path: rows render as addresses and fill in as names arrive.
+  const ensNames = useEnsNames(holderAddresses)
+
   const pools: Pool[] = []
   const claimedMap = new Map<string, boolean>()
   let stakeCursor = 0
@@ -187,7 +192,8 @@ export function useChainAccelerator(): ChainAccelerator {
       const didClaim = (stakeReads?.[stakeCursor + 1]?.result as boolean | undefined) ?? false
       stakeCursor += 2
       claimedMap.set(`${id}:${who.toLowerCase()}`, didClaim)
-      return { address: who.toLowerCase(), ens: null, depositedWei: deposited }
+      const address = who.toLowerCase()
+      return { address, ens: ensNames.get(address) ?? null, depositedWei: deposited }
     })
     const acquired = ((acquiredReads?.[i]?.result as readonly bigint[] | undefined) ?? []).map(Number)
     pools.push(toPool(id, raw, holders, acquired, indexedPools.get(id)))
