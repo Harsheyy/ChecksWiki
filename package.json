@@ -13,7 +13,17 @@
     "vitest": "^3.2.4"
   },
   "overrides": {
-    "@wagmi/core": "3.6.5"
+    "@wagmi/core": "3.6.5",
+    "@reown/appkit": "1.8.24",
+    "@reown/appkit-adapter-wagmi": "1.8.24",
+    "@reown/appkit-ui": "1.8.24",
+    "@reown/appkit-scaffold-ui": "1.8.24",
+    "@reown/appkit-common": "1.8.24",
+    "@reown/appkit-controllers": "1.8.24",
+    "@reown/appkit-utils": "1.8.24",
+    "@reown/appkit-wallet": "1.8.24",
+    "@reown/appkit-polyfills": "1.8.24",
+    "@reown/appkit-siwe": "1.8.24"
   },
   "dependencies": {
     "@wagmi/core": "3.6.5"
