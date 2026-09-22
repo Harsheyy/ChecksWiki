@@ -833,6 +833,16 @@
   color: var(--text);
 }
 
+/* Specific styling for the "Read it yourself ›" link on the blkchk / accelerator explainer page.
+ * Uses the shared --link constant. */
+.explainer .rules-foot a {
+  color: var(--link);
+}
+.explainer .rules-foot a:hover {
+  color: var(--link-hover);
+  text-decoration: underline;
+}
+
 /* The check mark standing in for the $BLKCHK unit, in place of a ◆. */
 .unit-mark { vertical-align: -2px; margin-right: 0.3rem; border-radius: 2px; }
 
