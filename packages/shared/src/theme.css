@@ -44,6 +44,12 @@
   /* Status */
   --stale: #f2a93c;
 
+  /* Links — lighter blue to replace browser default dark blue / purple on <a> tags.
+   * Used globally so every page (accelerator / works / landing / checkmath) gets it.
+   * Chosen to match existing light-blue accents already used for links in works app. */
+  --link: #4d9fff;
+  --link-hover: #80bdff;
+
   --radius: 4px;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -102,3 +108,21 @@ body {
   pointer-events: auto;
 }
 .site-footer a:hover { color: #fff; text-decoration: underline; }
+
+/* Global hyperlink styles. Lighter blue instead of browser default (dark blue unvisited / purple visited).
+ * Specificity: bare tag selectors are low, so .nav-foo a, .footer a, .explainer .rules-foot a etc
+ * will continue to win. This only styles otherwise-unstyled <a> tags (e.g. the "Read it yourself ›" link
+ * on the accelerator / blkchk explainer, contract address links, etc).
+ */
+a {
+  color: var(--link);
+  text-decoration: none;
+}
+a:visited {
+  color: var(--link);
+}
+a:hover {
+  color: var(--link-hover);
+  text-decoration: underline;
+}
+
