@@ -18,5 +18,16 @@
     "deployedAt": "2026-08-17",
     "verified": true,
     "etherscan": "https://etherscan.io/address/0x0506FBa01d2e88cD232Ed9AE141f6c5F7570EAB9#code"
+  },
+  "BlackCheckAccelerator": {
+    "address": "0xA31Ad08dc8362eD2eB9Dd15C98f707A19b8aA145",
+    "minDepositWei": "50000000000000000",
+    "feeRecipient": "0xb7b14847a686db0C9bE10c22A203836E47b5EbC5",
+    "deployedAt": "2026-09-22",
+    "txHash": "0x8ab0cee1f6dc035ae078e1055b2d9e4441645738edd605a870f9b1ba18207d9d",
+    "blockNumber": 26033272,
+    "verified": true,
+    "etherscan": "https://etherscan.io/address/0xA31Ad08dc8362eD2eB9Dd15C98f707A19b8aA145#code",
+    "note": "No owner, no upgrade path. MAX_PRIORITY_FEE 5 gwei, MAX_REFUND_BPS 1500, WINDOW 3 days, FEE_BPS 100 are all constant and frozen at this address."
   }
 }
