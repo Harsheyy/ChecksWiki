@@ -44,12 +44,6 @@
   /* Status */
   --stale: #f2a93c;
 
-  /* Links — lighter blue to replace browser default dark blue / purple on <a> tags.
-   * Used globally so every page (accelerator / works / landing / checkmath) gets it.
-   * Chosen to match existing light-blue accents already used for links in works app. */
-  --link: #4d9fff;
-  --link-hover: #80bdff;
-
   --radius: 4px;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -109,20 +103,23 @@ body {
 }
 .site-footer a:hover { color: #fff; text-decoration: underline; }
 
-/* Global hyperlink styles. Lighter blue instead of browser default (dark blue unvisited / purple visited).
- * Specificity: bare tag selectors are low, so .nav-foo a, .footer a, .explainer .rules-foot a etc
- * will continue to win. This only styles otherwise-unstyled <a> tags (e.g. the "Read it yourself ›" link
- * on the accelerator / blkchk explainer, contract address links, etc).
- */
-a {
-  color: var(--link);
+/* Global hyperlink styles.
+ * Base: near-white (var(--text)). Hover/active: green (--accent) + underline.
+ * Similar to landing page nav links.
+ *
+ * Wrapped in :where() so their specificity is zero and any class rule on a
+ * link wins outright. Bare `a:hover` is (0,1,1) and would otherwise beat
+ * single-class rules like `.check-card--link { text-decoration: none }`,
+ * underlining whole cards on hover. */
+:where(a) {
+  color: var(--text);
   text-decoration: none;
 }
-a:visited {
-  color: var(--link);
+:where(a:visited) {
+  color: var(--text);
 }
-a:hover {
-  color: var(--link-hover);
+:where(a:hover, a:active) {
+  color: var(--accent);
   text-decoration: underline;
 }
 
