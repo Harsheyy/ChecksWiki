@@ -276,6 +276,53 @@ Two further effects the backtest cannot see:
 be changed at any time, so it does not need to be right before launch. `WINDOW`
 is a `constant` and cannot. Spend the deliberation there.
 
+### 1d. The automation layer, and why it holds no power
+
+Two off-chain services act on this contract. Neither is named in it, neither has
+a role, and neither can do anything a stranger could not do from a terminal.
+They are listed here because an auditor reading only the contract would not know
+they exist, and because "permissionless" is a claim about what happens when they
+stop.
+
+| | what it does | privilege |
+|---|---|---|
+| `sync-accelerator` | reads pool state hourly, records the funding target | none; writes only its own DB tables |
+| `sweep-accelerator` | calls `execute` on a funded pool, `expire` on a dead one | none; both are `external` and unguarded |
+
+**The invariants that make this safe, all enforced on-chain:**
+
+- `execute` trusts nothing the bot supplies. It verifies it owns every
+  `tokenIds` entry after the buys and derives the composite ladder itself. A
+  bot supplying a bad plan wastes its own gas and reverts. See §4.
+- `_spendWithin` caps spending at what the pool raised, before and after, so a
+  bot cannot make a pool overpay. See §2.
+- The two venues are constants. There is no caller-supplied target.
+- The bot never holds pool funds. It pays gas and is reimbursed in the same
+  transaction, bounded by `_reimburseExecutor`. Its wallet is a float, not a
+  treasury.
+- It cannot `claim`. `claim` pays `msg.sender` and reads that address's own
+  position, so the bot has nothing to withdraw. Payouts stay pull-based.
+
+**If the bot stops, nothing is lost.** Any depositor can sweep their own pool
+and any stranger can expire it. What is lost is timeliness: a funded pool may
+sit unswept until someone notices, and — until `expire` is called by anyone —
+depositors cannot claim, because `claim` requires `Distributed` or `Refunding`.
+That is the reason the bot expires dead pools rather than only sweeping live
+ones.
+
+**Wallet policy.** The sweep wallet is a hot key in Supabase secrets and must
+not be the deployer. The deployer address owns `ChecksRecipeMinter` and
+`ChecksMarketMinter` and is the hardcoded `FEE_RECIPIENT`; the sweep wallet
+should own nothing and hold only enough to front gas. A composite sweep is
+~18.7M gas, so 0.05 ETH covers it to roughly 2.5 gwei — `SWEEP_MAX_BASEFEE_GWEI`
+should be kept in line with the balance, and the bot refuses with `underfunded`
+rather than sending a transaction it cannot pay for.
+
+**Where the numbers live.** The bot sizes gas from a copy of the curve in
+`apps/accelerator/src/data/gas.ts`, because an edge function cannot import from
+`src/`. `apps/accelerator/src/data/shared.test.ts` fails if the two copies
+diverge — verified by perturbing one.
+
 ### 2. Per-pool ETH isolation
 
 Every pool's ETH sits in one balance. Claims are pull-based, so an earlier
@@ -396,6 +443,18 @@ Proven on a mainnet fork:
 - claims across pools: two settled pools claimed while a third was funding, paying
   exactly their surplus and units, leaving the funding pool untouched
 
+Also proven on a fork, 2026-09-21, driven through the deployed frontend and the
+sweep bot rather than from a test harness:
+
+- a pool activated by a real wallet, funded by three depositors, swept with live
+  OpenSea calldata, and claimed by all three — `handedOut + fee == minted`, 2 wei
+  of ETH dust left across three holders
+- the sweep sent by an address that never deposited, which is the permissionless
+  property exercised rather than asserted
+- `sweep-accelerator` doing the same unattended: sweeping a funded pool,
+  refusing a stale plan after simulation, skipping when its wallet could not
+  cover gas, and expiring a dead pool so its depositor could claim
+
 Not proven:
 
 - **no mainnet transaction has ever been sent by this contract**
@@ -414,6 +473,57 @@ cd contracts
 ./script/fork-setup.sh            # anvil fork + deploy, prints the address
 forge test --fork-url $MAINNET_RPC_URL
 ```
+
+### Driving the whole system, not just the contract
+
+The fork must report **chain id 1**. Seaport's EIP-712 domain separator includes
+the chain id and is recomputed when `block.chainid` differs from its deployment
+chain, so on a fork calling itself 31337 every real listing fails to fill with
+`InvalidSigner()`. The cost of chain id 1 is that a wallet will reach for its
+own mainnet RPC unless told otherwise — point it at the fork for the duration,
+ideally in a browser profile used for nothing real.
+
+```bash
+anvil --fork-url $MAINNET_RPC_URL --fork-block-number <recent> --block-time 12
+```
+
+Fork at a **recent** block: fulfilment calldata is minted against today's
+listings, and an order created after the forked block cannot fill at it.
+`--block-time 12` matters too — without it anvil mines only when a transaction
+arrives, `block.timestamp` never advances, and every countdown sits still.
+
+The edge functions run in Supabase's cloud and cannot reach `127.0.0.1`, so the
+indexer cannot be exercised against a local fork. The sweep bot can, by running
+it locally against the fork:
+
+```bash
+ACCELERATOR_ADDRESS=<fork address> \
+SWEEP_RPC_URL=http://127.0.0.1:8545 \
+SWEEP_BOT_PRIVATE_KEY=<an anvil key> \
+ALCHEMY_API_KEY=... SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... \
+deno run --allow-all supabase/functions/sweep-accelerator/index.ts
+curl -X POST http://localhost:8000/
+```
+
+The accelerator's address must also be in the `FULFILLMENT_ALLOWED_FULFILLERS`
+secret or `market-fulfillment` returns 403 and no sweep can be assembled.
+
+### Secrets the automation needs
+
+| secret | used by | if unset |
+|---|---|---|
+| `ACCELERATOR_ADDRESS` | both | 503, writes nothing |
+| `ALCHEMY_API_KEY` | both | 503 |
+| `SWEEP_BOT_PRIVATE_KEY` | sweep | 503; the indexer is unaffected |
+| `SWEEP_MAX_BASEFEE_GWEI` | sweep | defaults to 50 |
+| `SWEEP_DEADLINE_HOURS` | sweep | defaults to 6 |
+| `FULFILLMENT_ALLOWED_FULFILLERS` | market-fulfillment | every sweep 403s |
+
+**Monitoring is the open gap.** The bot is silent: a pool that keeps failing
+simulation refunds after 72 hours with nothing but cron logs to say why. Its
+responses are machine-readable and name a reason — `under_target`,
+`gas_too_high`, `simulation_failed`, `underfunded`, `fulfilment_unavailable` —
+so whatever watches it has something to act on. Nothing watches it yet.
 
 `fork-setup.sh` clears the mainnet bytecode from anvil's default accounts before
 deploying. On a fork those accounts are **not** empty EOAs — all three carry an
