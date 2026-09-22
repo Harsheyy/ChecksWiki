@@ -46,3 +46,10 @@ verify_jwt = false
 # internally and writes only accelerator_pools and accelerator_pool_holders.
 [functions.sync-accelerator]
 verify_jwt = false
+
+# sweep-accelerator is called by pg_net from inside the database on a
+# five-minute cron (migration 080) — no Authorization header, so the platform's
+# JWT gate must be off. It holds a hot wallet key and sends transactions, so it
+# simulates every execute before sending and refuses above a basefee ceiling.
+[functions.sweep-accelerator]
+verify_jwt = false

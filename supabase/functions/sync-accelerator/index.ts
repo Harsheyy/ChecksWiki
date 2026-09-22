@@ -26,31 +26,18 @@
  * per pool per holder.
  */
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
-import { createPublicClient, http, parseAbi } from 'https://esm.sh/viem@2.21.55'
+import { createPublicClient, http } from 'https://esm.sh/viem@2.21.55'
 import { mainnet } from 'https://esm.sh/viem@2.21.55/chains'
+import {
+  acceleratorAbi as abi,
+  json,
+  planFromSnapshot,
+  STATUS,
+  type Snapshot,
+} from '../_shared/accelerator.ts'
 
 const ACCELERATOR = Deno.env.get('ACCELERATOR_ADDRESS') as `0x${string}` | undefined
 const ALCHEMY_API_KEY = Deno.env.get('ALCHEMY_API_KEY')
-
-/**
- * Named components, so the tuple comes back as an object. Positional
- * destructuring of a ten-field struct is one reordering away from writing
- * `ethSpentWei` into `blkchkMinted` and nobody noticing.
- */
-const abi = parseAbi([
-  'function currentPoolId() view returns (uint256)',
-  'function getPool(uint256 poolId) view returns ((uint8 state, uint64 activatedAt, uint64 closedAt, uint256 totalDepositedWei, uint256 ethSpentWei, uint256 executorRefundWei, uint256 blkchkMinted, uint256 feeUnits, uint256 distributableUnits, uint256 finalTokenId) pool)',
-  'function holders(uint256 poolId) view returns (address[])',
-  'function depositedWei(uint256 poolId, address who) view returns (uint256)',
-  'function claimed(uint256 poolId, address who) view returns (bool)',
-])
-
-/** Index matches the contract's State enum exactly. One vocabulary, no mapping. */
-const STATUS = ['Inactive', 'Active', 'Distributed', 'Refunding'] as const
-
-/** Buffers over the quote, by route. Mirrors apps/accelerator/src/data/constants.ts. */
-const BUFFER_BPS_COMPOSITE = 1000n
-const BUFFER_BPS_SINGLE = 300n
 
 /**
  * Built through factories so `typeof` yields the inferred client types.
@@ -72,12 +59,6 @@ function makeRpc(key: string) {
 }
 type Db = ReturnType<typeof makeDb>
 type Rpc = ReturnType<typeof makeRpc>
-
-/** The one snapshot row the goal is computed from. */
-interface SnapshotRow {
-  cheapest_single_price: number | null
-  optimal_combination_no_editions_cost: number | null
-}
 
 interface PoolTuple {
   state: number
@@ -208,34 +189,23 @@ Deno.serve(async () => {
 })
 
 /**
- * The live funding target, computed the way the app computes it.
+ * The live funding target, from the same plan the sweep bot acts on.
  *
- * `cheapestPlan` picks the route by comparing the raw quotes, then applies
- * that route's buffer — 10% for a composite ladder, 3% for a single purchase.
- * Using one buffer for both would record the wrong goal every time buying a
- * single beats building one, and the goal is the whole reason this table
- * exists.
+ * Shared deliberately. If the indexer and the bot computed this differently,
+ * history could show a pool at 103% that the bot refused to sweep, and nothing
+ * would say which of the two was wrong.
  */
 async function liveGoalWei(db: Db): Promise<bigint | null> {
   const { data } = await db
     .from('checkmath_snapshots')
-    .select('cheapest_single_price, optimal_combination_no_editions_cost')
+    .select(
+      'cheapest_single_price, cheapest_single_token_id, optimal_combination_no_editions_cost, optimal_combination_no_editions',
+    )
     .order('computed_at', { ascending: false })
     .limit(1)
-    .maybeSingle<SnapshotRow>()
+    .maybeSingle<Snapshot>()
 
-  if (!data) return null
-
-  const single = toWei(data.cheapest_single_price)
-  const composite = toWei(data.optimal_combination_no_editions_cost)
-
-  if (single === null && composite === null) return null
-
-  const buildWins = composite !== null && (single === null || composite < single)
-  const quote = buildWins ? composite! : single!
-  const buffer = buildWins ? BUFFER_BPS_COMPOSITE : BUFFER_BPS_SINGLE
-
-  return (quote * (10_000n + buffer)) / 10_000n
+  return planFromSnapshot(data ?? null)?.goalWei ?? null
 }
 
 /** Positions per pool, batched. Mirrored from chain state, never authoritative. */
@@ -291,32 +261,7 @@ async function syncHolders(
   return pairs.length
 }
 
-/**
- * ETH to wei, via gwei. Identical to `toWei` in
- * apps/accelerator/src/data/useChecksData.ts, deliberately.
- *
- * This quantises to 1 gwei on purpose. `BigInt(Math.round(eth * 1e18))` is
- * finer — past Number.MAX_SAFE_INTEGER the double's ULP at ~16 ETH is 2048 wei
- * — but it carries the float's artifacts into the value: 1.333333333333333 ETH
- * becomes …333332992 and 9.87654321098765 becomes …987651072. Rounding at gwei
- * first gives a clean number instead.
- *
- * The reason it must match the frontend is not precision, it is agreement: the
- * goal written here is the number the page showed a depositor. Two conversions
- * would put a goal in the database that nobody was ever quoted.
- */
-function toWei(eth: number | null | undefined): bigint | null {
-  if (eth === null || eth === undefined) return null
-  return BigInt(Math.round(eth * 1e9)) * 1_000_000_000n
-}
-
 function isoFromUnix(seconds: bigint): string {
   return new Date(Number(seconds) * 1000).toISOString()
 }
 
-function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  })
-}
