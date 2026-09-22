@@ -112,6 +112,28 @@ export function planFromSnapshot(snap: Snapshot | null): Plan | null {
   }
 }
 
+/**
+ * What a sweep will cost in gas, from the plan alone.
+ *
+ * Mirrors apps/accelerator/src/data/gas.ts, whose coefficients were measured on
+ * a fork by contracts/test/AcceleratorSweepGas.t.sol. Used to decide whether
+ * the sweep wallet can afford to send BEFORE asking the node to estimate,
+ * because a node asked to estimate for a wallet that cannot cover gas fails in
+ * a way that reads like a contract revert rather than an empty wallet.
+ */
+const BASE_SWEEP_GAS = 747_435n
+const FILL_GAS = 170_000n
+const COLD_TOUCH_GAS = 11_498n
+const MERGE_BASE_GAS = 100_973n
+/** Mixed-tier bags run ~7% over the fitted curve; 10% covers it. */
+const MIXED_TIER_MARGIN_BPS = 1000n
+
+export function estimateSweepGas(tokens: number, fills: number): bigint {
+  const merges = tokens > 1 ? BigInt(tokens) * COLD_TOUCH_GAS + BigInt(tokens - 1) * MERGE_BASE_GAS : 0n
+  const raw = BASE_SWEEP_GAS + BigInt(fills) * FILL_GAS + merges
+  return (raw * (10_000n + MIXED_TIER_MARGIN_BPS)) / 10_000n
+}
+
 export function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body, (_k, v) => (typeof v === 'bigint' ? v.toString() : v)), {
     status,

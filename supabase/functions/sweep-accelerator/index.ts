@@ -37,6 +37,7 @@ import {
   json,
   planFromSnapshot,
   STATUS,
+  estimateSweepGas,
   TOKEN_STRATEGY,
   tokenStrategyAbi,
   type Snapshot,
@@ -56,6 +57,23 @@ const RPC_OVERRIDE = Deno.env.get('SWEEP_RPC_URL')
  * and refunds everyone, which is the designed outcome rather than a failure.
  */
 const MAX_BASEFEE_GWEI = BigInt(Deno.env.get('SWEEP_MAX_BASEFEE_GWEI') ?? '50')
+
+/**
+ * Inside this many hours of the window closing, sweep regardless of gas.
+ *
+ * Refusing to sweep at a loss is right with sixty hours left and wrong with
+ * thirty minutes left: the alternative is not "sweep later", it is a funded
+ * pool expiring and refunding everyone. The operator eats the difference.
+ *
+ * This lives here rather than in the contract on purpose. The contract cannot
+ * know a pool is funded — the quote is off-chain and it never learns it — so
+ * anything that stops the clock on-chain would be an oracle, and an oracle that
+ * can stop expiry can freeze other people's ETH indefinitely.
+ */
+const DEADLINE_HOURS = BigInt(Deno.env.get('SWEEP_DEADLINE_HOURS') ?? '6')
+
+/** Headroom over the estimate, for a basefee that rises before inclusion. */
+const GAS_SAFETY_BPS = 12_000n // 1.2x
 
 Deno.serve(async () => {
   if (!ACCELERATOR) return json({ skipped: 'accelerator_address_unset' }, 503)
@@ -91,15 +109,6 @@ Deno.serve(async () => {
       return json({ skipped: 'window_closed', poolId })
     }
 
-    const basefee = block.baseFeePerGas ?? 0n
-    if (basefee > MAX_BASEFEE_GWEI * 1_000_000_000n) {
-      return json({
-        skipped: 'gas_too_high',
-        basefeeGwei: Number(basefee / 1_000_000_000n),
-        maxGwei: Number(MAX_BASEFEE_GWEI),
-      })
-    }
-
     // ── Has it reached its target? ──────────────────────────────────────────
     const { data: snap } = await db
       .from('checkmath_snapshots')
@@ -119,6 +128,22 @@ Deno.serve(async () => {
         poolId,
         raisedWei: pool.totalDepositedWei,
         goalWei: plan.goalWei,
+      })
+    }
+
+    // ── Is it worth sweeping at today's gas? ────────────────────────────────
+    const basefee = block.baseFeePerGas ?? 0n
+    const closesAt = pool.activatedAt + 259_200n
+    const secondsLeft = closesAt > block.timestamp ? closesAt - block.timestamp : 0n
+    const nearDeadline = secondsLeft < DEADLINE_HOURS * 3600n
+
+    if (basefee > MAX_BASEFEE_GWEI * 1_000_000_000n && !nearDeadline) {
+      return json({
+        skipped: 'gas_too_high',
+        poolId,
+        basefeeGwei: Number(basefee / 1_000_000_000n),
+        maxGwei: Number(MAX_BASEFEE_GWEI),
+        hoursLeft: Number(secondsLeft / 3600n),
       })
     }
 
@@ -186,6 +211,34 @@ Deno.serve(async () => {
       return json({ skipped: 'simulation_failed', poolId, detail: String(e).slice(0, 400) })
     }
 
+    // ── Can this wallet actually pay for it? ────────────────────────────────
+    // Checked against our own gas model rather than the node's estimate,
+    // because asking a node to estimate for a wallet that cannot cover gas
+    // fails in a way that reads like a contract revert — the first version of
+    // this reported CallFailed(0) for an empty wallet, which would have sent
+    // someone hunting a listing bug that did not exist.
+    //
+    // Without the check at all the bot simulates fine, sends, and dies on
+    // insufficient funds, leaving the pool unswept and the logs blaming gas.
+    // A composite sweep is ~18.7M gas: at 1 gwei that is more than a small
+    // float holds.
+    const gasEstimate = estimateSweepGas(plan.tokenIds.length, openSeaIds.length + tokenWorksIds.length)
+    const price = basefee + 2_000_000_000n // basefee + a 2 gwei tip
+    const needed = (gasEstimate * price * GAS_SAFETY_BPS) / 10_000n
+    const balance = await rpc.getBalance({ address: account.address })
+
+    if (balance < needed) {
+      return json({
+        skipped: 'underfunded',
+        poolId,
+        wallet: account.address,
+        neededWei: needed,
+        balanceWei: balance,
+        gasEstimate,
+        nearDeadline,
+      })
+    }
+
     const hash = await wallet.writeContract({ ...base, functionName: 'execute', args })
     const receipt = await rpc.waitForTransactionReceipt({ hash })
 
@@ -196,6 +249,10 @@ Deno.serve(async () => {
       gasUsed: receipt.gasUsed,
       route: plan.route,
       tokens: plan.tokenIds.length,
+      // Worth surfacing: this one was sent despite the gas ceiling because the
+      // window was about to close.
+      escalated: nearDeadline && basefee > MAX_BASEFEE_GWEI * 1_000_000_000n,
+      hoursLeft: Number(secondsLeft / 3600n),
     })
   } catch (e) {
     return json({ error: 'sweep_failed', detail: String(e).slice(0, 500) }, 500)
