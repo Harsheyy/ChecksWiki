@@ -28,7 +28,7 @@ export function MockBar() {
       <div className="mockbar">
         <span className="mockbar-tag">Chain</span>
         <span className="note">
-          reading the accelerator contract on a local mainnet fork — this is real state
+          reading the accelerator contract on Ethereum — this is real money
         </span>
       </div>
     )
