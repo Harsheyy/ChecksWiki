@@ -17,7 +17,9 @@
     "backfill-check-sales": "tsx --env-file=.env scripts/backfill-check-sales.ts",
     "build-pattern-library": "node --max-old-space-size=12288 --import tsx --env-file=.env scripts/build-pattern-library.ts",
     "hunt-diversity": "tsx --env-file=.env scripts/hunt-diversity.ts",
-    "export-pattern-variations": "node --max-old-space-size=8192 --import tsx --env-file=.env scripts/export-pattern-variations.ts"
+    "export-pattern-variations": "node --max-old-space-size=8192 --import tsx --env-file=.env scripts/export-pattern-variations.ts",
+    "index-pattern-hues": "tsx --env-file=.env scripts/index-pattern-hues.ts",
+    "convert-hunt-results": "node --max-old-space-size=8192 --import tsx --env-file=.env scripts/convert-hunt-results.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",

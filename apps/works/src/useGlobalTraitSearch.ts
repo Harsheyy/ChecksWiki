@@ -12,12 +12,15 @@ import type { SearchFilters } from './searchFilters'
 
 export const GLOBAL_TRAIT_LIMIT = 500
 
-// Global search covers BOTH composite sources via the 069 view — Token Works
-// (tokenstr_count = 4) and listed market rows (0). Searching only the former,
-// as this hook did through 2026-08-16, made every color band below Twenty and
-// every check count other than 20 return zero results, because the Token Works
-// feed holds none of them.
-const SEARCH_VIEW = 'searchable_permutations'
+// Global search covers BOTH composite sources — Token Works (tokenstr_count =
+// 4) and listed market rows (0). Searching only the former, as this hook did
+// through 2026-08-16, made every color band below Twenty and every check count
+// other than 20 return zero results, because the Token Works feed holds none.
+//
+// It is a PAID read, so it runs server-side: the `trait-search` edge function
+// charges `search_query` and queries in one call. Until 2026-11 the charge was
+// client-side and this hook queried the anon-readable searchable_permutations
+// view directly, which let anyone with the public key search for free.
 
 // tokenstr_count rides along on every row so each result can be tagged with
 // where it came from — see toResult below.
@@ -25,9 +28,30 @@ interface SearchRow extends PermRowBasic {
   tokenstr_count: number
 }
 
-const SEARCH_COLUMNS =
-  'keeper_1_id, burner_1_id, keeper_2_id, burner_2_id, abcd_checks, abcd_color_band, ' +
-  'abcd_gradient, abcd_speed, abcd_shift, total_cost, tokenstr_count'
+export interface TraitSearchAuth {
+  walletAddress: string
+  sessionToken: string
+  // Same key + same filters = the server replays the charge and returns a
+  // fresh random window (a free shuffle). New filters are always charged.
+  idempotencyKey: string
+}
+
+export interface TraitSearchOutcome {
+  ok: boolean
+  message: string   // 'ok' | 'insufficient_balance' | 'invalid_session' | …
+  newBalance: number | null
+}
+
+interface EdgeResponse {
+  success: boolean
+  newBalance: number | null
+  message: string
+  charged?: boolean
+  total?: number
+  rows?: SearchRow[]
+}
+
+const SERVE_RETRIES = 2
 
 export interface GlobalTraitSearchState {
   permutations: PermutationResult[]
@@ -35,21 +59,6 @@ export interface GlobalTraitSearchState {
   capped: boolean           // true iff totalMatches > GLOBAL_TRAIT_LIMIT
   loading: boolean
   error: string
-}
-
-function applyTraitFilters(query: any, filters: SearchFilters): any {
-  let q = query
-  if (filters.checks.length > 0) {
-    // abcd_checks is numeric in the DB; cast string options to int
-    q = q.in('abcd_checks', filters.checks.map(s => parseInt(s, 10)))
-  }
-  if (filters.colorBand.length > 0) q = q.in('abcd_color_band', filters.colorBand)
-  if (filters.gradient.length > 0)  q = q.in('abcd_gradient', filters.gradient)
-  if (filters.speed.length > 0)     q = q.in('abcd_speed', filters.speed)
-  if (filters.shift.length > 0)     q = q.in('abcd_shift', filters.shift)
-  if (filters.priceMin)             q = q.gte('total_cost', parseFloat(filters.priceMin))
-  if (filters.priceMax)             q = q.lte('total_cost', parseFloat(filters.priceMax))
-  return q
 }
 
 // fromTokenWorks is what TreePanel checks (`!== false`) before offering Buy
@@ -72,33 +81,32 @@ export function useGlobalTraitSearch() {
     permutations: [], totalMatches: 0, capped: false, loading: false, error: '',
   })
 
-  const run = useCallback(async (filters: SearchFilters) => {
-    if (!supabase) return
+  const run = useCallback(async (filters: SearchFilters, auth: TraitSearchAuth): Promise<TraitSearchOutcome> => {
+    if (!supabase) return { ok: false, message: 'no_supabase', newBalance: null }
     setState(prev => ({ ...prev, loading: true, error: '' }))
 
     try {
-      // Count first — needed for the cap notice and to pick a random offset for shuffle
-      const { count, error: countErr } = await applyTraitFilters(
-        supabase.from(SEARCH_VIEW).select('*', { count: 'exact', head: true }),
-        filters
-      )
-      if (countErr) throw countErr
-      const total = count ?? 0
+      let res: EdgeResponse | null = null
+      for (let attempt = 0; attempt <= SERVE_RETRIES; attempt++) {
+        const { data, error } = await supabase.functions.invoke<EdgeResponse>('trait-search', {
+          body: { ...auth, walletAddress: auth.walletAddress.toLowerCase(), filters },
+        })
+        // Non-2xx arrives as `error` with the JSON body on error.context.
+        res = data ?? await readErrorBody(error)
+        if (res?.success || !res?.charged) break
+      }
+      if (!res?.success) {
+        const message = res?.message ?? 'search_failed'
+        setState(prev => ({ ...prev, loading: false,
+          // A declined charge leaves the previous results in place; the
+          // caller shows the funding prompt or the reason instead.
+          error: message === 'insufficient_balance' ? '' : `Search failed (${message}).` }))
+        return { ok: false, message, newBalance: res?.newBalance ?? null }
+      }
 
-      // Random offset so repeated calls (shuffle) return different pages
-      const offset = total > GLOBAL_TRAIT_LIMIT ? Math.floor(Math.random() * (total - GLOBAL_TRAIT_LIMIT)) : 0
-
-      const { data, error } = await applyTraitFilters(
-        supabase.from(SEARCH_VIEW).select(SEARCH_COLUMNS),
-        filters
-      ).order('rand_key').range(offset, offset + GLOBAL_TRAIT_LIMIT - 1)
-
-      if (error) throw error
-
-      const basicRows = (data ?? []) as unknown as SearchRow[]
+      const total = res.total ?? 0
       // attachChecks spreads each input row, so tokenstr_count survives the join
-      const rows      = await attachChecks(basicRows) as (PermRow & { tokenstr_count: number })[]
-
+      const rows = await attachChecks(res.rows ?? []) as (PermRow & { tokenstr_count: number })[]
       setState({
         permutations: rows.map(toResult),
         totalMatches: total,
@@ -106,9 +114,11 @@ export function useGlobalTraitSearch() {
         loading: false,
         error: '',
       })
+      return { ok: true, message: 'ok', newBalance: res.newBalance }
     } catch (e) {
       const msg = (e as { message?: string })?.message ?? String(e)
       setState({ permutations: [], totalMatches: 0, capped: false, loading: false, error: msg })
+      return { ok: false, message: msg, newBalance: null }
     }
   }, [])
 
@@ -117,4 +127,10 @@ export function useGlobalTraitSearch() {
   }, [])
 
   return { ...state, run, reset }
+}
+
+async function readErrorBody(error: unknown): Promise<EdgeResponse | null> {
+  const ctx = (error as { context?: Response } | null)?.context
+  if (!ctx || typeof ctx.json !== 'function') return null
+  try { return await ctx.json() as EdgeResponse } catch { return null }
 }

@@ -53,3 +53,6 @@ verify_jwt = false
 # simulates every execute before sending and refuses above a basefee ceiling.
 [functions.sweep-accelerator]
 verify_jwt = false
+
+[functions.mcp]
+verify_jwt = false

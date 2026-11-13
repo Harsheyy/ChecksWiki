@@ -16,11 +16,22 @@
  * OR 3 color families (build-pattern-catalog.ts's original definition),
  * minority family sized 2-10 cells.
  *
- * Usage: HUNT_SAMPLES=10000000 npm run hunt-diversity
+ * Output: an append-only log under backend/hunt-log/ (lib/huntLog.ts), one
+ * line per hit, plus a checkpoint of how many samples have been drawn. Until
+ * 2026-11 it rewrote one JSON file holding every pattern and resumed by parsing
+ * it — 488 MB at 10M samples, the V8 string limit — and kept at most 10
+ * recipes per pattern. Now every hit is kept, nothing is re-read on resume,
+ * memory grows only with this run's distinct-pattern count (the discovery-rate
+ * readout), and build-pattern-library.ts merges the log.
+ *
+ * HUNT_SAMPLES is the cumulative target across runs (the checkpoint counts the
+ * 10M samples of the legacy file once convert-hunt-results.ts has run).
+ *
+ * Usage: HUNT_SAMPLES=50000000 npm run hunt-diversity
  */
 
 import { createClient } from '@supabase/supabase-js'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { appendHuntLines, readCheckpoint, writeCheckpoint, type HuntLine } from '../lib/huntLog.ts'
 import {
   checkStructFromJSON, simulateCompositeJS, computeL2, buildL2RenderMap,
   colorIndexes, EIGHTY_COLORS, type CheckStruct, type CheckStructJSON,
@@ -33,8 +44,7 @@ const RUN_SAMPLES          = process.env.HUNT_SAMPLES ? Number(process.env.HUNT_
 const RUN_MINUTES          = process.env.HUNT_MINUTES ? Number(process.env.HUNT_MINUTES) : Infinity
 const MIN_COLOR_DISTANCE   = 120
 const CLUSTER_THRESHOLD    = 90
-const MAX_RECIPES_PER_PATTERN = 10
-const OUT_FILE             = new URL('../hunt-diversity-results.json', import.meta.url).pathname
+const FLUSH_EVERY          = 20_000
 
 function hexToRgb(hex: string): [number, number, number] {
   return [parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16)]
@@ -202,71 +212,52 @@ async function main() {
   const restPool = await loadPool(['Eighty', 'Sixty', 'Forty', 'Twenty', 'Ten', 'Five'])
   console.log(`One-band pool: ${onePool.length}. Rest pool: ${restPool.length}.`)
 
-  const patterns = new Map<string, PatternEntry>()
-  const seen = new Set<string>()
-  let sampled = 0
-
-  // Resume from a prior run's output if present, so an autorestart after a
-  // crash/kill continues accumulating toward RUN_SAMPLES instead of wiping
-  // progress and starting the pattern census over from zero each time.
-  try {
-    const prior = JSON.parse(readFileSync(OUT_FILE, 'utf8')) as { sampled: number; entries: PatternEntry[] }
-    for (const entry of prior.entries) patterns.set(entry.patternKey, entry)
-    sampled = prior.sampled ?? 0
-    console.log(`Resuming from prior run: sampled=${sampled}, unique patterns=${patterns.size}`)
-  } catch {
-    console.log('No prior results found — starting fresh.')
-  }
+  let { sampled } = readCheckpoint()
+  console.log(sampled ? `Resuming: ${sampled} samples already drawn.` : 'Starting fresh.')
 
   const startedAt = Date.now()
+  const startSampled = sampled
   const deadline = Number.isFinite(RUN_MINUTES) ? startedAt + RUN_MINUTES * 60_000 : Infinity
+  let pending: HuntLine[] = []
+  let hits = 0
+  const keysThisRun = new Set<string>()
 
+  // Log first, checkpoint second: a crash between the two re-draws a few
+  // samples (harmless — duplicates merge at build) but never loses hits.
   const flush = () => {
-    const allEntries = [...patterns.values()].sort((a, b) => a.recipeCount - b.recipeCount)
-    writeFileSync(OUT_FILE, JSON.stringify({
-      note: 'Unbiased diversity census — no target, no overlap scoring. Every distinct pattern found, kept.',
-      sampled,
-      uniquePatternCount: allEntries.length,
-      entries: allEntries,
-    }, null, 2))
+    appendHuntLines(pending)
+    pending = []
+    writeCheckpoint(sampled)
   }
 
-  console.log(`Hunting for ALL distinct scatter patterns (no target)…`)
+  console.log('Hunting for ALL distinct scatter patterns (no target)…')
 
   while (Date.now() < deadline && sampled < RUN_SAMPLES) {
     const candidate = sampleCandidate(onePool, restPool)
     if (!candidate) break
     const [t0, t1, t2, t3] = candidate
-    const dedupeKey = [t0.id, t1.id, t2.id, t3.id].join(',')
-    if (seen.has(dedupeKey)) continue
-    seen.add(dedupeKey)
     sampled++
 
     let hit: PatternEntry | null
-    try { hit = classify(t0, t1, t2, t3) } catch { continue }
+    try { hit = classify(t0, t1, t2, t3) } catch { hit = null }
     if (hit) {
-      const existing = patterns.get(hit.patternKey)
-      if (existing) {
-        existing.recipeCount++
-        const r = hit.recipes[0]
-        const alreadyHave = existing.recipes.some(
-          e => e.keeper_1_id === r.keeper_1_id && e.burner_1_id === r.burner_1_id && e.keeper_2_id === r.keeper_2_id && e.burner_2_id === r.burner_2_id
-        )
-        if (!alreadyHave && existing.recipes.length < MAX_RECIPES_PER_PATTERN) existing.recipes.push(r)
-      } else {
-        patterns.set(hit.patternKey, hit)
-      }
+      hits++
+      const [, maj, min, third] = hit.patternKey.split('|')
+      const k = `${hit.minorityCells.join(',')}|${maj.slice(4)}|${min.slice(4)}|${third.slice(6)}`
+      keysThisRun.add(k)
+      pending.push({ k, w: 1, r: [t0.id, t1.id, t2.id, t3.id] })
     }
 
-    if (sampled % 20_000 === 0) {
-      console.log(`Sampled ${sampled}, unique patterns=${patterns.size}, elapsed=${((Date.now() - startedAt) / 60_000).toFixed(1)}min`)
+    if (sampled % FLUSH_EVERY === 0) {
       flush()
+      const mins = (Date.now() - startedAt) / 60_000
+      console.log(`Sampled ${sampled} (+${sampled - startSampled} in ${mins.toFixed(1)} min), ` +
+        `hits this run ${hits}, distinct patterns this run ${keysThisRun.size}`)
     }
   }
 
   flush()
-  console.log(`\nDone. Sampled ${sampled}. Unique patterns found: ${patterns.size}.`)
-  console.log(`Results written to ${OUT_FILE}`)
+  console.log(`\nDone. Sampled ${sampled} in total. This run: ${hits} hits, ${keysThisRun.size} distinct patterns.`)
 }
 
 main().catch(e => { console.error('hunt-diversity failed:', e); process.exit(1) })

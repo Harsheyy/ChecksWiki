@@ -251,18 +251,11 @@ export function usePermutationsDB() {
 
     setState(prev => ({ ...prev, loading: true, error: '', permutations: [] }))
     try {
-      const { count } = await supabase
-        .from('tokenworks_permutations')
-        .select('*', { count: 'exact', head: true })
-
-      const total  = count ?? 0
-      const offset = total > RANDOM_TOTAL ? Math.floor(Math.random() * (total - RANDOM_TOTAL)) : 0
-
+      // Server-chosen random page (migration 086). The views behind it are
+      // closed to anon since 087, so the paid trait search can't be run as
+      // a filtered read of this feed.
       const { data, error } = await supabase
-        .from('tokenworks_permutations')
-        .select('keeper_1_id, burner_1_id, keeper_2_id, burner_2_id, abcd_checks, abcd_color_band, abcd_gradient, abcd_speed, abcd_shift, total_cost')
-        .order('rand_key')
-        .range(offset, offset + RANDOM_TOTAL - 1)
+        .rpc('get_feed_page', { p_source: 'tokenworks', p_limit: RANDOM_TOTAL })
 
       if (error) throw error
 
