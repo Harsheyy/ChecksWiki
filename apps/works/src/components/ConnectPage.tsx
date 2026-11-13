@@ -17,7 +17,6 @@ import { useEffect, useState } from 'react'
 import { useAccount } from 'wagmi'
 import { useSearchParams } from 'react-router'
 import { supabase } from '@checks-wiki/shared'
-import type { EIP1193Provider } from '@supabase/supabase-js'
 
 type Step = 'loading' | 'connect' | 'sign' | 'consent' | 'redirecting' | 'error'
 
@@ -98,7 +97,10 @@ export function ConnectPage() {
     setBusy(true)
     setError('')
     try {
-      const wallet = await connector.getProvider() as EIP1193Provider
+      // wagmi types the provider as unknown; it is the connector's EIP-1193
+      // provider, which is exactly what signInWithWeb3's `wallet` takes
+      // (supabase-js doesn't export that type for us to name).
+      const wallet = await connector.getProvider() as never
       const { error: err } = await supabase.auth.signInWithWeb3({
         chain: 'ethereum',
         wallet,
