@@ -26,6 +26,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { readFileSync } from 'node:fs'
 import { publishPatternShards } from '../lib/patternLibraryStorage.ts'
+import { huePairBit, huePairsToPg } from '../../supabase/functions/_shared/patternHues.mts'
 
 const SUPABASE_URL         = process.env.SUPABASE_URL!
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY!
@@ -131,7 +132,7 @@ async function main() {
   }
   console.log(`  ${liveIds.size} of ${idList.length} tokens still live.`)
 
-  const layoutRows: { cells_mask: number; cells_key: string; minority_size: number; variety: number; total_recipes: number }[] = []
+  const layoutRows: { cells_mask: number; cells_key: string; minority_size: number; variety: number; total_recipes: number; hue_pairs: string }[] = []
   const variationRows: { cells_key: string; maj_hex: string; min_hex: string; recipe_count: number; recipes: number[] }[] = []
   let droppedLayouts = 0
 
@@ -166,6 +167,9 @@ async function main() {
       minority_size: layout.cells.length,
       variety: kept.length,
       total_recipes: totalRecipes,
+      // Colour-family pairs this layout comes in (migration 085), for
+      // find_pattern_layouts' colour filter.
+      hue_pairs: huePairsToPg(kept.reduce((m, v) => m | huePairBit(v.maj_hex, v.min_hex), 0n)),
     })
   }
 
