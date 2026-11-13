@@ -7,8 +7,7 @@
     ".": "./src/index.ts",
     "./Footer": "./src/Footer.tsx",
     "./checksArt": "./src/checksArt.ts",
-    "./theme.css": "./src/theme.css",
-    "./patternShards": "./src/patternShards.ts"
+    "./theme.css": "./src/theme.css"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.98.0",

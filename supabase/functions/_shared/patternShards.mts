@@ -1,8 +1,9 @@
-// packages/shared/src/patternShards.ts
+// supabase/functions/_shared/patternShards.mts
 //
 // Layout of the pattern library's recipe half in Supabase Storage. Shared by
-// the writer (backend/lib/patternLibraryStorage.ts) and the reader
-// (apps/works/src/usePatternLayouts.ts) — both MUST hash and path the same way.
+// the writer (backend/lib/patternLibraryStorage.ts) and the only reader, the
+// `pattern-recipes` edge function — both MUST hash and path the same way.
+// Pure TS, no imports: Deno and the Node backend both load it.
 //
 // Until 2026-11 the recipes lived in the `pattern_variations` table: 1.28M
 // rows, 153 MB, 37% of the free-plan database, and only ever read by exact
@@ -10,7 +11,11 @@
 // static JSON in Storage (its own 1 GB quota). `pattern_layouts` — which the
 // paint grid searches by bitmask — stays in Postgres.
 //
-//   pattern-library/current.json              { version, shardCount }  (60 s cache)
+// The bucket is PRIVATE. Recipes are paid content (`pattern_query` credits);
+// pattern-recipes charges and reads in one server-side call, so there is no
+// path to them that skips the charge.
+//
+//   pattern-library/current.json              { version, shardCount }
 //   pattern-library/v/<version>/<shard>.json  PatternShard             (immutable)
 //
 // A rebuild uploads a whole new version folder, then repoints current.json,

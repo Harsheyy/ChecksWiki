@@ -1,15 +1,15 @@
 // backend/lib/patternLibraryStorage.ts
 //
 // Publishes the pattern library's recipes to Supabase Storage as sharded JSON.
-// Format and hashing live in packages/shared/src/patternShards.ts, which the
-// works app reads with.
+// Format and hashing live in supabase/functions/_shared/patternShards.mts, which
+// the pattern-recipes edge function reads with. The bucket is private.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
   PATTERN_BUCKET, PATTERN_MANIFEST_PATH, PATTERN_SHARD_COUNT,
   patternShardOf, patternShardPath,
   type PatternManifest, type PatternShard, type PatternVariation,
-} from '../../packages/shared/src/patternShards.ts'
+} from '../../supabase/functions/_shared/patternShards.mts'
 
 export interface VariationRow {
   cells_key: string
@@ -60,7 +60,7 @@ async function ensureBucket(supabase: SupabaseClient) {
   const { data } = await supabase.storage.getBucket(PATTERN_BUCKET)
   if (data) return
   const { error } = await supabase.storage.createBucket(PATTERN_BUCKET, {
-    public: true,
+    public: false,
     fileSizeLimit: '5MB',
     allowedMimeTypes: ['application/json'],
   })
@@ -75,7 +75,7 @@ async function readManifest(supabase: SupabaseClient): Promise<PatternManifest |
 
 /**
  * Uploads every shard into a fresh version folder, then repoints current.json.
- * Keeps the version it replaced (readers may hold a 60 s-cached manifest) and
+ * Keeps the version it replaced (the edge function caches the manifest ~60 s) and
  * deletes anything older.
  */
 export async function publishPatternShards(supabase: SupabaseClient, rows: VariationRow[]) {
@@ -113,10 +113,17 @@ export async function publishPatternShards(supabase: SupabaseClient, rows: Varia
   const keep = new Set([version, previous?.version])
   for (const v of versions ?? []) {
     if (keep.has(v.name)) continue
-    const { data: files } = await bucket.list(`v/${v.name}`, { limit: 10000 })
-    const paths = (files ?? []).map(f => `v/${v.name}/${f.name}`)
-    for (let i = 0; i < paths.length; i += 1000) await bucket.remove(paths.slice(i, i + 1000))
-    console.log(`  pruned old version ${v.name} (${paths.length} files)`)
+    // list() returns a capped page whatever `limit` says, so drain until empty.
+    let removed = 0
+    for (;;) {
+      const { data: files, error } = await bucket.list(`v/${v.name}`, { limit: 1000 })
+      if (error) throw new Error(`list v/${v.name}: ${error.message}`)
+      if (!files?.length) break
+      const { error: rmErr } = await bucket.remove(files.map(f => `v/${v.name}/${f.name}`))
+      if (rmErr) throw new Error(`remove v/${v.name}: ${rmErr.message}`)
+      removed += files.length
+    }
+    console.log(`  pruned old version ${v.name} (${removed} files)`)
   }
 
   return manifest

@@ -4,7 +4,7 @@
  * Copies the live `pattern_variations` table into Storage shards exactly as it
  * stands (so it stays consistent with the `pattern_layouts` rows already
  * served), then checks the shards against the get_pattern_layout_recipes RPC
- * for a sample of layouts, reading them back over the public URL the app uses.
+ * for a sample of layouts, reading them back from the bucket.
  *
  * Run before migration 084 drops the table. Future rebuilds go through
  * build-pattern-library.ts, which publishes shards directly.
@@ -16,7 +16,7 @@ import { createClient } from '@supabase/supabase-js'
 import { publishPatternShards, type VariationRow } from '../lib/patternLibraryStorage.ts'
 import {
   PATTERN_BUCKET, patternShardOf, patternShardPath, type PatternShard,
-} from '../../packages/shared/src/patternShards.ts'
+} from '../../supabase/functions/_shared/patternShards.mts'
 
 const SUPABASE_URL         = process.env.SUPABASE_URL!
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY!
@@ -96,10 +96,10 @@ async function main() {
     const shardNo = patternShardOf(key, manifest.shardCount)
     let shard = shardCache.get(shardNo)
     if (!shard) {
-      const url = supabase.storage.from(PATTERN_BUCKET).getPublicUrl(patternShardPath(manifest.version, shardNo)).data.publicUrl
-      const res = await fetch(url)
-      if (!res.ok) throw new Error(`GET ${url} → ${res.status}`)
-      shard = await res.json() as PatternShard
+      const path = patternShardPath(manifest.version, shardNo)
+      const { data, error: dlErr } = await supabase.storage.from(PATTERN_BUCKET).download(path)
+      if (dlErr || !data) throw new Error(`download ${path}: ${dlErr?.message}`)
+      shard = JSON.parse(await data.text()) as PatternShard
       shardCache.set(shardNo, shard)
     }
     const fromShard: string[] = []
