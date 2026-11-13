@@ -1,33 +1,43 @@
 // supabase/functions/mcp/index.ts
 //
 // Checks Wiki MCP server: remote, Streamable HTTP, added by URL — nothing to
-// install. Phase 1 is the FREE tools only, so it runs on the anon key and can
-// see exactly what the public sites already show (RLS + views decide).
+// install. Two endpoints, same server:
 //
-//   checkmath_current   buy-vs-compose verdict and the cheapest bag, now
-//   checkmath_history   daily lows, last N days
-//   get_check           one Checks VV token: traits, price, where it's held
-//   list_curated        community-curated composites
-//   find_pattern        pattern layouts by shape and/or colour family
+//   …/functions/v1/mcp          free tools, no sign-in
+//   …/functions/v1/mcp/wallet   free + paid tools; the client signs in once
+//                               (OAuth 2.1 via Supabase Auth, approved with the
+//                               person's wallet on explore.checks.wiki/connect)
 //
-// Paid tools (pattern recipes, trait search, recipe detail) come in phase 3
-// behind wallet sign-in; they charge the same credits, at the same prices,
-// as explore.checks.wiki. See docs/plans/upcoming/2026-11-13-mcp-server-and-storage-plan.md.
+// Free:  checkmath_current, checkmath_history, get_check, list_curated, find_pattern
+// Paid:  get_pattern_recipes, search_composites, get_composite, my_credits (paid.ts)
+//
+// Paid tools spend the same credits, at the same prices, as the site. Credits
+// are only bought on the site; a short balance answers with the one top-up link.
 //
 // Deploy: supabase functions deploy mcp --no-verify-jwt
-//   (config.toml also sets verify_jwt = false: MCP clients send no Supabase JWT.)
+//   (config.toml also sets verify_jwt = false: the free endpoint takes no JWT,
+//   and the wallet endpoint validates its OAuth token itself.)
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { createMcpHandler, McpServer } from 'npm:@modelcontextprotocol/server@2.4.0'
 import { z } from 'npm:zod@^4.2.0'
 import { HUE_FAMILIES, type HueFamily } from '../_shared/patternHues.mts'
+import { registerPaidTools } from './paid.ts'
 import {
   GRID_CELLS, TOKEN_WORKS_URL, cellsToMask, decodeHuePairs, eth, gridArt, orderPairs, pairLabel,
 } from './format.ts'
 
-const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
-  auth: { persistSession: false },
-})
+const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
+const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!
+const supabase = createClient(SUPABASE_URL, ANON_KEY, { auth: { persistSession: false } })
+const service = createClient(SUPABASE_URL, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
+
+// Public URLs. Inside the function the path arrives as /mcp/…, without the
+// /functions/v1 prefix the outside world uses.
+const PUBLIC_BASE = `${SUPABASE_URL}/functions/v1/mcp`
+const WALLET_RESOURCE = `${PUBLIC_BASE}/wallet`
+const RESOURCE_METADATA_URL = `${WALLET_RESOURCE}/.well-known/oauth-protected-resource`
+const AUTH_SERVER = `${SUPABASE_URL}/auth/v1`
 
 const READ_ONLY = { readOnlyHint: true, openWorldHint: false } as const
 
@@ -205,15 +215,16 @@ async function findPattern(args: {
   const text = [
     `${layouts.length} layouts. ■ = the shape (minority colour), · = the background (majority colour).`,
     '', blocks.join('\n\n'), '',
-    'Recipes for a layout cost 0.5 credits (same as explore.checks.wiki → Patterns).',
+    'Recipes for a layout cost 0.5 credits (get_pattern_recipes, on the signed-in Checks Wiki connection).',
   ].join('\n')
   return result(text, { layouts })
 }
 
 // ── Server ───────────────────────────────────────────────────────────────────
 
-function buildServer() {
-  const server = new McpServer({ name: 'checks-wiki', version: '0.1.0' })
+// deno-lint-ignore no-explicit-any
+function buildServer(paid: { user: any } | null) {
+  const server = new McpServer({ name: 'checks-wiki', version: '0.2.0' })
 
   server.registerTool('checkmath_current', {
     title: 'Black Check: buy or compose?',
@@ -279,12 +290,65 @@ function buildServer() {
     annotations: READ_ONLY,
   }, findPattern)
 
+  if (paid) registerPaidTools(server, { user: paid.user, service })
   return server
 }
 
-const handler = createMcpHandler(() => buildServer(), {
+const freeHandler = createMcpHandler(() => buildServer(null), {
   responseMode: 'json',
   onerror: e => console.error('mcp:', e.message),
 })
 
-Deno.serve(req => handler.fetch(req))
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, content-type, mcp-protocol-version, mcp-session-id',
+  'Access-Control-Expose-Headers': 'www-authenticate',
+}
+
+// RFC 9728: tells the client which authorization server issues tokens for
+// the wallet endpoint. Supabase Auth publishes its own AS metadata at
+// /.well-known/oauth-authorization-server/auth/v1, with dynamic registration.
+function protectedResourceMetadata() {
+  return Response.json({
+    resource: WALLET_RESOURCE,
+    authorization_servers: [AUTH_SERVER],
+    bearer_methods_supported: ['header'],
+    resource_name: 'Checks Wiki',
+  }, { headers: CORS })
+}
+
+function unauthorized(error?: string) {
+  const params = [`resource_metadata="${RESOURCE_METADATA_URL}"`]
+  if (error) params.push(`error="${error}"`)
+  return new Response(JSON.stringify({ error: error ?? 'unauthorized' }), {
+    status: 401,
+    headers: { ...CORS, 'Content-Type': 'application/json', 'WWW-Authenticate': `Bearer ${params.join(', ')}` },
+  })
+}
+
+async function walletRequest(req: Request): Promise<Response> {
+  const token = req.headers.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1]
+  if (!token) return unauthorized()
+  // A Supabase Auth access token issued through the OAuth server (or any
+  // session for that user). getUser verifies it with Auth; the wallet is
+  // derived from the user's web3 identity inside charge_credits_oauth.
+  const { data, error } = await service.auth.getUser(token)
+  if (error || !data?.user) return unauthorized('invalid_token')
+  const user = createClient(SUPABASE_URL, ANON_KEY, {
+    auth: { persistSession: false },
+    global: { headers: { Authorization: `Bearer ${token}` } },
+  })
+  const handler = createMcpHandler(() => buildServer({ user }), {
+    responseMode: 'json',
+    onerror: e => console.error('mcp/wallet:', e.message),
+  })
+  return handler.fetch(req)
+}
+
+Deno.serve(req => {
+  const { pathname } = new URL(req.url)
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS })
+  if (pathname.endsWith('/.well-known/oauth-protected-resource')) return protectedResourceMetadata()
+  if (/\/mcp\/wallet\/?$/.test(pathname)) return walletRequest(req)
+  return freeHandler.fetch(req)
+})

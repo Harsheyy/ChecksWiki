@@ -7,6 +7,7 @@ import { Analytics } from '@vercel/analytics/react'
 import { wagmiConfig } from './wagmiConfig'
 import './index.css'
 import App from './App.tsx'
+import { ConnectPage } from './components/ConnectPage'
 
 const queryClient = new QueryClient()
 
@@ -20,6 +21,8 @@ createRoot(document.getElementById('root')!).render(
             <Route path="/opensea" element={<App />} />
             <Route path="/curated" element={<App />} />
             <Route path="/search" element={<App />} />
+            {/* MCP sign-in consent screen (Supabase OAuth 2.1 authorization path) */}
+            <Route path="/connect" element={<ConnectPage />} />
             {/* legacy path from the first release of shareable URLs */}
             <Route path="/tokenworks" element={<Navigate to="/" replace />} />
             <Route path="*" element={<Navigate to="/" replace />} />

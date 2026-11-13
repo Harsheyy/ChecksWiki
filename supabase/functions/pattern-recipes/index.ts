@@ -20,16 +20,11 @@
 // Deploy: supabase functions deploy pattern-recipes
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
-import {
-  PATTERN_BUCKET, PATTERN_MANIFEST_PATH, patternShardOf, patternShardPath,
-  type PatternManifest, type PatternShard,
-} from '../_shared/patternShards.mts'
+import { getManifest, getRecipes as readRecipes } from '../_shared/patternLibrary.mts'
 
 // What one grid view renders; variations are stored most-hit pair first, so
 // the first N are the best N. Same cap the old RPC call used.
 const RECIPES_PER_LAYOUT = 500
-const MANIFEST_TTL_MS = 60_000
-const SHARD_CACHE_MAX = 256
 const CELLS_KEY_RE = /^\d{1,2}(,\d{1,2}){0,19}$/
 
 const corsHeaders = {
@@ -49,41 +44,8 @@ const supabase = createClient(
   Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
 )
 
-// Per-instance caches. Shards under a version are immutable, so the only
-// thing that can go stale is the manifest, and that is re-read every minute.
-let manifest: { at: number; value: PatternManifest } | null = null
-const shards = new Map<string, PatternShard>()
-
-async function download<T>(path: string): Promise<T> {
-  const { data, error } = await supabase.storage.from(PATTERN_BUCKET).download(path)
-  if (error || !data) throw new Error(`storage ${path}: ${error?.message ?? 'empty'}`)
-  return JSON.parse(await data.text()) as T
-}
-
-async function getManifest(): Promise<PatternManifest> {
-  if (manifest && Date.now() - manifest.at < MANIFEST_TTL_MS) return manifest.value
-  const value = await download<PatternManifest>(PATTERN_MANIFEST_PATH)
-  manifest = { at: Date.now(), value }
-  return value
-}
-
 async function getRecipes(cellsKey: string): Promise<[number, number, number, number][]> {
-  const { version, shardCount } = await getManifest()
-  const path = patternShardPath(version, patternShardOf(cellsKey, shardCount))
-  let shard = shards.get(path)
-  if (!shard) {
-    shard = await download<PatternShard>(path)
-    if (shards.size >= SHARD_CACHE_MAX) shards.delete(shards.keys().next().value!)
-    shards.set(path, shard)
-  }
-  const out: [number, number, number, number][] = []
-  for (const [, , , ids] of shard[cellsKey] ?? []) {
-    for (let i = 0; i < ids.length; i += 4) {
-      out.push([ids[i], ids[i + 1], ids[i + 2], ids[i + 3]])
-      if (out.length >= RECIPES_PER_LAYOUT) return out
-    }
-  }
-  return out
+  return (await readRecipes(supabase, cellsKey, RECIPES_PER_LAYOUT)).map(r => r.ids)
 }
 
 Deno.serve(async (req: Request) => {
@@ -100,7 +62,7 @@ Deno.serve(async (req: Request) => {
   }
 
   // Fail before charging if the library itself is unreachable.
-  try { await getManifest() } catch (e) {
+  try { await getManifest(supabase) } catch (e) {
     console.error(e)
     return json({ success: false, message: 'library_unavailable' }, 503)
   }
