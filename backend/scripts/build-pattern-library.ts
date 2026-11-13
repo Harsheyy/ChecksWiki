@@ -11,7 +11,11 @@
  *   consolidated-patterns.json    the 33 targeted-hunt result files, rolled up
  *                                 (see its `sourceFiles` field) before those
  *                                 one-off scripts were deleted in f8953d2
- *   hunt-diversity-results.json   the unbiased 10M-sample diversity census
+ *   hunt-log/                     the unbiased diversity census: an append-only
+ *                                 log (lib/huntLog.ts), streamed line by line.
+ *                                 Its first 10M samples are the former
+ *                                 hunt-diversity-results.json, converted by
+ *                                 convert-hunt-results.ts.
  *
  * Replaces build-layouts-index.ts + upload-layouts-index.ts, which packed the
  * same data into a single 38.9 MB layouts.json the browser downloaded and
@@ -25,6 +29,7 @@
 
 import { createClient } from '@supabase/supabase-js'
 import { readFileSync } from 'node:fs'
+import { readHuntLines, readCheckpoint } from '../lib/huntLog.ts'
 import { publishPatternShards } from '../lib/patternLibraryStorage.ts'
 import { huePairBit, huePairsToPg } from '../../supabase/functions/_shared/patternHues.mts'
 
@@ -107,9 +112,19 @@ async function main() {
   addEntries((JSON.parse(readFileSync(new URL('../consolidated-patterns.json', import.meta.url).pathname, 'utf8')) as { entries: RawEntry[] }).entries)
   console.log(`  ${layouts.size} cell layouts so far.`)
 
-  console.log('Loading hunt-diversity-results.json (diversity census)…')
-  addEntries((JSON.parse(readFileSync(new URL('../hunt-diversity-results.json', import.meta.url).pathname, 'utf8')) as { entries: RawEntry[] }).entries)
-  console.log(`  ${layouts.size} cell layouts total.`)
+  console.log(`Streaming hunt-log/ (diversity census, ${readCheckpoint().sampled} samples)…`)
+  let lines = 0
+  for await (const line of readHuntLines()) {
+    // k = "<cells>|<maj>|<min>|<third or none>"
+    const [cells, maj, min] = line.k.split('|')
+    const recipes: RawRecipe[] = []
+    for (let i = 0; i + 3 < line.r.length; i += 4)
+      recipes.push({ k1: line.r[i], b1: line.r[i + 1], k2: line.r[i + 2], b2: line.r[i + 3] })
+    addEntries([{ patternKey: cells, minoritySize: cells.split(',').length, colors: [maj, min],
+                  recipeCount: line.w, recipes }])
+    if (++lines % 1_000_000 === 0) console.log(`  ${lines} lines, ${layouts.size} layouts`)
+  }
+  console.log(`  ${lines} lines; ${layouts.size} cell layouts total.`)
 
   // Liveness: a recipe naming a burned token can never be minted, so it is
   // dropped. The pool is 80-check tokens only, so this is a couple of thousand
