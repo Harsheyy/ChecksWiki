@@ -36,12 +36,6 @@ const LOW_BANDS = ['Twenty', 'Ten', 'Five', 'One']
 // Densest real token the wall will show — see fetchCuratedTokenIds.
 const MAX_TOKEN_CHECKS = 20
 
-// Random-offset window for the gradient slice of `permutations`. The filtered
-// set held 15,344 rows when this was written; the window is deliberately well
-// under that so a smaller republish of the feed still lands inside it, and a
-// short read falls back to offset 0 rather than returning nothing.
-const GRADIENT_WINDOW = 14_000
-
 // A single already-rendered panel. Kept as a thunk so the chunked loop below
 // can spread the actual SVG generation across frames — that work is the
 // expensive part, not the fetching.
@@ -69,24 +63,12 @@ function interleave<T>(a: T[], b: T[]): T[] {
 
 type Db = NonNullable<typeof supabase>
 
-const PERM_COLUMNS =
-  'keeper_1_id, burner_1_id, keeper_2_id, burner_2_id, abcd_checks, abcd_color_band, abcd_gradient, abcd_speed, abcd_shift, total_cost'
-
-// Composites that actually have a gradient. `abcd_gradient` is the word form
-// ('Linear', 'Double Linear', 'Double Angled'), so "has one" is neq None.
+// Composites that actually have a gradient (abcd_gradient <> 'None'), from a
+// server-chosen random window — get_feed_page(…, p_with_gradient => true).
 async function fetchGradientComposites(db: Db, limit: number): Promise<PermRowBasic[]> {
-  const read = async (offset: number) => {
-    const { data, error } = await db
-      .from('tokenworks_permutations')
-      .select(PERM_COLUMNS)
-      .neq('abcd_gradient', 'None')
-      .order('rand_key')
-      .range(offset, offset + limit - 1)
-    return error || !data ? [] : (data as unknown as PermRowBasic[])
-  }
-
-  const rows = await read(Math.floor(Math.random() * GRADIENT_WINDOW))
-  return rows.length >= limit ? rows : read(0)
+  const { data, error } = await db
+    .rpc('get_feed_page', { p_source: 'tokenworks', p_limit: limit, p_with_gradient: true })
+  return error || !data ? [] : (data as unknown as PermRowBasic[])
 }
 
 // Real tokens carrying what the composite feed can't: a band of Twenty or
@@ -124,16 +106,9 @@ async function fetchCuratedTokenIds(db: Db, limit: number): Promise<number[]> {
 // (feed mid-swap, network failure), the backdrop fills out with arbitrary
 // permutations instead of rendering a half-empty wall.
 async function fetchAnyComposites(db: Db, limit: number): Promise<PermRowBasic[]> {
-  // Through the view, not the base table: since the merge (064) `permutations`
-  // holds both feeds, and the 90k offset below assumes the Token Works half's
-  // row count.
-  const offset = Math.floor(Math.random() * 90_000)
-  const { data, error } = await db
-    .from('tokenworks_permutations')
-    .select(PERM_COLUMNS)
-    .order('rand_key')
-    .range(offset, offset + limit - 1)
-
+  // get_feed_page (086) picks the random window server-side; the view is
+  // closed to anon since 087.
+  const { data, error } = await db.rpc('get_feed_page', { p_source: 'tokenworks', p_limit: limit })
   if (error || !data) return []
   return data as unknown as PermRowBasic[]
 }

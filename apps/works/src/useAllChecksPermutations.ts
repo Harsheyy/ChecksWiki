@@ -46,21 +46,12 @@ export function useAllChecksPermutations() {
 
     setState(prev => ({ ...prev, loading: true, error: '', permutations: [] }))
     try {
-      // market_permutations (064) already carries
-      // `tokenstr_count = 0 AND is_all_listed`, so the filter cannot be
-      // forgotten here or drift from the page query below.
-      const { count } = await supabase
-        .from('market_permutations')
-        .select('*', { count: 'exact', head: true })
-
-      const total  = count ?? 0
-      const offset = total > PAGE_SIZE ? Math.floor(Math.random() * (total - PAGE_SIZE)) : 0
-
+      // Server-chosen random page of fully-listed market composites
+      // (migration 086; same `tokenstr_count = 0 AND is_all_listed` rule the
+      // market_permutations view applies). The view is closed to anon since
+      // 087, so the paid trait search can't be run as a filtered read here.
       const { data, error } = await supabase
-        .from('market_permutations')
-        .select('keeper_1_id, burner_1_id, keeper_2_id, burner_2_id, abcd_checks, abcd_color_band, abcd_gradient, abcd_speed, abcd_shift, total_cost')
-        .order('rand_key')
-        .range(offset, offset + PAGE_SIZE - 1)
+        .rpc('get_feed_page', { p_source: 'market', p_limit: PAGE_SIZE })
 
       if (error) throw error
 

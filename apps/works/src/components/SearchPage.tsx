@@ -235,6 +235,36 @@ export function SearchPage({ getLikeInfo }: SearchPageProps) {
     return true
   }, [isConnected, address, siwe, credits, prices, setSubmitError])
 
+  // Global trait search: one server call that charges search_query and
+  // returns the matches. `fresh` = a new search (new idempotency key, so new
+  // filters are charged); a shuffle reuses the key of the search it re-rolls,
+  // which the server replays without charging — same free shuffle as before.
+  const globalKeyRef = useRef<string | null>(null)
+  const runGlobalSearch = useCallback(async (f: SearchFilters, fresh: boolean): Promise<boolean> => {
+    if (!isConnected || !address) {
+      setSubmitError('Connect a wallet to search.')
+      return false
+    }
+    const sessionToken = await siwe.ensureSignedIn()
+    if (!sessionToken) {
+      setSubmitError('Sign the wallet prompt to continue.')
+      return false
+    }
+    if (fresh || !globalKeyRef.current) globalKeyRef.current = crypto.randomUUID()
+    const outcome = await global.run(f, { walletAddress: address, sessionToken, idempotencyKey: globalKeyRef.current })
+    if (!outcome.ok) {
+      if (outcome.message === 'insufficient_balance') {
+        setFundingPrompt({ actionType: 'search_query', priceCredits: prices.search_query })
+      } else {
+        setSubmitError(`Couldn't run this search (${outcome.message}).`)
+      }
+      return false
+    }
+    chargedFiltersRef.current = f
+    credits.refresh()
+    return true
+  }, [isConnected, address, siwe, global, prices, credits, setSubmitError])
+
   // Filters that were charged for and searched most recently, via either
   // handleSubmit's initial charge or the debounced refine effect below.
   // Lets that effect tell "filters actually changed since the last charge"
@@ -289,6 +319,19 @@ export function SearchPage({ getLikeInfo }: SearchPageProps) {
 
       const isOwnWallet = mode === 'wallet' && !!walletTarget && !!address
         && walletTarget.toLowerCase() === address.toLowerCase()
+      const isGlobalSearch = !(mode === 'ids' && canSubmit) && !(mode === 'wallet' && walletValid && walletTarget)
+        && canSubmitGlobal
+
+      // Global trait search charges server-side, in the same call that reads
+      // the results (trait-search edge function) — see runGlobalSearch.
+      if (isGlobalSearch) {
+        if (await runGlobalSearch(filters, true)) {
+          setSubmitted(true)
+          setActiveMode(null)
+        }
+        return
+      }
+
       if (!(await chargeForSearchQuery(isOwnWallet))) return
 
       setSubmitted(true)
@@ -299,15 +342,11 @@ export function SearchPage({ getLikeInfo }: SearchPageProps) {
         setActiveMode('wallet')
         setResolvedWalletLabel(walletLabel)
         setResolvedWallet(walletTarget)
-      } else if (canSubmitGlobal) {
-        setActiveMode(null)
-        chargedFiltersRef.current = filters
-        global.run(filters)
       }
     } finally {
       submittingRef.current = false
     }
-  }, [isConnected, address, chargeForSearchQuery, mode, canSubmit, canSubmitGlobal, idsParsed, walletTrim, walletValid, filters, idSearch, ensResolver, global, setSubmitError])
+  }, [isConnected, address, chargeForSearchQuery, runGlobalSearch, mode, canSubmit, canSubmitGlobal, idsParsed, walletTrim, walletValid, filters, idSearch, ensResolver, setSubmitError])
 
   // Re-run + re-charge the global query when filters change after first
   // submit (live refine). Debounced ~1.5s after the last filter change so
@@ -324,11 +363,7 @@ export function SearchPage({ getLikeInfo }: SearchPageProps) {
     if (refineTimerRef.current) clearTimeout(refineTimerRef.current)
     refineTimerRef.current = setTimeout(() => {
       refineTimerRef.current = null
-      chargeForSearchQuery().then(ok => {
-        if (!ok) return
-        chargedFiltersRef.current = filters
-        global.run(filters)
-      })
+      void runGlobalSearch(filters, true)
     }, 1500)
 
     return () => {
@@ -466,7 +501,7 @@ export function SearchPage({ getLikeInfo }: SearchPageProps) {
 
     if (activeMode === 'ids') idSearch.shuffle()
     else if (activeMode === 'wallet') walletPerms.shuffle()
-    else if (activeMode === null) global.run(filters) // re-fetch reshuffles via rand_key + offset
+    else if (activeMode === null) void runGlobalSearch(filters, false) // same key → free re-roll
     startShuffleCooldown()
   }
 
