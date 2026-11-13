@@ -1,7 +1,10 @@
 // apps/works/src/usePatternLayouts.ts
 //
-// Query-backed access to the pattern library (tables `pattern_layouts` /
-// `pattern_variations`, migration 056).
+// Access to the pattern library: layouts are searched in Postgres
+// (`pattern_layouts`, migration 056); each layout's recipes are read from
+// sharded JSON in Storage (packages/shared/src/patternShards.ts). Recipes
+// were the `pattern_variations` table until 2026-11 — 153 MB of a 500 MB
+// free-plan database, for what is only ever an exact-key lookup.
 //
 // This used to fetch layouts.json — a 38.9 MB blob holding every layout, its
 // colour variations and their recipes — and scan it in memory on each keystroke
@@ -12,6 +15,10 @@
 // call and a layout's recipes are fetched only when it is opened.
 import { useState, useEffect } from 'react'
 import { supabase } from '@checks-wiki/shared'
+import {
+  PATTERN_BUCKET, PATTERN_MANIFEST_PATH, patternShardOf, patternShardPath,
+  type PatternManifest, type PatternShard, type PatternVariation,
+} from '@checks-wiki/shared/patternShards'
 import { attachChecks, rowToPermutationResult, type PermRowBasic } from './usePermutationsDB'
 import type { PermutationResult } from './useAllPermutations'
 
@@ -95,25 +102,68 @@ export function usePatternLayouts(cells: number[], enabled: boolean) {
   return { layouts, loading, error }
 }
 
+// ── Recipe shards in Storage ────────────────────────────────────────────────
+// A layout's recipes live in a static JSON shard, not Postgres — see
+// packages/shared/src/patternShards.ts. current.json names the live version
+// folder; shards inside it are immutable, so both are cached for the session
+// (the manifest for a minute, so a rebuild is picked up without a reload).
+
+const MANIFEST_TTL_MS = 60_000
+let manifestCache: { at: number; promise: Promise<PatternManifest> } | null = null
+const shardCache = new Map<string, Promise<PatternShard>>()
+
+function publicUrl(path: string): string {
+  return supabase!.storage.from(PATTERN_BUCKET).getPublicUrl(path).data.publicUrl
+}
+
+async function fetchJson<T>(url: string): Promise<T> {
+  const res = await fetch(url)
+  if (!res.ok) throw new Error(`Pattern library unavailable (${res.status})`)
+  return res.json() as Promise<T>
+}
+
+function getManifest(): Promise<PatternManifest> {
+  if (manifestCache && Date.now() - manifestCache.at < MANIFEST_TTL_MS) return manifestCache.promise
+  const promise = fetchJson<PatternManifest>(publicUrl(PATTERN_MANIFEST_PATH))
+  promise.catch(() => { manifestCache = null })
+  manifestCache = { at: Date.now(), promise }
+  return promise
+}
+
+async function fetchLayoutVariations(cellsKey: string): Promise<PatternVariation[]> {
+  const { version, shardCount } = await getManifest()
+  const path = patternShardPath(version, patternShardOf(cellsKey, shardCount))
+  let shard = shardCache.get(path)
+  if (!shard) {
+    shard = fetchJson<PatternShard>(publicUrl(path))
+    shard.catch(() => shardCache.delete(path))
+    shardCache.set(path, shard)
+  }
+  return (await shard)[cellsKey] ?? []
+}
+
 // Fetches a layout's recipes across every colour variation it has, then runs
 // them through the same attachChecks/rowToPermutationResult pipeline every
 // other feed uses — so the result renders through the existing InfiniteGrid/
 // TreePanel flow (mint button, listed-count badge, etc.) with no special-casing.
 export async function loadLayoutRecipes(layout: PatternLayout): Promise<PermutationResult[]> {
   if (!supabase) return []
-  const { data, error } = await supabase.rpc('get_pattern_layout_recipes', {
-    p_cells_key: layout.cellsKey,
-    p_limit: RECIPES_PER_LAYOUT,
-  })
-  if (error) throw error
+  const variations = await fetchLayoutVariations(layout.cellsKey)
 
-  const rows: PermRowBasic[] = ((data ?? []) as { keeper_1_id: number; burner_1_id: number; keeper_2_id: number; burner_2_id: number }[])
-    .map(r => ({
-      keeper_1_id: r.keeper_1_id, burner_1_id: r.burner_1_id,
-      keeper_2_id: r.keeper_2_id, burner_2_id: r.burner_2_id,
-      abcd_checks: 20, abcd_color_band: null, abcd_gradient: null, abcd_speed: null, abcd_shift: null,
-      total_cost: null,
-    }))
+  // Variations arrive most-hit colour pair first, so taking the first N
+  // recipes keeps the old RPC's "best first" order.
+  const rows: PermRowBasic[] = []
+  outer: for (const [, , , ids] of variations) {
+    for (let i = 0; i < ids.length; i += 4) {
+      if (rows.length >= RECIPES_PER_LAYOUT) break outer
+      rows.push({
+        keeper_1_id: ids[i], burner_1_id: ids[i + 1],
+        keeper_2_id: ids[i + 2], burner_2_id: ids[i + 3],
+        abcd_checks: 20, abcd_color_band: null, abcd_gradient: null, abcd_speed: null, abcd_shift: null,
+        total_cost: null,
+      })
+    }
+  }
 
   const attached = await attachChecks(rows)
   return attached.map(row => ({ ...rowToPermutationResult(row), fromTokenWorks: false }))
