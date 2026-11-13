@@ -1,7 +1,11 @@
 // apps/works/src/usePatternLayouts.ts
 //
-// Query-backed access to the pattern library (tables `pattern_layouts` /
-// `pattern_variations`, migration 056).
+// Access to the pattern library: layouts are searched in Postgres
+// (`pattern_layouts`, migration 056) for free; each layout's recipes are paid
+// for and fetched through the `pattern-recipes` edge function, which reads
+// sharded JSON from a private Storage bucket (capped at 500, best first).
+// Recipes were the `pattern_variations` table until 2026-11 — 153 MB of a
+// 500 MB free-plan database, for what is only ever an exact-key lookup.
 //
 // This used to fetch layouts.json — a 38.9 MB blob holding every layout, its
 // colour variations and their recipes — and scan it in memory on each keystroke
@@ -14,12 +18,6 @@ import { useState, useEffect } from 'react'
 import { supabase } from '@checks-wiki/shared'
 import { attachChecks, rowToPermutationResult, type PermRowBasic } from './usePermutationsDB'
 import type { PermutationResult } from './useAllPermutations'
-
-// Cap on recipes materialised for one opened layout. The library holds every
-// one (the busiest layout has ~7k); this is what a single grid view can
-// usefully render, and get_pattern_layout_recipes returns the most-hit colour
-// pairs first.
-const RECIPES_PER_LAYOUT = 500
 
 // Debounce on the paint grid: toggling a cell re-queries, and a user painting a
 // 6-cell shape would otherwise fire six round-trips for five throwaway states.
@@ -95,26 +93,69 @@ export function usePatternLayouts(cells: number[], enabled: boolean) {
   return { layouts, loading, error }
 }
 
-// Fetches a layout's recipes across every colour variation it has, then runs
-// them through the same attachChecks/rowToPermutationResult pipeline every
-// other feed uses — so the result renders through the existing InfiniteGrid/
-// TreePanel flow (mint button, listed-count badge, etc.) with no special-casing.
-export async function loadLayoutRecipes(layout: PatternLayout): Promise<PermutationResult[]> {
-  if (!supabase) return []
-  const { data, error } = await supabase.rpc('get_pattern_layout_recipes', {
-    p_cells_key: layout.cellsKey,
-    p_limit: RECIPES_PER_LAYOUT,
-  })
-  if (error) throw error
+// ── Paid recipe fetch ───────────────────────────────────────────────────────
+// Recipes are paid content, so the charge and the read are ONE server-side
+// call: the `pattern-recipes` edge function charges `pattern_query` credits
+// and only then reads the layout's shard from a private bucket. There is no
+// client-reachable path to recipes that skips the charge.
 
-  const rows: PermRowBasic[] = ((data ?? []) as { keeper_1_id: number; burner_1_id: number; keeper_2_id: number; burner_2_id: number }[])
-    .map(r => ({
-      keeper_1_id: r.keeper_1_id, burner_1_id: r.burner_1_id,
-      keeper_2_id: r.keeper_2_id, burner_2_id: r.burner_2_id,
-      abcd_checks: 20, abcd_color_band: null, abcd_gradient: null, abcd_speed: null, abcd_shift: null,
-      total_cost: null,
-    }))
+export interface LayoutRecipesResult {
+  success: boolean
+  newBalance: number | null
+  message: string  // 'ok' | 'insufficient_balance' | 'invalid_session' | …
+  recipes: PermutationResult[]
+}
 
+interface EdgeResponse {
+  success: boolean
+  newBalance: number | null
+  message: string
+  charged?: boolean
+  recipes?: [number, number, number, number][]
+}
+
+// A 'charged but not served' answer is retried with the SAME idempotency key,
+// which the server replays instead of charging again.
+const SERVE_RETRIES = 2
+
+// Charges for and fetches a layout's recipes, then runs them through the same
+// attachChecks/rowToPermutationResult pipeline every other feed uses — so the
+// result renders through the existing InfiniteGrid/TreePanel flow (mint
+// button, listed-count badge, etc.) with no special-casing.
+export async function loadLayoutRecipes(
+  layout: PatternLayout,
+  auth: { walletAddress: string; sessionToken: string; idempotencyKey: string },
+): Promise<LayoutRecipesResult> {
+  if (!supabase) return { success: false, newBalance: null, message: 'no_supabase', recipes: [] }
+
+  let res: EdgeResponse | null = null
+  for (let attempt = 0; attempt <= SERVE_RETRIES; attempt++) {
+    const { data, error } = await supabase.functions.invoke<EdgeResponse>('pattern-recipes', {
+      body: { ...auth, walletAddress: auth.walletAddress.toLowerCase(), cellsKey: layout.cellsKey },
+    })
+    // Non-2xx arrives as `error` with the JSON body on error.context.
+    res = data ?? await readErrorBody(error)
+    if (res?.success || !res?.charged) break
+  }
+  if (!res) return { success: false, newBalance: null, message: 'charge_failed', recipes: [] }
+  if (!res.success) return { success: false, newBalance: res.newBalance, message: res.message, recipes: [] }
+
+  const rows: PermRowBasic[] = (res.recipes ?? []).map(([k1, b1, k2, b2]) => ({
+    keeper_1_id: k1, burner_1_id: b1, keeper_2_id: k2, burner_2_id: b2,
+    abcd_checks: 20, abcd_color_band: null, abcd_gradient: null, abcd_speed: null, abcd_shift: null,
+    total_cost: null,
+  }))
   const attached = await attachChecks(rows)
-  return attached.map(row => ({ ...rowToPermutationResult(row), fromTokenWorks: false }))
+  return {
+    success: true,
+    newBalance: res.newBalance,
+    message: 'ok',
+    recipes: attached.map(row => ({ ...rowToPermutationResult(row), fromTokenWorks: false })),
+  }
+}
+
+async function readErrorBody(error: unknown): Promise<EdgeResponse | null> {
+  const ctx = (error as { context?: Response } | null)?.context
+  if (!ctx || typeof ctx.json !== 'function') return null
+  try { return await ctx.json() as EdgeResponse } catch { return null }
 }

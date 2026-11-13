@@ -79,22 +79,23 @@ export function PatternsBrowse({ tabs, getLikeInfo, bgSvgs, bgLoading }: Pattern
       // — dedups against a lost response for THIS attempt; a fresh manual
       // re-click is a new invocation and correctly gets a new key.
       const idempotencyKey = crypto.randomUUID()
-      const charge = await chargeCredits(address, sessionToken, 'pattern_query', idempotencyKey)
-      if (!charge.success) {
-        if (charge.message === 'insufficient_balance') {
+      // Charge and fetch are one server-side call (pattern-recipes), so the
+      // recipes can't be read without paying.
+      setRecipesLoading(true)
+      const result = await loadLayoutRecipes(layout, { walletAddress: address, sessionToken, idempotencyKey })
+      setRecipesLoading(false)
+      if (!result.success) {
+        if (result.message === 'insufficient_balance') {
           setFundingPrompt({ actionType: 'pattern_query', priceCredits: prices.pattern_query })
         } else {
-          setChargeError(`Couldn't charge for this pattern query (${charge.message}).`)
+          setChargeError(`Couldn't open this pattern (${result.message}).`)
         }
         return
       }
       credits.refresh()
 
       setSelected(layout)
-      setRecipesLoading(true)
-      const r = await loadLayoutRecipes(layout)
-      setRecipes(r)
-      setRecipesLoading(false)
+      setRecipes(result.recipes)
     } finally {
       openingRef.current = false
     }

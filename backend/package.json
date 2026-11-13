@@ -16,7 +16,8 @@
     "backfill-prices": "tsx --env-file=.env scripts/backfill-prices.ts",
     "backfill-check-sales": "tsx --env-file=.env scripts/backfill-check-sales.ts",
     "build-pattern-library": "node --max-old-space-size=12288 --import tsx --env-file=.env scripts/build-pattern-library.ts",
-    "hunt-diversity": "tsx --env-file=.env scripts/hunt-diversity.ts"
+    "hunt-diversity": "tsx --env-file=.env scripts/hunt-diversity.ts",
+    "export-pattern-variations": "node --max-old-space-size=8192 --import tsx --env-file=.env scripts/export-pattern-variations.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",

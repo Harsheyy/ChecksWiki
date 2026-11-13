@@ -1,9 +1,11 @@
 /**
  * build-pattern-library.ts
  *
- * Merges every pattern the hunts have ever found into the `pattern_layouts` /
- * `pattern_variations` tables (migration 056), which is what the app's Patterns
- * tab queries.
+ * Merges every pattern the hunts have ever found into the pattern library the
+ * app's Patterns tab reads: layouts into the `pattern_layouts` table (searched
+ * by bitmask), and each layout's colour variations + recipes into sharded JSON
+ * in Storage (packages/shared/src/patternShards.ts). The recipes were the
+ * `pattern_variations` table until migration 084 dropped it to free 153 MB.
  *
  * Sources — both, always:
  *   consolidated-patterns.json    the 33 targeted-hunt result files, rolled up
@@ -23,6 +25,7 @@
 
 import { createClient } from '@supabase/supabase-js'
 import { readFileSync } from 'node:fs'
+import { publishPatternShards } from '../lib/patternLibraryStorage.ts'
 
 const SUPABASE_URL         = process.env.SUPABASE_URL!
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY!
@@ -189,16 +192,22 @@ async function main() {
     console.log(`  ${table}: ${rows.length}/${rows.length} done.`)
   }
 
+  // Recipes first: a fresh version folder, then current.json repointed. Then
+  // the layouts. Between the two, a layout searched from the old table can
+  // land on a shard without it and show no recipes for a moment; rebuilds are
+  // rare and manual, so that window is accepted rather than engineered away.
+  console.log('\nPublishing recipe shards to Storage…')
+  await publishPatternShards(supabase, variationRows)
+
   await load('pattern_layouts_staging', layoutRows)
-  await load('pattern_variations_staging', variationRows)
 
   // Single transaction, and it refuses to publish empty staging — a crash
-  // anywhere above leaves the previous library serving untouched.
-  console.log('\nSwapping staging into the live tables…')
+  // above leaves the previous layouts serving untouched.
+  console.log('\nSwapping staging into the live layouts table…')
   const { data: swapped, error: swapErr } = await supabase.rpc('swap_pattern_library')
   if (swapErr) throw swapErr
   const result = Array.isArray(swapped) ? swapped[0] : swapped
-  console.log(`Published ${result.layouts} layouts and ${result.variations} variations.`)
+  console.log(`Published ${result.layouts} layouts and ${variationRows.length} variations.`)
 }
 
 main().catch(e => { console.error('build-pattern-library failed:', e); process.exit(1) })
