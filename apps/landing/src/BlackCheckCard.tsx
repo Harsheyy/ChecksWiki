@@ -64,14 +64,22 @@ function PoolLine({ s, demo }: { s: PoolSummary; demo: boolean }) {
   )
 }
 
+/* The pool only shows once it reads a deployed contract. Until then blkchk
+ * runs a shared mock with invented deposits and a frozen clock, which must
+ * never pass for a real crowdfund on the live home page. */
+const CHAIN_MODE = import.meta.env.VITE_CHAIN_MODE === '1'
+
+function Pool() {
+  const { summary, demo } = usePoolSummary()
+  return summary ? <PoolLine s={summary} demo={demo} /> : null
+}
+
 /**
- * How close the third Black Check is, and what the Accelerator is doing about
- * it right now. The pool follows blkchk's own mode, which today is the shared
- * mock everyone sees there.
+ * How close the third Black Check is, and — once the Accelerator is deployed —
+ * what its current pool is doing about it.
  */
 export function BlackCheckCard({ cheapestSingle }: { cheapestSingle: number | null }) {
   const singles = useBlackCheckSingles()
-  const { summary, demo } = usePoolSummary()
 
   return (
     <div className="bc">
@@ -86,7 +94,7 @@ export function BlackCheckCard({ cheapestSingle }: { cheapestSingle: number | nu
           <p className="bc-cheapest">Cheapest single right now: <b>{cheapestSingle.toFixed(2)} ETH</b></p>
         )}
       </div>
-      {summary && <PoolLine s={summary} demo={demo} />}
+      {CHAIN_MODE && <Pool />}
     </div>
   )
 }
