@@ -137,6 +137,7 @@ export function buildCombinationPools(
 
 export function computeOptimalCombination(
   byChecksCount: Map<number, PricedToken[]>,
+  target: number = TARGET,
 ): CombinationResult {
   const sortedByTier = new Map<number, PricedToken[]>()
   const prefixByTier = new Map<number, number[]>()
@@ -148,7 +149,7 @@ export function computeOptimalCombination(
     prefixByTier.set(count, prefix)
   }
 
-  let dp: number[] = new Array(TARGET + 1).fill(Infinity)
+  let dp: number[] = new Array(target + 1).fill(Infinity)
   dp[0] = 0
   // choiceAtTier[tierIdx][n] = how many of that tier's cheapest tokens were
   // used to reach weight-total n, once tiers 0..tierIdx have been processed.
@@ -158,16 +159,16 @@ export function computeOptimalCombination(
     const weight = WEIGHT_BY_CHECKS_COUNT[count]
     const prefix = prefixByTier.get(count)!
     const available = prefix.length - 1
-    const maxCount = Math.min(available, Math.floor(TARGET / weight))
+    const maxCount = Math.min(available, Math.floor(target / weight))
 
-    const newDp = new Array(TARGET + 1).fill(Infinity)
-    const choice = new Array(TARGET + 1).fill(0)
+    const newDp = new Array(target + 1).fill(Infinity)
+    const choice = new Array(target + 1).fill(0)
 
-    for (let n = 0; n <= TARGET; n++) {
+    for (let n = 0; n <= target; n++) {
       if (dp[n] === Infinity) continue
       for (let k = 0; k <= maxCount; k++) {
         const nn = n + k * weight
-        if (nn > TARGET) break
+        if (nn > target) break
         const cost = dp[n] + prefix[k]
         if (cost < newDp[nn]) {
           newDp[nn] = cost
@@ -180,13 +181,13 @@ export function computeOptimalCombination(
     choiceAtTier.push(choice)
   }
 
-  if (dp[TARGET] === Infinity) return { totalCost: null, items: [] }
+  if (dp[target] === Infinity) return { totalCost: null, items: [] }
 
   // Reconstruct: walk tiers in reverse processing order to recover how many
   // tokens each tier contributed, then take that many cheapest tokens from
   // each tier's sorted list.
   const items: CombinationItem[] = []
-  let remaining = TARGET
+  let remaining = target
   for (let tierIdx = COMBINATION_TIERS.length - 1; tierIdx >= 0; tierIdx--) {
     const count = COMBINATION_TIERS[tierIdx]
     const weight = WEIGHT_BY_CHECKS_COUNT[count]
@@ -205,5 +206,5 @@ export function computeOptimalCombination(
     remaining -= k * weight
   }
 
-  return { totalCost: dp[TARGET], items }
+  return { totalCost: dp[target], items }
 }
