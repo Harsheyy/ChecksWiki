@@ -13,7 +13,8 @@
     "./rest": "./src/rest.ts",
     "./data/useWalletPath": "./src/data/useWalletPath.ts",
     "./data/useCredits": "./src/data/useCredits.ts",
-    "./wallet/address": "./src/wallet/address.ts"
+    "./wallet/address": "./src/wallet/address.ts",
+    "./accelerator/*": "./src/accelerator/*.ts"
   },
   "dependencies": {
     "@reown/appkit": "^1.8.24",
