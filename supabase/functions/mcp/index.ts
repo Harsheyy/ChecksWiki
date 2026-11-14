@@ -23,8 +23,9 @@ import { createMcpHandler, McpServer } from 'npm:@modelcontextprotocol/server@2.
 import { z } from 'npm:zod@^4.2.0'
 import { HUE_FAMILIES, type HueFamily } from '../_shared/patternHues.mts'
 import { registerPaidTools } from './paid.ts'
+import { clientFromUserAgent, withUsage, type UsageCtx } from './usage.ts'
 import {
-  GRID_CELLS, TOKEN_WORKS_URL, cellsToMask, decodeHuePairs, eth, gridArt, orderPairs, pairLabel,
+  GRID_CELLS, TOKEN_WORKS_URL, cellsToMask, checkTraitsLine, textResult, decodeHuePairs, eth, gridArt, orderPairs, pairLabel,
 } from './format.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
@@ -37,6 +38,13 @@ const service = createClient(SUPABASE_URL, Deno.env.get('SUPABASE_SERVICE_ROLE_K
 const PUBLIC_BASE = `${SUPABASE_URL}/functions/v1/mcp`
 const WALLET_RESOURCE = `${PUBLIC_BASE}/wallet`
 const RESOURCE_METADATA_URL = `${WALLET_RESOURCE}/.well-known/oauth-protected-resource`
+// The same wallet endpoint as checks.wiki publishes it: Vercel rewrites
+// checks.wiki/api/mcp → …/functions/v1/mcp/site (apps/landing/vercel.json), so
+// the URL people install never names the Supabase project. A token's resource
+// must match the URL the client connected to, so each entry point advertises
+// its own; the direct Supabase URL keeps working for existing installs.
+const SITE_RESOURCE = 'https://checks.wiki/api/mcp'
+const SITE_METADATA_URL = 'https://checks.wiki/.well-known/oauth-protected-resource/api/mcp'
 // The authorization server clients are pointed at. checks.wiki publishes
 // Supabase Auth's metadata with two fields swapped (apps/landing/public/
 // .well-known/oauth-authorization-server): issuer, and an authorize URL on
@@ -48,7 +56,7 @@ const READ_ONLY = { readOnlyHint: true, openWorldHint: false } as const
 
 type Content = { type: 'text'; text: string }
 function result(text: string, structured: Record<string, unknown>) {
-  return { content: [{ type: 'text', text } as Content], structuredContent: structured }
+  return textResult(text, structured)
 }
 function failure(text: string) {
   return { content: [{ type: 'text', text } as Content], isError: true }
@@ -151,8 +159,7 @@ async function getCheck({ tokenId }: { tokenId: number }) {
     : c.is_listed ? `Listed on OpenSea for ${eth(c.eth_price)}.`
     : 'Held, not listed.'
   const text = [
-    `Checks VV #${c.token_id} — ${c.checks_count} checks`,
-    `Colour band ${c.color_band}, gradient ${c.gradient}, speed ${c.speed}, shift ${c.shift}.`,
+    `Checks VV #${c.token_id} — ${checkTraitsLine(c as Parameters<typeof checkTraitsLine>[0])}`,
     where,
   ].join('\n')
   return result(text, {
@@ -218,7 +225,7 @@ async function findPattern(args: {
       l.colourFamilies.slice(0, 4).join(', ') + (l.colourFamilies.length > 4 ? ', …' : ''),
   ].join('\n'))
   const text = [
-    `${layouts.length} layouts. ■ = the shape (minority colour), · = the background (majority colour).`,
+    `${layouts.length} ${layouts.length === 1 ? 'layout' : 'layouts'}. ■ = the shape (minority colour), · = the background (majority colour).`,
     '', blocks.join('\n\n'), '',
     'Recipes for a layout cost 0.5 credits (get_pattern_recipes, on the signed-in Checks Wiki connection).',
   ].join('\n')
@@ -228,8 +235,14 @@ async function findPattern(args: {
 // ── Server ───────────────────────────────────────────────────────────────────
 
 // deno-lint-ignore no-explicit-any
-function buildServer(paid: { user: any } | null) {
+function buildServer(paid: { user: any } | null, usage: UsageCtx) {
   const server = new McpServer({ name: 'checks-wiki', version: '0.2.0' })
+  // Every tool, free and paid, is wrapped once here so none can be added
+  // without being logged to mcp_tool_calls.
+  const register = server.registerTool.bind(server)
+  // deno-lint-ignore no-explicit-any
+  server.registerTool = ((name: string, config: any, handler: any) =>
+    register(name, config, withUsage(name, usage, handler) as any)) as typeof server.registerTool
 
   server.registerTool('checkmath_current', {
     title: 'Black Check: buy or compose?',
@@ -299,10 +312,45 @@ function buildServer(paid: { user: any } | null) {
   return server
 }
 
-const freeHandler = createMcpHandler(() => buildServer(null), {
-  responseMode: 'json',
-  onerror: e => console.error('mcp:', e.message),
-})
+// The insert runs after the response: EdgeRuntime.waitUntil keeps the
+// isolate alive for it, and a failure is only logged.
+function background(p: Promise<unknown>) {
+  const p2 = p.catch(e => console.error('mcp usage insert:', e instanceof Error ? e.message : e))
+  // deno-lint-ignore no-explicit-any
+  const rt = (globalThis as any).EdgeRuntime
+  if (rt?.waitUntil) rt.waitUntil(p2)
+}
+
+// deno-lint-ignore no-explicit-any
+function usageFor(req: Request, user: any | null): UsageCtx {
+  // The paid wallet is resolved lazily, inside the background insert, so it
+  // never adds latency to a call.
+  let wallet: Promise<string | null> | undefined
+  const resolveWallet = () =>
+    (wallet ??= user
+      ? user.rpc('oauth_wallet_address').then(
+        (r: { data: string | null }) => (r.data ? String(r.data).toLowerCase() : null),
+        () => null,
+      )
+      : Promise.resolve(null))
+  return {
+    tier: user ? 'paid' : 'free',
+    wallet: null,
+    client: clientFromUserAgent(req.headers.get('user-agent')),
+    log: row => background(resolveWallet().then(async (w: string | null) => {
+      const { error } = await service.from('mcp_tool_calls').insert({ ...row, wallet_address: w })
+      if (error) throw new Error(error.message)
+    })),
+  }
+}
+
+function freeRequest(req: Request): Promise<Response> {
+  const handler = createMcpHandler(() => buildServer(null, usageFor(req, null)), {
+    responseMode: 'json',
+    onerror: e => console.error('mcp:', e.message),
+  })
+  return handler.fetch(req)
+}
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -313,17 +361,17 @@ const CORS = {
 // RFC 9728: tells the client which authorization server issues tokens for
 // the wallet endpoint: checks.wiki, whose AS metadata fronts Supabase Auth
 // (see AUTH_SERVER above), with dynamic registration.
-function protectedResourceMetadata() {
+function protectedResourceMetadata(site: boolean) {
   return Response.json({
-    resource: WALLET_RESOURCE,
+    resource: site ? SITE_RESOURCE : WALLET_RESOURCE,
     authorization_servers: [AUTH_SERVER],
     bearer_methods_supported: ['header'],
     resource_name: 'Checks Wiki',
   }, { headers: CORS })
 }
 
-function unauthorized(error?: string) {
-  const params = [`resource_metadata="${RESOURCE_METADATA_URL}"`]
+function unauthorized(site: boolean, error?: string) {
+  const params = [`resource_metadata="${site ? SITE_METADATA_URL : RESOURCE_METADATA_URL}"`]
   if (error) params.push(`error="${error}"`)
   return new Response(JSON.stringify({ error: error ?? 'unauthorized' }), {
     status: 401,
@@ -331,19 +379,19 @@ function unauthorized(error?: string) {
   })
 }
 
-async function walletRequest(req: Request): Promise<Response> {
+async function walletRequest(req: Request, site: boolean): Promise<Response> {
   const token = req.headers.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1]
-  if (!token) return unauthorized()
+  if (!token) return unauthorized(site)
   // A Supabase Auth access token issued through the OAuth server (or any
   // session for that user). getUser verifies it with Auth; the wallet is
   // derived from the user's web3 identity inside charge_credits_oauth.
   const { data, error } = await service.auth.getUser(token)
-  if (error || !data?.user) return unauthorized('invalid_token')
+  if (error || !data?.user) return unauthorized(site, 'invalid_token')
   const user = createClient(SUPABASE_URL, ANON_KEY, {
     auth: { persistSession: false },
     global: { headers: { Authorization: `Bearer ${token}` } },
   })
-  const handler = createMcpHandler(() => buildServer({ user }), {
+  const handler = createMcpHandler(() => buildServer({ user }, usageFor(req, user)), {
     responseMode: 'json',
     onerror: e => console.error('mcp/wallet:', e.message),
   })
@@ -353,7 +401,8 @@ async function walletRequest(req: Request): Promise<Response> {
 Deno.serve(req => {
   const { pathname } = new URL(req.url)
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS })
-  if (pathname.endsWith('/.well-known/oauth-protected-resource')) return protectedResourceMetadata()
-  if (/\/mcp\/wallet\/?$/.test(pathname)) return walletRequest(req)
-  return freeHandler.fetch(req)
+  const site = /\/mcp\/site(\/|$)/.test(pathname)
+  if (pathname.endsWith('/.well-known/oauth-protected-resource')) return protectedResourceMetadata(site)
+  if (/\/mcp\/(wallet|site)\/?$/.test(pathname)) return walletRequest(req, site)
+  return freeRequest(req)
 })

@@ -1,13 +1,12 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Footer } from '@checks-wiki/shared'
 import { useCheckmathSnapshot, type CombinationItem } from './useCheckmathSnapshot'
 import { useTokenImages } from './useTokenImages'
 import { Navbar } from './components/Navbar'
-import { CheapestSingle } from './components/CheapestSingle'
 import { SweepCalculator } from './components/SweepCalculator'
-import { OptimalCombination, type VariantKey } from './components/OptimalCombination'
-import { Verdict } from './components/Verdict'
-import { PriceHistory } from './components/PriceHistory'
+import { type VariantKey } from './components/OptimalCombination'
+import { CalcHero } from './components/CalcHero'
+import { HistoryPanel } from './history/HistoryPanels'
 import { useCheckmathHistory } from './useCheckmathHistory'
 
 // Stable reference so `useTokenImages`'s effect deps don't see a "change"
@@ -22,6 +21,10 @@ export default function App() {
   // different number from the one on display. Defaults to the executable,
   // Editions-free variant.
   const [variant, setVariant] = useState<VariantKey>('noEditions')
+  const live = useMemo(
+    () => (snapshot ? { cheapestSinglePrice: snapshot.cheapestSinglePrice, optimalCombinationCost: snapshot.optimalCombinationCost } : null),
+    [snapshot],
+  )
   const combination =
     variant === 'withEditions' ? snapshot?.combinationWithEditions : snapshot?.combinationNoEditions
   // Images are fetched for whichever variant is on screen; both bags are
@@ -34,12 +37,6 @@ export default function App() {
   return (
     <div className="checkmath">
       <Navbar updatedAt={snapshot?.computedAt ?? null} />
-
-      <header className="cm-header">
-        <img src={`${import.meta.env.BASE_URL}checks-icon.svg`} alt="" className="cm-header-icon" width={40} height={40} />
-        <h1>Checkmath</h1>
-        <p className="cm-tagline">What's the cheapest way to own a Check?</p>
-      </header>
 
       <main className="cm-main">
         {loading ? (
@@ -64,53 +61,16 @@ export default function App() {
         ) : snapshot ? (
           <>
             {/* The answer first. Everything below it is the evidence. */}
-            <section className="cm-panel cm-panel--verdict" aria-labelledby="verdict-heading">
-              <h2 id="verdict-heading">Buy vs. Compose</h2>
-              <Verdict
-                cheapestSinglePrice={snapshot.cheapestSinglePrice}
-                optimalCombinationCost={combination?.totalCost ?? null}
-              />
-
-              <div className="cm-compare">
-                <div className="cm-compare-col">
-                  <h3>Buy one outright</h3>
-                  <p className="cm-compare-desc">The cheapest single Check listed right now.</p>
-                  <CheapestSingle
-                    price={snapshot.cheapestSinglePrice}
-                    tokenId={snapshot.cheapestSingleTokenId}
-                    isTokenWorks={snapshot.cheapestSingleIsTokenWorks}
-                    svg={
-                      snapshot.cheapestSingleTokenId !== null
-                        ? checksSvgByTokenId.get(snapshot.cheapestSingleTokenId)
-                        : undefined
-                    }
-                  />
-                </div>
-
-                <div className="cm-compare-col">
-                  <h3>Compose one</h3>
-                  <p className="cm-compare-desc">
-                    The cheapest set of smaller pieces that merges into one single. Open a tier to
-                    see the exact tokens.
-                  </p>
-                  <OptimalCombination
-                    withEditions={snapshot.combinationWithEditions}
-                    noEditions={snapshot.combinationNoEditions}
-                    variant={variant}
-                    onVariantChange={setVariant}
-                    checksSvgByTokenId={checksSvgByTokenId}
-                    editionsImageByTokenId={editionsImageByTokenId}
-                  />
-                </div>
-              </div>
-            </section>
-
-            <PriceHistory
-              days={history.days}
-              loading={history.loading}
-              error={history.error}
-              current={snapshot}
+            <CalcHero
+              snapshot={snapshot}
+              variant={variant}
+              onVariantChange={setVariant}
+              combination={combination}
+              checksSvgByTokenId={checksSvgByTokenId}
+              editionsImageByTokenId={editionsImageByTokenId}
             />
+
+            <HistoryPanel days={history.days} current={live} />
 
             <SweepCalculator
               checksSweepCost={snapshot.checksSweepCost}
@@ -119,6 +79,7 @@ export default function App() {
               editionsSweepCount={snapshot.editionsSweepCount}
               tokenworksSweepCost={snapshot.tokenworksSweepCost}
               tokenworksSweepCount={snapshot.tokenworksSweepCount}
+              singlePrice={snapshot.cheapestSinglePrice}
             />
           </>
         ) : null}

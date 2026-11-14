@@ -8,7 +8,13 @@
     "./Footer": "./src/Footer.tsx",
     "./checksArt": "./src/checksArt.ts",
     "./theme.css": "./src/theme.css",
-    "./wallet": "./src/wallet/NavWallet.tsx"
+    "./wallet": "./src/wallet/NavWallet.tsx",
+    "./walletPath": "./src/walletPath.ts",
+    "./rest": "./src/rest.ts",
+    "./data/useWalletPath": "./src/data/useWalletPath.ts",
+    "./data/useCredits": "./src/data/useCredits.ts",
+    "./wallet/address": "./src/wallet/address.ts",
+    "./accelerator/*": "./src/accelerator/*.ts"
   },
   "dependencies": {
     "@reown/appkit": "^1.8.24",

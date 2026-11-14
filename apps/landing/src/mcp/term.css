@@ -1,0 +1,66 @@
+/* Terminal replay — shared by /mcp and the homepage teaser. */
+.term {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #050505;
+  overflow: hidden;
+  font-size: 0.74rem;
+  line-height: 1.55;
+  text-align: left;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.02), 0 18px 40px -24px rgb(0 0 0 / 0.9);
+}
+.term-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.term-bar span { width: 8px; height: 8px; border-radius: 50%; background: var(--border-interactive); }
+.term-bar em { margin-left: auto; font-style: normal; font-size: 0.66rem; color: var(--text-faint); letter-spacing: 0.06em; }
+.term-body { padding: 14px 16px 16px; min-height: 15rem; }
+.term--compact .term-body { min-height: 11rem; }
+.term-prompt { margin: 0 0 0.7rem; color: var(--text); white-space: pre-wrap; }
+.term-caret { color: var(--accent); }
+.term-cursor {
+  display: inline-block;
+  width: 0.55em;
+  height: 1.05em;
+  margin-left: 1px;
+  vertical-align: -0.15em;
+  background: var(--accent);
+  animation: term-blink 1s steps(1) infinite;
+}
+.term-call { margin: 0 0 0.6rem; color: var(--text-dim); display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
+.term-call b { color: var(--text); font-weight: 500; }
+.term-args { color: var(--text-faint); overflow-wrap: anywhere; }
+.term-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.term-dot[data-busy] { animation: term-pulse 0.7s ease-in-out infinite alternate; }
+.term-out {
+  margin: 0;
+  padding-left: 0.75rem;
+  border-left: 1px solid var(--border);
+  color: #c9c9c9;
+  font: inherit;
+  overflow-x: auto;
+}
+.term-line { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
+.term-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 14px);
+  gap: 3px;
+  margin: 0.45rem 0;
+  padding: 6px;
+  width: max-content;
+  background: #111;
+  border-radius: 4px;
+  animation: term-grid-in 0.35s var(--ease-out) backwards;
+}
+.term-cell { width: 14px; height: 14px; border-radius: 3px; }
+@keyframes term-grid-in { from { opacity: 0; transform: scale(0.94); } }
+@keyframes term-blink { 50% { opacity: 0; } }
+@keyframes term-pulse { from { opacity: 0.35; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .term-cursor, .term-dot[data-busy] { animation: none; }
+}

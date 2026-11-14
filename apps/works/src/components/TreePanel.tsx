@@ -381,11 +381,11 @@ export function TreePanel({ result, ids, onClose, dbMode, hideBuy, marketBuy, li
             {isMined && txHash && (
               <a
                 className="tree-panel__tx-link"
-                href={`https://etherscan.io/tx/${txHash}`}
+                href={`https://evm.now/tx/${txHash}`}
                 target="_blank"
                 rel="noreferrer"
               >
-                View on Etherscan ↗
+                View on evm.now ↗
               </a>
             )}
           </div>

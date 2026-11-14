@@ -1,0 +1,87 @@
+/* ── The 64-unit board ───────────────────────────────────────────────────── */
+
+:root {
+  /* One hue per tier, darkest-to-lightest is not implied: these are
+   * categories. Owned and singles use --accent. */
+  --tier-80: #5b8def;
+  --tier-40: #45c4ad;
+  --tier-20: #e6b450;
+  --tier-10: #e0795a;
+  --tier-5: #c27ddb;
+  --tier-4: #8d9ab3;
+  --tier-1: var(--accent);
+  --tier-ed: #6f6f6f;
+}
+
+/* Tier list ⇄ board highlight */
+.cm-tier.is-lit .cm-tier-header { border-color: var(--border-strong); background: var(--surface-raised); }
+.cm-path-swatch {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+/* ── My path ─────────────────────────────────────────────────────────────── */
+
+.cm-path--empty { display: grid; gap: 0.75rem; justify-items: start; }
+.cm-path-lead { margin: 0.75rem 0; line-height: 1.5; }
+.cm-path-lead strong { color: var(--accent); font-weight: 600; }
+.cm-button--accent { border-color: var(--accent); color: var(--accent); }
+
+.cm-path-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 0.75rem 0 0;
+}
+.cm-path-stats div {
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.cm-path-stats dt { font-size: 0.7rem; color: var(--text-faint); text-transform: uppercase; letter-spacing: 0.06em; }
+.cm-path-stats dd { margin: 0.2rem 0 0; font-size: 0.95rem; font-variant-numeric: tabular-nums; }
+.cm-path-gap { color: var(--accent); }
+
+.cm-path-tiers { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
+.cm-path-tiers li {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 0.82rem;
+  transition: border-color 160ms var(--ease-out), background-color 160ms var(--ease-out);
+}
+.cm-path-tiers li.is-lit { border-color: var(--border-strong); background: var(--surface-raised); }
+.cm-path-tier-links { display: flex; flex-wrap: wrap; gap: 0.15rem 0.5rem; min-width: 0; }
+.cm-path-tier-links a { color: var(--text-dim); text-decoration: none; font-variant-numeric: tabular-nums; }
+.cm-path-tier-links a:hover, .cm-path-tier-links a:focus-visible { color: var(--text); text-decoration: underline; }
+.cm-path-tier-cost { font-variant-numeric: tabular-nums; color: var(--text-dim); }
+
+@media (max-width: 720px) {
+  .cm-path-stats { grid-template-columns: 1fr 1fr; }
+  .cm-path-tiers li { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .cm-path-tier-links { grid-column: 1 / -1; order: 4; }
+}
+
+
+/* Keep wide children (the chart's 660px floor) scrolling inside their own
+ * box instead of widening the page on phones. */
+.cm-main, .cm-main > * { min-width: 0; max-width: 100%; }
+.cm-main { max-width: 1080px; }
+/* The chart's screen-reader live region is absolutely positioned; without a
+ * positioned scroller it escaped to the viewport and widened the page. */
+.cm-chart { position: relative; }
+
+/* ── Sweep slider ────────────────────────────────────────────────────────── */
+
+.cm-sweep-control { display: grid; gap: 0.5rem; margin: 1.25rem 0 1.5rem; font-size: 0.85rem; color: var(--text-dim); }
+.cm-sweep-n { color: var(--text); font-variant-numeric: tabular-nums; }
+.cm-sweep-control input[type='range'] { width: 100%; accent-color: var(--accent); min-height: 32px; }
+.cm-sweep-bar { display: block; height: 4px; margin: 0.4rem 0 0.35rem; background: var(--surface-raised); border-radius: 2px; overflow: hidden; }
+.cm-sweep-bar span { display: block; height: 100%; background: var(--text-dim); border-radius: 2px; transition: width 220ms var(--ease-out); }
+.cm-sweeps + .cm-caveat { margin: 1.75rem 0 0; }

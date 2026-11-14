@@ -233,8 +233,8 @@ export function MintModal({
         {/* The link is live from the moment a hash exists — the whole point of
             the modal is that the pending minutes have somewhere to look. */}
         {txHash && (
-          <a className="mint-modal__tx" href={`https://etherscan.io/tx/${txHash}`} target="_blank" rel="noreferrer">
-            {shortHash(txHash)} — View on Etherscan ↗
+          <a className="mint-modal__tx" href={`https://evm.now/tx/${txHash}`} target="_blank" rel="noreferrer">
+            {shortHash(txHash)} — View on evm.now ↗
           </a>
         )}
 

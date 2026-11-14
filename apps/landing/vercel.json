@@ -35,14 +35,45 @@
       "source": "/connect",
       "destination": "/explore/connect",
       "permanent": false
-    },
-    {
-      "source": "/oauth/authorize",
-      "destination": "https://wfumeshdazbstfseytcf.supabase.co/auth/v1/oauth/authorize",
-      "permanent": false
     }
   ],
   "rewrites": [
+    {
+      "source": "/oauth/authorize",
+      "destination": "https://wfumeshdazbstfseytcf.supabase.co/auth/v1/oauth/authorize"
+    },
+    {
+      "source": "/oauth/token",
+      "destination": "https://wfumeshdazbstfseytcf.supabase.co/auth/v1/oauth/token"
+    },
+    {
+      "source": "/oauth/register",
+      "destination": "https://wfumeshdazbstfseytcf.supabase.co/auth/v1/oauth/clients/register"
+    },
+    {
+      "source": "/oauth/userinfo",
+      "destination": "https://wfumeshdazbstfseytcf.supabase.co/auth/v1/oauth/userinfo"
+    },
+    {
+      "source": "/oauth/jwks",
+      "destination": "https://wfumeshdazbstfseytcf.supabase.co/auth/v1/.well-known/jwks.json"
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource/api/mcp",
+      "destination": "https://wfumeshdazbstfseytcf.supabase.co/functions/v1/mcp/site/.well-known/oauth-protected-resource"
+    },
+    {
+      "source": "/api/mcp/free",
+      "destination": "https://wfumeshdazbstfseytcf.supabase.co/functions/v1/mcp"
+    },
+    {
+      "source": "/api/mcp",
+      "destination": "https://wfumeshdazbstfseytcf.supabase.co/functions/v1/mcp/site"
+    },
+    {
+      "source": "/mcp",
+      "destination": "/mcp.html"
+    },
     {
       "source": "/explore/:path*",
       "destination": "https://checks-infinite.vercel.app/:path*"

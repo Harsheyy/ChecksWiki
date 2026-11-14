@@ -65,3 +65,33 @@ export function orderPairs(pairs: HuePair[], majority?: HueFamily[], minority?: 
     (!minority?.length || minority.includes(p.minority))
   return [...pairs.filter(wanted), ...pairs.filter(p => !wanted(p))]
 }
+
+// ── Results ──────────────────────────────────────────────────────────────────
+
+/**
+ * A tool result as plain text only. Clients that see structuredContent show
+ * it (as JSON) instead of the text, and the text is what reads well — tables,
+ * grids, prices — so the structured half is not sent. The one number the
+ * usage log needs, what a paid call charged, rides in _meta, which clients
+ * don't show the model.
+ */
+export function textResult(text: string, extra: Record<string, unknown> = {}) {
+  const charged = extra.charged
+  return {
+    content: [{ type: 'text' as const, text }],
+    ...(typeof charged === 'number' ? { _meta: { charged } } : {}),
+  }
+}
+
+/** "5 checks · colour band Eighty, gradient None, speed 0.5x, shift IR"; a single has no band or gradient. */
+export function checkTraitsLine(c: {
+  checks_count: number; color_band: string | null; gradient: string | null; speed: string | null; shift: string | null
+}): string {
+  const traits = [
+    c.color_band && `colour band ${c.color_band}`,
+    c.gradient && `gradient ${c.gradient}`,
+    c.speed && `speed ${c.speed}`,
+    c.shift && `shift ${c.shift}`,
+  ].filter(Boolean).join(', ')
+  return `${c.checks_count} ${c.checks_count === 1 ? 'check' : 'checks'}${traits ? ` · ${traits}` : ''}`
+}
