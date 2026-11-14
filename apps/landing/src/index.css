@@ -50,7 +50,8 @@
 
 .nav-collection {
   display: flex;
-  align-items: baseline;
+  /* centre, not baseline: the wallet button is taller than the text links */
+  align-items: center;
   gap: 0.85rem;
   font-size: 0.7rem;
   letter-spacing: 0.08em;
@@ -569,6 +570,12 @@ a.row:focus-visible .row-status { color: var(--accent); }
   .navbar { padding: 0 16px; }
   .nav-collection { gap: 0.7rem; font-size: 0.66rem; }
   .nav-brand { font-size: 0.78rem; }
+  .nav-wallet { font-size: 0.68rem; padding: 0.25rem 0.5rem; }
+  /* Three links plus the wallet button don't fit beside the wordmark on a
+   * phone; the check icon alone still says where you are, and the Contract
+   * link (Etherscan) is the one a phone visitor needs least. */
+  .nav-brand-name,
+  .nav-collection a:nth-of-type(3) { display: none; }
 
   .fact {
     grid-template-columns: 1fr;

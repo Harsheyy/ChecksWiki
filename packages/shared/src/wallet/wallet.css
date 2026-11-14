@@ -1,0 +1,43 @@
+/* The navbar wallet control. Matches the one on /explore and /blkchk so every
+ * page of checks.wiki carries the same button in the same place. */
+.nav-wallet-wrap { position: relative; flex-shrink: 0; }
+.nav-wallet {
+  background: transparent;
+  border: 1px solid var(--border-interactive);
+  border-radius: 3px;
+  color: var(--text-dim);
+  font-family: inherit;
+  font-size: 0.75rem;
+  padding: 0.3rem 0.75rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.nav-wallet:hover { border-color: var(--border-strong); color: var(--text); }
+.nav-wallet:disabled { cursor: default; }
+.nav-wallet:disabled:hover { border-color: var(--border-interactive); color: var(--text-dim); }
+.nav-wallet-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 150px;
+  background: var(--surface-raised);
+  border: 1px solid var(--border-interactive);
+  border-radius: 5px;
+  z-index: 300;
+  overflow: hidden;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+.nav-wallet-menu-item {
+  display: block;
+  width: 100%;
+  text-align: right;
+  background: transparent;
+  border: none;
+  color: var(--text-dim);
+  font-family: inherit;
+  font-size: 0.82rem;
+  padding: 0.65rem 0.9rem;
+  cursor: pointer;
+}
+.nav-wallet-menu-item:hover { background: var(--surface); color: var(--text); }
+.nav-wallet-menu-item--danger:hover { color: #f77; }

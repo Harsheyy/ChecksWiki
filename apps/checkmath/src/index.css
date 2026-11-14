@@ -56,6 +56,13 @@
 
 .nav-brand-icon { display: inline-block; flex-shrink: 0; }
 
+.nav-right {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-width: 0;
+}
+
 .nav-updated {
   display: inline-flex;
   align-items: center;
@@ -671,11 +678,16 @@
 
 @media (max-width: 480px) {
   .navbar { padding: 0 14px; }
+  .nav-right { gap: 0.6rem; }
   .nav-updated {
     overflow: hidden;
     text-overflow: ellipsis;
-    max-width: 45vw;
+    max-width: 48vw;
   }
+  .nav-wallet { font-size: 0.68rem; padding: 0.25rem 0.5rem; }
+  /* The price stamp and the wallet button need the room; the check icon
+   * alone still links home. */
+  .nav-brand-name { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
