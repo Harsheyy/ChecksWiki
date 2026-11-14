@@ -82,3 +82,15 @@ describe('review fixes', () => {
     expect(new Set(ids).size).toBe(ids.length)
   })
 })
+
+describe('remainderTokens', () => {
+  it('names the owned tokens that make up the leftover units', () => {
+    // 64 + 6 units: one single's worth merges away, the 20-check and 40-check are the leftover
+    const p = computeWalletPath([owned(4, 1), owned(4, 2), owned(20, 3), owned(40, 4)], listed(80, 0.1, 64))
+    expect(p.remainderUnits).toBe(6)
+    expect(p.remainderTokens.map(t => t.tokenId).sort()).toEqual([3, 4])
+  })
+  it('is empty when the pieces divide exactly', () => {
+    expect(computeWalletPath([owned(4), owned(4)], []).remainderTokens).toEqual([])
+  })
+})

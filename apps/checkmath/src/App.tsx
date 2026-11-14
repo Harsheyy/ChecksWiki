@@ -5,8 +5,7 @@ import { useTokenImages } from './useTokenImages'
 import { Navbar } from './components/Navbar'
 import { SweepCalculator } from './components/SweepCalculator'
 import { type VariantKey } from './components/OptimalCombination'
-import { BoardSection } from './components/BoardSection'
-import { Verdict } from './components/Verdict'
+import { CalcHero } from './components/CalcHero'
 import { PriceHistory } from './components/PriceHistory'
 import { useCheckmathHistory } from './useCheckmathHistory'
 
@@ -35,12 +34,6 @@ export default function App() {
     <div className="checkmath">
       <Navbar updatedAt={snapshot?.computedAt ?? null} />
 
-      <header className="cm-header">
-        <img src={`${import.meta.env.BASE_URL}checks-icon.svg`} alt="" className="cm-header-icon" width={40} height={40} />
-        <h1>Checkmath</h1>
-        <p className="cm-tagline">What's the cheapest way to own a Check?</p>
-      </header>
-
       <main className="cm-main">
         {loading ? (
           <div className="cm-skeleton" role="status" aria-live="polite">
@@ -64,15 +57,7 @@ export default function App() {
         ) : snapshot ? (
           <>
             {/* The answer first. Everything below it is the evidence. */}
-            <section className="cm-panel cm-panel--verdict" aria-labelledby="verdict-heading">
-              <h2 id="verdict-heading">Buy vs. Compose</h2>
-              <Verdict
-                cheapestSinglePrice={snapshot.cheapestSinglePrice}
-                optimalCombinationCost={combination?.totalCost ?? null}
-              />
-            </section>
-
-            <BoardSection
+            <CalcHero
               snapshot={snapshot}
               variant={variant}
               onVariantChange={setVariant}
