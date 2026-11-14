@@ -1,6 +1,17 @@
 {
   "redirects": [
     {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "explore.checks.wiki"
+        }
+      ],
+      "destination": "https://checks.wiki/explore",
+      "permanent": false
+    },
+    {
       "source": "/:path*",
       "has": [
         {
