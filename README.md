@@ -19,7 +19,7 @@ Its contract is written and tested but **unaudited and never deployed**; see
 ## Features
 
 Three deployed apps — a landing page at checks.wiki, a buy-vs-compose calculator
-at calc.checks.wiki, and the permutation browser at explore.checks.wiki — plus
+at checks.wiki/calc, and the permutation browser at checks.wiki/explore — plus
 the accelerator, which runs locally only and has no Vercel project. The features
 below are the browser's unless noted.
 
@@ -55,7 +55,7 @@ below are the browser's unless noted.
 ## Architecture
 
 ```
-apps/works/        React + Vite UI (permutation browser) — explore.checks.wiki
+apps/works/        React + Vite UI (permutation browser) — checks.wiki/explore
   src/
     checksArtJS.ts                JS port of the on-chain rendering engine
     usePermutationsDB.ts          Token Works feed: loads from Supabase, price hooks
@@ -75,7 +75,7 @@ apps/works/        React + Vite UI (permutation browser) — explore.checks.wiki
       SearchPage.tsx         Search by IDs / wallet / traits, plus the Patterns browser
       PatternsBrowse.tsx     Pattern catalog + composer (layouts index from Supabase Storage)
 
-apps/checkmath/    React + Vite UI (Buy vs. Compose calculator) — calc.checks.wiki
+apps/checkmath/    React + Vite UI (Buy vs. Compose calculator) — checks.wiki/calc
   src/
     useCheckmathSnapshot.ts       Latest hourly snapshot: cheapest single vs. optimal combination
     useCheckmathHistory.ts        Daily price history + sale/composite event markers
@@ -228,8 +228,8 @@ cp apps/works/.env.example apps/works/.env
 # effect until the next build. The landing page renders without prices rather
 # than with stale ones when they are missing.
 
-npm run dev -w apps/works         # permutation browser  — explore.checks.wiki
-npm run dev -w apps/checkmath     # Buy vs. Compose calc — calc.checks.wiki
+npm run dev -w apps/works         # permutation browser  — checks.wiki/explore
+npm run dev -w apps/checkmath     # Buy vs. Compose calc — checks.wiki/calc
 npm run dev -w apps/landing       # landing page         — checks.wiki
 npm run dev -w apps/accelerator   # Black Check Accelerator — local only
 ```

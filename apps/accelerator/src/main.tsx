@@ -22,7 +22,7 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <WagmiProvider config={wagmiConfig}>
     <QueryClientProvider client={queryClient}>
-    <BrowserRouter>
+    <BrowserRouter basename="/blkchk">
       <Routes>
         <Route element={<App />}>
           <Route path="/" element={<LivePool />} />

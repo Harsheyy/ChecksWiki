@@ -2,14 +2,40 @@
   "redirects": [
     {
       "source": "/",
-      "has": [{ "type": "query", "key": "recipe" }],
-      "destination": "https://explore.checks.wiki/",
+      "has": [
+        {
+          "type": "query",
+          "key": "recipe"
+        }
+      ],
+      "destination": "/explore",
       "permanent": false
     },
-    { "source": "/opensea", "destination": "https://explore.checks.wiki/opensea", "permanent": false },
-    { "source": "/curated", "destination": "https://explore.checks.wiki/curated", "permanent": false },
-    { "source": "/search", "destination": "https://explore.checks.wiki/search", "permanent": false },
-    { "source": "/tokenworks", "destination": "https://explore.checks.wiki/", "permanent": false },
+    {
+      "source": "/opensea",
+      "destination": "/explore/opensea",
+      "permanent": false
+    },
+    {
+      "source": "/curated",
+      "destination": "/explore/curated",
+      "permanent": false
+    },
+    {
+      "source": "/search",
+      "destination": "/explore/search",
+      "permanent": false
+    },
+    {
+      "source": "/tokenworks",
+      "destination": "/explore",
+      "permanent": false
+    },
+    {
+      "source": "/connect",
+      "destination": "/explore/connect",
+      "permanent": false
+    },
     {
       "source": "/oauth/authorize",
       "destination": "https://wfumeshdazbstfseytcf.supabase.co/auth/v1/oauth/authorize",
@@ -17,15 +43,31 @@
     }
   ],
   "rewrites": [
-    { "source": "/connect", "destination": "https://explore.checks.wiki/connect" },
-    { "source": "/works-assets/:path*", "destination": "https://explore.checks.wiki/works-assets/:path*" }
+    {
+      "source": "/explore/:path*",
+      "destination": "https://checks-infinite.vercel.app/:path*"
+    },
+    {
+      "source": "/calc/:path*",
+      "destination": "https://checks-checkmath.vercel.app/:path*"
+    },
+    {
+      "source": "/blkchk/:path*",
+      "destination": "https://checks-accelerator.vercel.app/:path*"
+    }
   ],
   "headers": [
     {
       "source": "/.well-known/oauth-authorization-server",
       "headers": [
-        { "key": "Content-Type", "value": "application/json" },
-        { "key": "Access-Control-Allow-Origin", "value": "*" }
+        {
+          "key": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
+        }
       ]
     }
   ]

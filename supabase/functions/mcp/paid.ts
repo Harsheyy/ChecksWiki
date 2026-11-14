@@ -1,7 +1,7 @@
 // supabase/functions/mcp/paid.ts
 //
 // The MCP server's PAID tools, registered only on the signed-in endpoint
-// (/mcp/wallet). Same credits and prices as explore.checks.wiki:
+// (/mcp/wallet). Same credits and prices as checks.wiki/explore:
 //
 //   get_pattern_recipes   pattern_query  (0.5)   a layout's recipes, 10 a page
 //   search_composites     search_query   (0.5)   global trait search
@@ -28,7 +28,7 @@ import { TOKEN_WORKS_URL, eth } from './format.ts'
 // deno-lint-ignore no-explicit-any
 type Db = any
 
-export const TOP_UP_URL = 'https://explore.checks.wiki'
+export const TOP_UP_URL = 'https://checks.wiki/explore'
 const RECIPES_PER_LAYOUT = 500
 const RECIPES_PER_PAGE = 10
 const CELLS_KEY_RE = /^\d{1,2}(,\d{1,2}){0,19}$/
