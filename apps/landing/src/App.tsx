@@ -11,12 +11,12 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { useConnectedAddress } from '@checks-wiki/shared/wallet/address'
 import { useWalletPath } from '@checks-wiki/shared/data/useWalletPath'
-import { CuratedMarquee } from './CuratedMarquee'
+import { CuratedBoard } from './Curated'
 import { WalletStrip, pathSentence } from './WalletStrip'
 import { BlackCheckCard } from './BlackCheckCard'
 import { CollectionLinks } from './CollectionLinks'
-import { TerminalReplay } from './mcp/TerminalReplay'
-import { RECORDINGS } from './mcp/recordings'
+import { CopyButton } from './mcp/CopyButton'
+import { PAID_URL } from './mcp/recordings'
 
 interface Tool {
   id: 'calc' | 'explore' | 'accelerator' | 'mcp'
@@ -139,7 +139,16 @@ function LivePriceLine({ prices }: { prices: LivePrices }) {
   )
 }
 
-const TEASER = RECORDINGS.find(r => r.tool === 'find_pattern') ?? RECORDINGS[0]
+const INSTALL = `claude mcp add --transport http checks-wiki ${PAID_URL}`
+
+function McpInstall() {
+  return (
+    <span className="row-install">
+      <code>{INSTALL}</code>
+      <CopyButton text={INSTALL} />
+    </span>
+  )
+}
 
 export default function App() {
   const prices = useLivePrices()
@@ -163,78 +172,77 @@ export default function App() {
     }
     if (tool.id === 'accelerator') return <BlackCheckCard cheapestSingle={prices.buy} />
     if (tool.id === 'mcp') {
-      return <TerminalReplay compact prompt={TEASER.prompt} tool={TEASER.tool} args={TEASER.args} output={TEASER.output} label="recorded output" />
+      return <McpInstall />
     }
     return null
   }
 
+  const title = (
+    <>
+      <h1 className="landing-title">A workbench for Checks VV</h1>
+      <p className="landing-sub">Tools for pricing, composing, and chasing the rarest pieces on-chain.</p>
+    </>
+  )
+
+  const facts = (
+    <dl className="landing-facts">
+      <div className="fact"><dt>WHAT</dt><dd>80 checks. Drawn on-chain. By Visualize Value.</dd></div>
+      <div className="fact"><dt>HOW</dt><dd>Burn two checks. The survivor retains half the checks. Repeat until one remains.</dd></div>
+      <div className="fact"><dt>WHY</dt><dd><b>64 single checks</b> → <b>1 Black Check</b>. Only three will ever exist.</dd></div>
+      <div className="fact"><dt>HERE</dt><dd>Tools for pricing it, seeing it, and chasing it.</dd></div>
+    </dl>
+  )
+
+  const wallet = address ? <WalletStrip address={address} path={path} pathError={!!pathError} /> : null
+
+  function engage(tool: Tool) {
+    return {
+      onMouseEnter: () => setEngaged(tool.id),
+      onMouseLeave: () => setEngaged(cur => (cur === tool.id ? null : cur)),
+      onFocus: () => setEngaged(tool.id),
+      onBlur: () => setEngaged(cur => (cur === tool.id ? null : cur)),
+    }
+  }
+
+  const table = (
+    <div className="landing-table">
+      <div className="table-head"><span>TOOL</span></div>
+      {TOOLS.map(tool => (
+        <section key={tool.id} className={`row row--${tool.id}`} aria-labelledby={`tool-${tool.id}`} {...engage(tool)}>
+          <a className="row-art-link" href={tool.href} tabIndex={-1} aria-hidden="true">
+            {ART[tool.id]({ prices, curated, engaged })}
+          </a>
+          <span className="row-body">
+            <a className="row-name" id={`tool-${tool.id}`} href={tool.href}>{tool.name}</a>
+            <span className="row-answers">{tool.answers}</span>
+            <span className="row-desc">{tool.description}</span>
+            <span className="row-when"><b>Useful</b> {tool.usefulWhen.charAt(0).toLowerCase() + tool.usefulWhen.slice(1)}</span>
+            <span className="row-live-area">{live(tool)}</span>
+          </span>
+          <a className="row-status" href={tool.href} tabIndex={-1} aria-hidden="true">{tool.label}</a>
+        </section>
+      ))}
+    </div>
+  )
+
   return (
-    <div className="landing">
+    <div className="landing landing--c">
       <CheckDefs clips={ART_CLIPS} />
       <Navbar />
 
-      <main className="landing-page">
-        <h1 className="landing-title">A workbench for Checks VV</h1>
-        <p className="landing-sub">
-          Tools for pricing, composing, and chasing the rarest pieces on-chain.
-        </p>
-
-        <dl className="landing-facts">
-          <div className="fact">
-            <dt>WHAT</dt>
-            <dd>80 checks. Drawn on-chain. By Visualize Value.</dd>
+      <main className="landing-page landing-page--wide">
+        <div className="rail">
+          <aside className="rail-side">
+            {title}
+            {facts}
+            {wallet}
+            <CollectionLinks />
+          </aside>
+          <div className="rail-main">
+            {table}
+            <CuratedBoard curated={curated} count={6} />
           </div>
-          <div className="fact">
-            <dt>HOW</dt>
-            <dd>Burn two checks. The survivor retains half the checks. Repeat until one remains.</dd>
-          </div>
-          <div className="fact">
-            <dt>WHY</dt>
-            <dd>
-              <b>64 single checks</b> → <b>1 Black Check</b>. Only three will ever exist.
-            </dd>
-          </div>
-          <div className="fact">
-            <dt>HERE</dt>
-            <dd>Tools for pricing it, seeing it, and chasing it.</dd>
-          </div>
-        </dl>
-
-        {address && <WalletStrip address={address} path={path} pathError={!!pathError} />}
-
-        <CuratedMarquee curated={curated} />
-
-        <div className="landing-table">
-          <div className="table-head">
-            <span>TOOL</span>
-          </div>
-
-          {TOOLS.map(tool => (
-            <section
-              key={tool.id}
-              className={`row row--${tool.id}`}
-              aria-labelledby={`tool-${tool.id}`}
-              onMouseEnter={() => setEngaged(tool.id)}
-              onMouseLeave={() => setEngaged(cur => (cur === tool.id ? null : cur))}
-              onFocus={() => setEngaged(tool.id)}
-              onBlur={() => setEngaged(cur => (cur === tool.id ? null : cur))}
-            >
-              <a className="row-art-link" href={tool.href} tabIndex={-1} aria-hidden="true">
-                {ART[tool.id]({ prices, curated, engaged })}
-              </a>
-              <span className="row-body">
-                <a className="row-name" id={`tool-${tool.id}`} href={tool.href}>{tool.name}</a>
-                <span className="row-answers">{tool.answers}</span>
-                <span className="row-desc">{tool.description}</span>
-                <span className="row-when"><b>Useful</b> {tool.usefulWhen.charAt(0).toLowerCase() + tool.usefulWhen.slice(1)}</span>
-                <span className="row-live-area">{live(tool)}</span>
-              </span>
-              <a className="row-status" href={tool.href} tabIndex={-1} aria-hidden="true">{tool.label}</a>
-            </section>
-          ))}
         </div>
-
-        <CollectionLinks />
       </main>
 
       <Footer />

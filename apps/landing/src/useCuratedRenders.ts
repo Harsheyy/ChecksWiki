@@ -32,6 +32,8 @@ export interface CuratedRender {
   recipe: [number, number, number, number]
   checks: number | null
   colorBand: string | null
+  /** Earliest remaining liker — derived live in get_curated_outputs (migration 067). */
+  curator: string | null
   /** ~4ms and ~8.5KB each, so it's generated on first display and kept. */
   svg: () => string
 }
@@ -50,6 +52,7 @@ interface CuratedRow {
   abcd_checks: number | null
   abcd_color_band: string | null
   like_count: number
+  first_curator?: string | null
   k1_struct: CheckStructJSON | null
   b1_struct: CheckStructJSON | null
   k2_struct: CheckStructJSON | null
@@ -149,6 +152,7 @@ function toRender(row: CuratedRow): CuratedRender | null {
       recipe: [row.keeper_1_id, row.burner_1_id, row.keeper_2_id, row.burner_2_id],
       checks: row.abcd_checks,
       colorBand: row.abcd_color_band,
+      curator: row.first_curator ?? null,
       svg: () => {
         if (cached !== undefined) return cached
         try {
