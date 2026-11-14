@@ -42,6 +42,8 @@ export interface WalletPath {
   composableSingles: number
   /** Non-single units left over after those merges. */
   remainderUnits: number
+  /** The owned tokens that make up remainderUnits — the pieces the next single is built on. */
+  remainderTokens: OwnedCheck[]
   /** Units still needed for the next single; 0 when the remainder is exact. */
   gapUnits: number
   /** Cheapest listed bag filling exactly gapUnits; null when there is no gap or inventory can't fill it. */
@@ -61,6 +63,15 @@ export function computeWalletPath(owned: OwnedCheck[], listings: ListedCheck[]):
   // A wallet with no non-single pieces is a whole single away; one whose
   // pieces divide exactly has nothing left to buy.
   const gapUnits = nonSingleUnits === 0 ? TARGET : remainderUnits === 0 ? 0 : TARGET - remainderUnits
+
+  // Largest-first greedy over power-of-two weights finds an exact subset
+  // whenever one exists; the rest of the pieces merge into whole singles.
+  const remainderTokens: OwnedCheck[] = []
+  let left = remainderUnits
+  for (const t of [...owned].filter(t => t.checksCount !== 1).sort((a, b) => (WEIGHT_BY_CHECKS_COUNT[b.checksCount] ?? 0) - (WEIGHT_BY_CHECKS_COUNT[a.checksCount] ?? 0))) {
+    const w = WEIGHT_BY_CHECKS_COUNT[t.checksCount] ?? 0
+    if (w > 0 && w <= left) { remainderTokens.push(t); left -= w }
+  }
 
   let cheapest: CombinationResult | null = null
   if (gapUnits > 0) {
@@ -91,6 +102,7 @@ export function computeWalletPath(owned: OwnedCheck[], listings: ListedCheck[]):
     singlesOwned,
     composableSingles,
     remainderUnits,
+    remainderTokens: left === 0 ? remainderTokens : [],
     gapUnits,
     cheapest,
   }
