@@ -9,42 +9,67 @@ import { useCuratedRenders, type CuratedState } from './useCuratedRenders'
 import { useLivePrices, type LivePrices } from './useLivePrices'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
+import { useConnectedAddress } from '@checks-wiki/shared/wallet/address'
+import { useWalletPath } from '@checks-wiki/shared/data/useWalletPath'
+import { CuratedMarquee } from './CuratedMarquee'
+import { WalletStrip, pathSentence } from './WalletStrip'
+import { BlackCheckCard } from './BlackCheckCard'
+import { CollectionLinks } from './CollectionLinks'
+import { TerminalReplay } from './mcp/TerminalReplay'
+import { RECORDINGS } from './mcp/recordings'
 
 interface Tool {
-  id: 'calc' | 'explore' | 'accelerator'
+  id: 'calc' | 'explore' | 'accelerator' | 'mcp'
   name: string
+  /** The question the tool answers, in the reader's words. */
+  answers: string
   description: string
-  href: string | null
-  /** What the row points at — the subdomain, or the reason there isn't one. */
+  /** Who reaches for it, and when. */
+  usefulWhen: string
+  href: string
   label: string
-  status: 'live' | 'coming-soon'
 }
 
 const TOOLS: Tool[] = [
   {
     id: 'calc',
     name: 'Single Check Calculator',
-    description: 'Find the cheapest path to a single check. Compare buying vs composing in real time.',
+    answers: "What's the cheapest way to own a single check?",
+    description:
+      'Compares the cheapest listed single against the cheapest set of smaller checks that merge into one, hourly, token by token. Connect a wallet and it plans the rest of yours.',
+    usefulWhen: 'Before you buy or burn anything toward a single.',
     href: '/calc',
     label: 'calc ›',
-    status: 'live',
   },
   {
     id: 'explore',
     name: 'Permutation Browser',
-    description: 'Explore every valid composition. See the exact outcome before burning.',
+    answers: 'What will these four checks become if I merge them?',
+    description:
+      'Every valid composite from Token Works and fully listed OpenSea checks, rendered before anything burns. Search by traits, or open a curated recipe.',
+    usefulWhen: "When you're chasing a look — a colour band, a gradient — and want the exact recipe and its price.",
     href: '/explore',
     label: 'explore ›',
-    status: 'live',
   },
   {
     id: 'accelerator',
     name: 'Black Check Accelerator',
+    answers: 'How do I get a piece of a Black Check without owning 64 singles?',
     description:
-      'Pool ETH with anyone to buy and compose a single check. Join from 0.05 ETH instead of owning eighty.',
+      'Pool ETH with anyone to buy and compose a single check into the Black Check contract. Join from 0.05 ETH instead of owning eighty.',
+    usefulWhen: 'When a single is out of reach alone.',
     href: '/blkchk',
     label: 'blkchk ›',
-    status: 'live',
+  },
+  {
+    id: 'mcp',
+    name: 'Checks Wiki for your AI',
+    answers: 'Can I just ask?',
+    description:
+      'All of the above as an MCP server. Add it to Claude, Cursor or any MCP client and ask in plain English — pricing, curated composites, patterns by shape and colour.',
+    usefulWhen: 'When you live in an assistant, or want an agent to watch the market for you.',
+    href: '/mcp',
+    label: 'mcp ›',
   },
 ]
 
@@ -56,7 +81,16 @@ interface ArtContext {
   engaged: Tool['id'] | null
 }
 
+function McpArt() {
+  return (
+    <span className="row-art mcp-art" aria-hidden="true">
+      <span className="mcp-art-caret">›_</span>
+    </span>
+  )
+}
+
 const ART: Record<Tool['id'], (ctx: ArtContext) => ReactNode> = {
+  mcp: () => <McpArt />,
   calc: ({ prices }) => <CalculatorArt prices={prices} />,
   explore: ({ curated, engaged }) => (
     <PermutationArt
@@ -105,15 +139,34 @@ function LivePriceLine({ prices }: { prices: LivePrices }) {
   )
 }
 
+const TEASER = RECORDINGS.find(r => r.tool === 'find_pattern') ?? RECORDINGS[0]
+
 export default function App() {
   const prices = useLivePrices()
   const curated = useCuratedRenders()
+  const address = useConnectedAddress()
+  const { path } = useWalletPath(address)
 
   /* Which row is engaged, tracked here rather than in CSS because one figure
    * (the permutation stack) animates from React state. Focus counts as
-   * engagement too — the rows are links, and a keyboard user tabbing through
-   * them should see the same thing a pointer user does. */
+   * engagement too. */
   const [engaged, setEngaged] = useState<Tool['id'] | null>(null)
+
+  function live(tool: Tool): ReactNode {
+    if (tool.id === 'calc') {
+      return (
+        <>
+          <LivePriceLine prices={prices} />
+          {path && <span className="row-live row-live--you">{pathSentence(path)}</span>}
+        </>
+      )
+    }
+    if (tool.id === 'accelerator') return <BlackCheckCard cheapestSingle={prices.buy} />
+    if (tool.id === 'mcp') {
+      return <TerminalReplay compact prompt={TEASER.prompt} tool={TEASER.tool} args={TEASER.args} output={TEASER.output} label="recorded output" />
+    }
+    return null
+  }
 
   return (
     <div className="landing">
@@ -147,51 +200,41 @@ export default function App() {
           </div>
         </dl>
 
+        {address && <WalletStrip address={address} path={path} />}
+
+        <CuratedMarquee curated={curated} />
+
         <div className="landing-table">
           <div className="table-head">
             <span>TOOL</span>
           </div>
 
-          {TOOLS.map(tool => {
-            const soon = tool.status === 'coming-soon'
-
-            /* An unreleased tool names itself but won't say what it does: the
-             * description goes out of focus and the rest of the row stays sharp.
-             *
-             * user-select is off in CSS because blurred text is still real text
-             * underneath, and inviting a drag-select would give away what the
-             * blur is for. */
-            const body = (
-              <>
+          {TOOLS.map(tool => (
+            <section
+              key={tool.id}
+              className={`row row--${tool.id}`}
+              aria-labelledby={`tool-${tool.id}`}
+              onMouseEnter={() => setEngaged(tool.id)}
+              onMouseLeave={() => setEngaged(cur => (cur === tool.id ? null : cur))}
+              onFocus={() => setEngaged(tool.id)}
+              onBlur={() => setEngaged(cur => (cur === tool.id ? null : cur))}
+            >
+              <a className="row-art-link" href={tool.href} tabIndex={-1} aria-hidden="true">
                 {ART[tool.id]({ prices, curated, engaged })}
-                <span className="row-body">
-                  <span className="row-name">{tool.name}</span>
-                  <span className="row-desc">{tool.description}</span>
-                  {tool.id === 'calc' && <LivePriceLine prices={prices} />}
-                </span>
-                <span className="row-status">{tool.label}</span>
-              </>
-            )
-
-            return soon ? (
-              <div key={tool.id} className="row row-soon" aria-disabled="true">
-                {body}
-              </div>
-            ) : (
-              <a
-                key={tool.id}
-                className="row"
-                href={tool.href ?? undefined}
-                onMouseEnter={() => setEngaged(tool.id)}
-                onMouseLeave={() => setEngaged(cur => (cur === tool.id ? null : cur))}
-                onFocus={() => setEngaged(tool.id)}
-                onBlur={() => setEngaged(cur => (cur === tool.id ? null : cur))}
-              >
-                {body}
               </a>
-            )
-          })}
+              <span className="row-body">
+                <a className="row-name" id={`tool-${tool.id}`} href={tool.href}>{tool.name}</a>
+                <span className="row-answers">{tool.answers}</span>
+                <span className="row-desc">{tool.description}</span>
+                <span className="row-when"><b>Useful</b> {tool.usefulWhen.charAt(0).toLowerCase() + tool.usefulWhen.slice(1)}</span>
+                <span className="row-live-area">{live(tool)}</span>
+              </span>
+              <a className="row-status" href={tool.href} tabIndex={-1} aria-hidden="true">{tool.label}</a>
+            </section>
+          ))}
         </div>
+
+        <CollectionLinks />
       </main>
 
       <Footer />
