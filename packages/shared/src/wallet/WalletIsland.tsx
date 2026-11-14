@@ -2,7 +2,8 @@
 // (see NavWallet.tsx). Tools that need the wallet elsewhere on a page should
 // lift <WalletProviders> to that app's root instead of adding a second island.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { WagmiProvider, useAccount, useDisconnect } from 'wagmi'
+import { WagmiProvider, useAccount, useDisconnect, useEnsName } from 'wagmi'
+import { mainnet } from 'wagmi/chains'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { wagmiConfig } from './config'
 import { publishAddress } from './address'
@@ -37,6 +38,8 @@ function shortAddress(a: string) {
 export function WalletButton() {
   const { address, isConnected } = useAccount()
   const { disconnect } = useDisconnect()
+  // Mainnet regardless of the wallet's current network — ENS lives there.
+  const { data: ensName } = useEnsName({ address, chainId: mainnet.id })
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
 
@@ -75,7 +78,7 @@ export function WalletButton() {
         aria-expanded={connected ? menuOpen : undefined}
         onClick={() => (connected ? setMenuOpen(o => !o) : void loadAppKit().then(m => m.openWalletModal('Connect')))}
       >
-        {connected ? shortAddress(address) : 'Connect Wallet'}
+        {connected ? ensName ?? shortAddress(address) : 'Connect Wallet'}
       </button>
 
       {connected && menuOpen && (
