@@ -196,3 +196,52 @@
 /* The chart's screen-reader live region is absolutely positioned; without a
  * positioned scroller it escaped to the viewport and widened the page. */
 .cm-chart { position: relative; }
+
+/* ── Verdict balance ─────────────────────────────────────────────────────── */
+
+.cm-verdict-hero { display: grid; gap: 1.25rem; }
+.cm-balance {
+  display: grid;
+  grid-template-columns: 1fr minmax(140px, 240px) 1fr;
+  align-items: end;
+  gap: 1rem;
+}
+.cm-balance-side { display: grid; gap: 0.2rem; color: var(--text-dim); }
+.cm-balance-side--right { text-align: right; }
+.cm-balance-label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-faint); }
+.cm-balance-price { font-size: 1.6rem; font-variant-numeric: tabular-nums; }
+.cm-balance-price::after { content: ' ETH'; font-size: 0.8rem; color: var(--text-faint); }
+.cm-balance-side.is-win .cm-balance-price { color: var(--accent); }
+.cm-balance-svg { width: 100%; height: auto; overflow: visible; }
+.cm-balance-post { fill: var(--surface-raised); stroke: var(--border-interactive); }
+.cm-balance-pivot { fill: var(--text); }
+.cm-balance-beam {
+  transform-origin: 120px 30px;
+  transform-box: view-box;
+  animation: cm-beam-settle 1100ms var(--ease-out) backwards;
+  animation-delay: 150ms;
+}
+.cm-balance-beam line { stroke: var(--text-dim); stroke-width: 2; stroke-linecap: round; }
+.cm-balance-beam circle { fill: var(--surface-raised); stroke: var(--border-strong); }
+.cm-balance-beam circle.is-win { fill: var(--accent); stroke: var(--accent); }
+@keyframes cm-beam-settle {
+  from { transform: rotate(0deg); }
+}
+
+@media (max-width: 480px) {
+  .cm-balance { grid-template-columns: 1fr 1fr; }
+  .cm-balance-svg { grid-column: 1 / -1; grid-row: 1; max-width: 220px; justify-self: center; }
+  .cm-balance-price { font-size: 1.25rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cm-balance-beam { animation: none; }
+}
+
+/* ── Sweep slider ────────────────────────────────────────────────────────── */
+
+.cm-sweep-control { display: grid; gap: 0.5rem; margin: 1.25rem 0 1.5rem; font-size: 0.85rem; color: var(--text-dim); }
+.cm-sweep-n { color: var(--text); font-variant-numeric: tabular-nums; }
+.cm-sweep-control input[type='range'] { width: 100%; accent-color: var(--accent); min-height: 32px; }
+.cm-sweep-bar { display: block; height: 4px; margin: 0.4rem 0 0.35rem; background: var(--surface-raised); border-radius: 2px; overflow: hidden; }
+.cm-sweep-bar span { display: block; height: 100%; background: var(--text-dim); border-radius: 2px; transition: width 220ms var(--ease-out); }
+.cm-sweeps + .cm-caveat { margin: 1.75rem 0 0; }
