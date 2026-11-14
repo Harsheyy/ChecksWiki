@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { WagmiProvider, useAccount, useDisconnect } from 'wagmi'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { wagmiConfig } from './config'
+import { publishAddress } from './address'
 
 const queryClient = new QueryClient()
 
@@ -56,6 +57,8 @@ export function WalletButton() {
   }, [menuOpen])
 
   const connected = isConnected && !!address
+
+  useEffect(() => { publishAddress(connected ? address : null) }, [connected, address])
 
   function onDisconnect() {
     setMenuOpen(false)
