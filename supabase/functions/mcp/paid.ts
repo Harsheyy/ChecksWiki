@@ -48,7 +48,7 @@ interface Ctx {
   service: Db   // service role: reads the paid data
 }
 
-type Charged = { ok: true; balance: number; replayed: boolean } | { ok: false; reply: ReturnType<typeof failure> }
+type Charged = { ok: true; balance: number; replayed: boolean; credits: number } | { ok: false; reply: ReturnType<typeof failure> }
 
 async function price(ctx: Ctx, action: ActionType): Promise<number | null> {
   const { data } = await ctx.service.from('pricing_config').select('price_credits').eq('action_type', action).maybeSingle()
@@ -62,7 +62,12 @@ async function charge(ctx: Ctx, action: ActionType, key: string): Promise<Charge
     return { ok: false, reply: failure('Could not charge credits right now. Nothing was charged; try again shortly.') }
   }
   const c = data as { success: boolean; new_balance: number | null; message: string }
-  if (c.success) return { ok: true, balance: Number(c.new_balance), replayed: c.message === 'replayed' }
+  if (c.success) {
+    const replayed = c.message === 'replayed'
+    // What this call cost, for the usage log (mcp_tool_calls.credits_charged).
+    const credits = replayed ? 0 : (await price(ctx, action)) ?? 0
+    return { ok: true, balance: Number(c.new_balance), replayed, credits }
+  }
   if (c.message === 'insufficient_balance') {
     const p = await price(ctx, action)
     return { ok: false, reply: failure(
@@ -136,7 +141,7 @@ async function patternRecipes(ctx: Ctx, { cellsKey, page }: { cellsKey: string; 
     '',
     p < pages ? `Page ${p} of ${pages}. Ask for page ${p + 1} for more.` : `Page ${p} of ${pages}.`,
   ].join('\n')
-  return result(text, { cellsKey, page: p, pages, balance: charged.balance,
+  return result(text, { cellsKey, page: p, pages, balance: charged.balance, charged: charged.credits,
     recipes: rows.map(({ _text, ...r }) => r) })
 }
 
@@ -175,7 +180,7 @@ async function searchComposites(ctx: Ctx, args: {
       `${r.gradient} gradient, ${r.speed}, ${r.shift} · ${eth(r.totalCost)} via ${r.source}`),
     ...(rows.some(r => r.source === 'Token Works') ? ['', `Token Works tokens are bought from the TokenStrategy vault: ${TOKEN_WORKS_URL}`] : []),
   ].join('\n')
-  return result(text, { total: found.total, balance: charged.balance, composites: rows })
+  return result(text, { total: found.total, balance: charged.balance, charged: charged.credits, composites: rows })
 }
 
 // ── get_composite ───────────────────────────────────────────────────────────
@@ -214,7 +219,7 @@ async function getComposite(ctx: Ctx, a: { keeper1: number; burner1: number; kee
     ...(ids.some(id => info.get(id)!.is_tokenstr) ? [`Token Works tokens are bought from the TokenStrategy vault: ${TOKEN_WORKS_URL}`] : []),
   ]
   return result(lines.join('\n'), {
-    recipe: ids, result: perm ?? null, buyable: b.listed, buyCost: b.cost, balance: charged.balance,
+    recipe: ids, result: perm ?? null, buyable: b.listed, buyCost: b.cost, balance: charged.balance, charged: charged.credits,
     tokens: ids.map(id => info.get(id)),
   })
 }

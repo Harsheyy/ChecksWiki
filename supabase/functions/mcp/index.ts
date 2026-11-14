@@ -23,6 +23,7 @@ import { createMcpHandler, McpServer } from 'npm:@modelcontextprotocol/server@2.
 import { z } from 'npm:zod@^4.2.0'
 import { HUE_FAMILIES, type HueFamily } from '../_shared/patternHues.mts'
 import { registerPaidTools } from './paid.ts'
+import { clientFromUserAgent, withUsage, type UsageCtx } from './usage.ts'
 import {
   GRID_CELLS, TOKEN_WORKS_URL, cellsToMask, decodeHuePairs, eth, gridArt, orderPairs, pairLabel,
 } from './format.ts'
@@ -228,8 +229,14 @@ async function findPattern(args: {
 // ── Server ───────────────────────────────────────────────────────────────────
 
 // deno-lint-ignore no-explicit-any
-function buildServer(paid: { user: any } | null) {
+function buildServer(paid: { user: any } | null, usage: UsageCtx) {
   const server = new McpServer({ name: 'checks-wiki', version: '0.2.0' })
+  // Every tool, free and paid, is wrapped once here so none can be added
+  // without being logged to mcp_tool_calls.
+  const register = server.registerTool.bind(server)
+  // deno-lint-ignore no-explicit-any
+  server.registerTool = ((name: string, config: any, handler: any) =>
+    register(name, config, withUsage(name, usage, handler) as any)) as typeof server.registerTool
 
   server.registerTool('checkmath_current', {
     title: 'Black Check: buy or compose?',
@@ -299,10 +306,45 @@ function buildServer(paid: { user: any } | null) {
   return server
 }
 
-const freeHandler = createMcpHandler(() => buildServer(null), {
-  responseMode: 'json',
-  onerror: e => console.error('mcp:', e.message),
-})
+// The insert runs after the response: EdgeRuntime.waitUntil keeps the
+// isolate alive for it, and a failure is only logged.
+function background(p: Promise<unknown>) {
+  const p2 = p.catch(e => console.error('mcp usage insert:', e instanceof Error ? e.message : e))
+  // deno-lint-ignore no-explicit-any
+  const rt = (globalThis as any).EdgeRuntime
+  if (rt?.waitUntil) rt.waitUntil(p2)
+}
+
+// deno-lint-ignore no-explicit-any
+function usageFor(req: Request, user: any | null): UsageCtx {
+  // The paid wallet is resolved lazily, inside the background insert, so it
+  // never adds latency to a call.
+  let wallet: Promise<string | null> | undefined
+  const resolveWallet = () =>
+    (wallet ??= user
+      ? user.rpc('oauth_wallet_address').then(
+        (r: { data: string | null }) => (r.data ? String(r.data).toLowerCase() : null),
+        () => null,
+      )
+      : Promise.resolve(null))
+  return {
+    tier: user ? 'paid' : 'free',
+    wallet: null,
+    client: clientFromUserAgent(req.headers.get('user-agent')),
+    log: row => background(resolveWallet().then(async (w: string | null) => {
+      const { error } = await service.from('mcp_tool_calls').insert({ ...row, wallet_address: w })
+      if (error) throw new Error(error.message)
+    })),
+  }
+}
+
+function freeRequest(req: Request): Promise<Response> {
+  const handler = createMcpHandler(() => buildServer(null, usageFor(req, null)), {
+    responseMode: 'json',
+    onerror: e => console.error('mcp:', e.message),
+  })
+  return handler.fetch(req)
+}
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -343,7 +385,7 @@ async function walletRequest(req: Request): Promise<Response> {
     auth: { persistSession: false },
     global: { headers: { Authorization: `Bearer ${token}` } },
   })
-  const handler = createMcpHandler(() => buildServer({ user }), {
+  const handler = createMcpHandler(() => buildServer({ user }, usageFor(req, user)), {
     responseMode: 'json',
     onerror: e => console.error('mcp/wallet:', e.message),
   })
@@ -355,5 +397,5 @@ Deno.serve(req => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS })
   if (pathname.endsWith('/.well-known/oauth-protected-resource')) return protectedResourceMetadata()
   if (/\/mcp\/wallet\/?$/.test(pathname)) return walletRequest(req)
-  return freeHandler.fetch(req)
+  return freeRequest(req)
 })
