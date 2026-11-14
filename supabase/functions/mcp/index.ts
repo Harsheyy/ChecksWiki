@@ -37,7 +37,12 @@ const service = createClient(SUPABASE_URL, Deno.env.get('SUPABASE_SERVICE_ROLE_K
 const PUBLIC_BASE = `${SUPABASE_URL}/functions/v1/mcp`
 const WALLET_RESOURCE = `${PUBLIC_BASE}/wallet`
 const RESOURCE_METADATA_URL = `${WALLET_RESOURCE}/.well-known/oauth-protected-resource`
-const AUTH_SERVER = `${SUPABASE_URL}/auth/v1`
+// The authorization server clients are pointed at. checks.wiki publishes
+// Supabase Auth's metadata with two fields swapped (apps/landing/public/
+// .well-known/oauth-authorization-server): issuer, and an authorize URL on
+// checks.wiki that redirects to Supabase. So the sign-in link people see is
+// checks.wiki's; registration and tokens still go straight to Supabase.
+const AUTH_SERVER = 'https://checks.wiki'
 
 const READ_ONLY = { readOnlyHint: true, openWorldHint: false } as const
 
@@ -306,8 +311,8 @@ const CORS = {
 }
 
 // RFC 9728: tells the client which authorization server issues tokens for
-// the wallet endpoint. Supabase Auth publishes its own AS metadata at
-// /.well-known/oauth-authorization-server/auth/v1, with dynamic registration.
+// the wallet endpoint: checks.wiki, whose AS metadata fronts Supabase Auth
+// (see AUTH_SERVER above), with dynamic registration.
 function protectedResourceMetadata() {
   return Response.json({
     resource: WALLET_RESOURCE,

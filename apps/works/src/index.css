@@ -2805,6 +2805,8 @@ body {
 .connect-card { max-width: 420px; width: 100%; }
 .connect-scope { color: #aaa; font-size: 0.82rem; line-height: 1.5; margin: 0 0 1rem; padding-left: 1.1rem; }
 .connect-scope li { margin-bottom: 0.3rem; }
+.connect-handoff { color: #888; font-size: 0.78rem; line-height: 1.5; margin: 0 0 1rem; }
+.connect-handoff code { color: #ccc; font-size: 0.95em; }
 .connect-actions { display: flex; gap: 0.5rem; }
 .connect-primary, .connect-secondary {
   font: inherit;

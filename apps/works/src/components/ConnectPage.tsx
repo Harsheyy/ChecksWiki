@@ -1,6 +1,6 @@
 // apps/works/src/components/ConnectPage.tsx
 //
-// explore.checks.wiki/connect — the consent screen for the Checks Wiki MCP
+// checks.wiki/connect (proxied to explore.checks.wiki/connect) — the consent screen for the Checks Wiki MCP
 // server's signed-in endpoint. Supabase Auth's OAuth 2.1 server sends the
 // person here with ?authorization_id=… when an AI client (Claude etc.) asks
 // to connect; this page proves wallet ownership and asks them to approve.
@@ -32,6 +32,19 @@ async function sessionWallet(): Promise<string | null> {
   const m = (id?.id ?? '').match(/0x[0-9a-fA-F]{40}/) ??
     JSON.stringify(id?.identity_data ?? {}).match(/0x[0-9a-fA-F]{40}/)
   return m ? m[0].toLowerCase() : null
+}
+
+// Where Allow sends the browser. Desktop AI apps (Claude Code, Cursor, Claude
+// Desktop) receive the sign-in on a temporary listener on the person's own
+// machine, so this is usually localhost — which looks alarming unexplained.
+function describeRedirect(uri: string): { host: string; local: boolean } | null {
+  try {
+    const u = new URL(uri)
+    const local = ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname)
+    return { host: u.host, local }
+  } catch {
+    return null
+  }
 }
 
 export function ConnectPage() {
@@ -131,6 +144,7 @@ export function ConnectPage() {
   }
 
   const short = address ? `${address.slice(0, 6)}…${address.slice(-4)}` : ''
+  const handoff = details ? describeRedirect(details.redirectUri) : null
 
   return (
     <div className="connect-page">
@@ -158,6 +172,13 @@ export function ConnectPage() {
             <li>Paid, from this wallet's credits at the site's prices: pattern recipes (0.5), trait search (0.5), recipe detail (0.25).</li>
             <li>It can't buy credits, move funds, or sign anything for you.</li>
           </ul>
+          {handoff && (
+            <p className="connect-handoff">
+              {handoff.local
+                ? <>After you click Allow, your browser goes to <code>{handoff.host}</code>. That's {details.clientName} running on this computer, picking up the sign-in. The page you see there comes from {details.clientName}, not Checks Wiki.</>
+                : <>After you click Allow, you'll go back to <code>{handoff.host}</code>.</>}
+            </p>
+          )}
           <div className="connect-actions">
             <button type="button" className="connect-primary" onClick={() => decide(true)} disabled={busy}>Allow</button>
             <button type="button" className="connect-secondary" onClick={() => decide(false)} disabled={busy}>Deny</button>

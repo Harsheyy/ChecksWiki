@@ -9,6 +9,24 @@
     { "source": "/opensea", "destination": "https://explore.checks.wiki/opensea", "permanent": false },
     { "source": "/curated", "destination": "https://explore.checks.wiki/curated", "permanent": false },
     { "source": "/search", "destination": "https://explore.checks.wiki/search", "permanent": false },
-    { "source": "/tokenworks", "destination": "https://explore.checks.wiki/", "permanent": false }
+    { "source": "/tokenworks", "destination": "https://explore.checks.wiki/", "permanent": false },
+    {
+      "source": "/oauth/authorize",
+      "destination": "https://wfumeshdazbstfseytcf.supabase.co/auth/v1/oauth/authorize",
+      "permanent": false
+    }
+  ],
+  "rewrites": [
+    { "source": "/connect", "destination": "https://explore.checks.wiki/connect" },
+    { "source": "/works-assets/:path*", "destination": "https://explore.checks.wiki/works-assets/:path*" }
+  ],
+  "headers": [
+    {
+      "source": "/.well-known/oauth-authorization-server",
+      "headers": [
+        { "key": "Content-Type", "value": "application/json" },
+        { "key": "Access-Control-Allow-Origin", "value": "*" }
+      ]
+    }
   ]
 }
