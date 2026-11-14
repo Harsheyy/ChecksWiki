@@ -1,5 +1,73 @@
 {
+  "installCommand": "cd ../.. && npm ci",
+  "buildCommand": "node scripts/build-site.mjs",
   "redirects": [
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "explore.checks.wiki"
+        }
+      ],
+      "destination": "https://checks.wiki/explore",
+      "permanent": false
+    },
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "explore.checks.wiki"
+        }
+      ],
+      "destination": "https://checks.wiki/explore/:path*",
+      "permanent": false
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "calc.checks.wiki"
+        }
+      ],
+      "destination": "https://checks.wiki/calc",
+      "permanent": false
+    },
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "calc.checks.wiki"
+        }
+      ],
+      "destination": "https://checks.wiki/calc/:path*",
+      "permanent": false
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "blkchk.checks.wiki"
+        }
+      ],
+      "destination": "https://checks.wiki/blkchk",
+      "permanent": false
+    },
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "blkchk.checks.wiki"
+        }
+      ],
+      "destination": "https://checks.wiki/blkchk/:path*",
+      "permanent": false
+    },
     {
       "source": "/",
       "has": [
@@ -75,16 +143,28 @@
       "destination": "/mcp.html"
     },
     {
+      "source": "/explore",
+      "destination": "/explore/index.html"
+    },
+    {
       "source": "/explore/:path*",
-      "destination": "https://checks-infinite.vercel.app/:path*"
+      "destination": "/explore/index.html"
+    },
+    {
+      "source": "/calc",
+      "destination": "/calc/index.html"
     },
     {
       "source": "/calc/:path*",
-      "destination": "https://checks-checkmath.vercel.app/:path*"
+      "destination": "/calc/index.html"
+    },
+    {
+      "source": "/blkchk",
+      "destination": "/blkchk/index.html"
     },
     {
       "source": "/blkchk/:path*",
-      "destination": "https://checks-accelerator.vercel.app/:path*"
+      "destination": "/blkchk/index.html"
     }
   ],
   "headers": [
