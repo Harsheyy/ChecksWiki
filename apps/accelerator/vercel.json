@@ -1,6 +1,17 @@
 {
   "redirects": [
     {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "blkchk.checks.wiki"
+        }
+      ],
+      "destination": "https://checks.wiki/blkchk",
+      "permanent": false
+    },
+    {
       "source": "/:path*",
       "has": [
         {

@@ -1,6 +1,17 @@
 {
   "redirects": [
     {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "calc.checks.wiki"
+        }
+      ],
+      "destination": "https://checks.wiki/calc",
+      "permanent": false
+    },
+    {
       "source": "/:path*",
       "has": [
         {
