@@ -1,4 +1,5 @@
 {
+  "installCommand": "cd ../.. && npm ci",
   "buildCommand": "node scripts/build-site.mjs",
   "redirects": [
     {
