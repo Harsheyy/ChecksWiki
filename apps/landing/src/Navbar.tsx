@@ -1,3 +1,4 @@
+import { NavWallet } from '@checks-wiki/shared/wallet'
 import { CHECKS_PATH } from './CheckGlyph'
 
 /* Both addresses are the ones the rest of the codebase already uses — the
@@ -27,7 +28,7 @@ export function Navbar() {
         <svg viewBox="0 0 36 36" width="20" height="20" className="nav-brand-icon" aria-hidden="true">
           <path fillRule="evenodd" d={CHECKS_PATH} fill="#ffffff" />
         </svg>
-        Checks.wiki
+        <span className="nav-brand-name">Checks.wiki</span>
       </span>
 
       <div className="nav-collection">
@@ -36,6 +37,7 @@ export function Navbar() {
             {label}
           </a>
         ))}
+        <NavWallet />
       </div>
     </nav>
   )
