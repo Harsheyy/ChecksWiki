@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { NavLink, useNavigate } from 'react-router'
 import { useAccelerator } from './data/useAccelerator'
 import { formatAddress } from './data/format'
+import { useEnsNames } from './data/useEnsNames'
 import { CHECKS_PATH } from './checksPath'
 
 const LINKS = [
@@ -41,6 +42,9 @@ export function Navbar() {
     }
   }, [menuOpen])
 
+  // Same reverse lookup the holder ledger uses (chain mode only; cached per page).
+  const ens = useEnsNames(account ? [account] : []).get(account?.toLowerCase() ?? '') ?? null
+
   return (
     <nav className="navbar" aria-label="main navigation">
       <a className="nav-brand" href="https://checks.wiki">
@@ -70,7 +74,7 @@ export function Navbar() {
             aria-expanded={isConnected ? menuOpen : undefined}
             onClick={() => (isConnected ? setMenuOpen(o => !o) : connect())}
           >
-            {isConnected && account ? formatAddress(account, null) : 'Connect Wallet'}
+            {isConnected && account ? formatAddress(account, ens) : 'Connect Wallet'}
           </button>
 
           {isConnected && menuOpen && (
