@@ -3,9 +3,9 @@ import { Footer } from '@checks-wiki/shared'
 import { useCheckmathSnapshot, type CombinationItem } from './useCheckmathSnapshot'
 import { useTokenImages } from './useTokenImages'
 import { Navbar } from './components/Navbar'
-import { CheapestSingle } from './components/CheapestSingle'
 import { SweepCalculator } from './components/SweepCalculator'
-import { OptimalCombination, type VariantKey } from './components/OptimalCombination'
+import { type VariantKey } from './components/OptimalCombination'
+import { BoardSection } from './components/BoardSection'
 import { Verdict } from './components/Verdict'
 import { PriceHistory } from './components/PriceHistory'
 import { useCheckmathHistory } from './useCheckmathHistory'
@@ -70,40 +70,16 @@ export default function App() {
                 cheapestSinglePrice={snapshot.cheapestSinglePrice}
                 optimalCombinationCost={combination?.totalCost ?? null}
               />
-
-              <div className="cm-compare">
-                <div className="cm-compare-col">
-                  <h3>Buy one outright</h3>
-                  <p className="cm-compare-desc">The cheapest single Check listed right now.</p>
-                  <CheapestSingle
-                    price={snapshot.cheapestSinglePrice}
-                    tokenId={snapshot.cheapestSingleTokenId}
-                    isTokenWorks={snapshot.cheapestSingleIsTokenWorks}
-                    svg={
-                      snapshot.cheapestSingleTokenId !== null
-                        ? checksSvgByTokenId.get(snapshot.cheapestSingleTokenId)
-                        : undefined
-                    }
-                  />
-                </div>
-
-                <div className="cm-compare-col">
-                  <h3>Compose one</h3>
-                  <p className="cm-compare-desc">
-                    The cheapest set of smaller pieces that merges into one single. Open a tier to
-                    see the exact tokens.
-                  </p>
-                  <OptimalCombination
-                    withEditions={snapshot.combinationWithEditions}
-                    noEditions={snapshot.combinationNoEditions}
-                    variant={variant}
-                    onVariantChange={setVariant}
-                    checksSvgByTokenId={checksSvgByTokenId}
-                    editionsImageByTokenId={editionsImageByTokenId}
-                  />
-                </div>
-              </div>
             </section>
+
+            <BoardSection
+              snapshot={snapshot}
+              variant={variant}
+              onVariantChange={setVariant}
+              combination={combination}
+              checksSvgByTokenId={checksSvgByTokenId}
+              editionsImageByTokenId={editionsImageByTokenId}
+            />
 
             <PriceHistory
               days={history.days}

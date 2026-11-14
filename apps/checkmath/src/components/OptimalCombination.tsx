@@ -11,6 +11,9 @@ interface OptimalCombinationProps {
   onVariantChange: (variant: VariantKey) => void
   checksSvgByTokenId: Map<number, string>
   editionsImageByTokenId: Map<number, string>
+  /** Tier key lit on the unit board; hovering a tier lights it there too. */
+  highlightKey?: string | null
+  onTierHover?: (key: string | null) => void
 }
 
 /**
@@ -35,6 +38,8 @@ export function OptimalCombination({
   onVariantChange,
   checksSvgByTokenId,
   editionsImageByTokenId,
+  highlightKey = null,
+  onTierHover,
 }: OptimalCombinationProps) {
   // Multi-open: comparing two tiers side by side is the whole reason to open
   // one, so opening a second no longer closes the first.
@@ -108,13 +113,18 @@ export function OptimalCombination({
         {variantsAgree ? ' — same either way; no Edition was cheap enough to be picked' : ''}
       </p>
 
-      <div className="cm-tiers">
+      <div className="cm-tiers" onMouseLeave={() => onTierHover?.(null)}>
         {tiers.map(tier => {
           const isOpen = openTiers.has(tier.key)
           const panelId = `${panelIdBase}-${tier.key}`
 
           return (
-            <div key={tier.key} className="cm-tier">
+            <div
+              key={tier.key}
+              className={`cm-tier${highlightKey === tier.key ? ' is-lit' : ''}`}
+              onMouseEnter={() => onTierHover?.(tier.key)}
+              onFocus={() => onTierHover?.(tier.key)}
+            >
               <h4 className="cm-tier-heading">
                 <button
                   type="button"
@@ -123,6 +133,7 @@ export function OptimalCombination({
                   aria-controls={panelId}
                   onClick={() => toggleTier(tier.key)}
                 >
+                  <span className="cm-path-swatch" style={{ background: `var(--tier-${tier.collection === 'editions' ? 'ed' : tier.checksCount})` }} aria-hidden="true" />
                   <span className="cm-tier-name">
                     {tierCountLabel(tier.checksCount, tier.collection, tier.items.length, tier.tokenWorks)}
                   </span>
