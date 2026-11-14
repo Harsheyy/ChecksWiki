@@ -615,3 +615,18 @@ a.row:focus-visible .row-status { color: var(--accent); }
   .art-merged, .art-stage2, .art-black, .art-ring { opacity: 0; }
   .art-level { transform: scaleY(0.55); }
 }
+
+/* ── Collection links (moved out of the nav) ─────────────────────────────── */
+.collection-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.6rem 1.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+}
+.collection-links-h { color: var(--text-faint); letter-spacing: 0.12em; font-size: 0.66rem; margin-right: 0.5rem; }
+.collection-links a { color: var(--text-dim); text-decoration: none; }
+.collection-links a:hover, .collection-links a:focus-visible { color: var(--accent); }

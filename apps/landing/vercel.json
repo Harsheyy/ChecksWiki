@@ -44,6 +44,10 @@
   ],
   "rewrites": [
     {
+      "source": "/mcp",
+      "destination": "/mcp.html"
+    },
+    {
       "source": "/explore/:path*",
       "destination": "https://checks-infinite.vercel.app/:path*"
     },

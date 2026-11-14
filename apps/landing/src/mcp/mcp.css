@@ -1,0 +1,93 @@
+.mcp-page { width: 100%; max-width: 1040px; display: grid; gap: clamp(3rem, 8vw, 5.5rem); }
+
+.mcp-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2.5rem 3rem; align-items: start; }
+.mcp-hero > :not(.mcp-hero-replay) { grid-column: 1; }
+.mcp-hero-replay { grid-column: 2; grid-row: 1 / span 4; }
+.mcp-kicker { margin: 0; font-size: 0.7rem; letter-spacing: 0.14em; color: var(--accent); }
+.mcp-title {
+  margin: 0;
+  font-family: var(--sans);
+  font-weight: 500;
+  font-size: clamp(2.2rem, 6vw, 3.4rem);
+  line-height: 1;
+  letter-spacing: -0.035em;
+}
+.mcp-title-accent { color: var(--accent); }
+.mcp-sub { margin: 0; font-family: var(--sans); color: var(--text-dim); line-height: 1.5; max-width: 46ch; }
+
+.mcp-install { border: 1px solid var(--border); border-radius: 8px; background: var(--surface); overflow: hidden; }
+.mcp-install-bar { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding-right: 0.5rem; border-bottom: 1px solid var(--border); }
+.mcp-install-tabs { display: flex; flex-wrap: wrap; }
+.mcp-install-note { margin: 0; padding: 0 1rem 0.9rem; font-family: var(--sans); font-size: 0.74rem; line-height: 1.5; color: var(--text-faint); }
+.mcp-install-tab {
+  padding: 0.6rem 0.85rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+.mcp-install-tab[aria-selected='true'] { color: var(--text); border-bottom-color: var(--accent); }
+.mcp-install-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.mcp-install-code { position: relative; }
+.mcp-install-code pre {
+  margin: 0;
+  padding: 1rem;
+  font-size: 0.72rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+.copy-btn {
+  flex: none;
+  min-height: 30px;
+  padding: 0 0.75rem;
+  border: 1px solid var(--border-interactive);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.7rem;
+  cursor: pointer;
+}
+.copy-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+.mcp-tiers { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.mcp-tier { padding: 1.25rem; border: 1px solid var(--border); border-radius: 8px; font-family: var(--sans); font-size: 0.9rem; line-height: 1.5; color: var(--text-dim); }
+.mcp-tier p { margin: 0; }
+.mcp-tier-h { margin-bottom: 0.5rem !important; font-family: var(--mono, monospace); font-size: 0.72rem; letter-spacing: 0.08em; color: var(--text) !important; text-transform: uppercase; }
+.mcp-tier--paid { border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }
+.mcp-tier a { color: var(--accent); }
+
+.mcp-h2 { margin: 0 0 1.25rem; font-family: var(--sans); font-weight: 500; font-size: 1.4rem; letter-spacing: -0.02em; }
+.mcp-note { margin: -0.75rem 0 1.25rem; font-size: 0.72rem; color: var(--text-faint); }
+.tool-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; }
+.tool-card { display: flex; flex-direction: column; gap: 0.6rem; padding: 1.25rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); min-width: 0; }
+.tool-card-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+.tool-card-name { font-size: 0.78rem; color: var(--accent); }
+.tool-badge { font-size: 0.64rem; letter-spacing: 0.06em; padding: 0.15rem 0.5rem; border-radius: 999px; border: 1px solid var(--border-interactive); color: var(--text-dim); }
+.tool-badge--paid { border-color: color-mix(in srgb, var(--accent) 50%, var(--border)); color: var(--accent); }
+.tool-card-title { margin: 0; font-family: var(--sans); font-weight: 500; font-size: 1.05rem; }
+.tool-card-desc { margin: 0; font-family: var(--sans); font-size: 0.84rem; line-height: 1.5; color: var(--text-dim); }
+.tool-card-inputs { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.tool-card-inputs li { font-size: 0.66rem; padding: 0.15rem 0.45rem; border-radius: var(--radius); background: var(--surface-raised); color: var(--text-dim); }
+.tool-card .term { margin-top: auto; }
+
+.mcp-faq-item { border-top: 1px solid var(--border); padding: 0.9rem 0; font-family: var(--sans); }
+.mcp-faq-item:last-child { border-bottom: 1px solid var(--border); }
+.mcp-faq-item summary { cursor: pointer; font-size: 0.95rem; }
+.mcp-faq-item p { margin: 0.6rem 0 0; color: var(--text-dim); line-height: 1.55; font-size: 0.88rem; max-width: 62ch; }
+
+.mcp-cta { text-align: center; display: grid; justify-items: center; gap: 1rem; font-family: var(--sans); color: var(--text-dim); }
+.mcp-cta p { margin: 0; }
+.mcp-cta-btn { padding: 0.7rem 1.1rem; border: 1px solid var(--accent); border-radius: var(--radius); color: var(--accent); text-decoration: none; font-size: 0.8rem; }
+.mcp-cta-btn:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+
+@media (max-width: 860px) {
+  .mcp-hero { grid-template-columns: 1fr; }
+  .mcp-hero-replay { grid-column: 1; grid-row: auto; }
+  .tool-grid, .mcp-tiers { grid-template-columns: 1fr; }
+}
