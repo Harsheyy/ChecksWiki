@@ -1,8 +1,8 @@
 /**
  * One replay per tool for the /mcp docs page.
  *
- * Free tools: real calls against the live server on 2026-11-14, trimmed to
- * fit a terminal (arrays shortened, marked "…"). Paid tools: written to the
+ * Free tools: the text the live server returned on 2026-11-14 (tools return
+ * plain text, not JSON), trimmed to fit a terminal where marked "…". Paid tools: written to the
  * server's exact output format (supabase/functions/mcp/paid.ts) rather than
  * recorded, because recording them spends credits — they are labelled as
  * examples on the page. Wallet addresses are elided.
@@ -31,16 +31,16 @@ export const RECORDINGS: Recording[] = [
     inputs: [],
     prompt: 'Is it cheaper to buy a single check or build one right now?',
     args: {},
-    output: `{
-  "buy":     { "price": 6.88, "tokenId": 749 },
-  "compose": { "price": 9.0765, "items": [
-    { "tokenId": 4096,  "checksCount": 5,  "ethPrice": 2.49 },
-    { "tokenId": 4321,  "checksCount": 5,  "ethPrice": 2.49 },
-    { "tokenId": 10523, "checksCount": 10, "ethPrice": 0.95 },
-    … 14 more
-  ]},
-  "composeWithEditions": 9.0276
-}`,
+    output: `Buying one outright is cheaper right now — 2.157 ETH less, a 1.31× gap.
+
+Buy: cheapest single Black Check 6.880 ETH (#749)
+Compose: cheapest set of listed Checks that merges into one, 9.037 ETH across 17 tokens:
+  80-checks × 11 — 1.425 ETH: #1262, #997, #4286, #11625, #13708, …
+  80-checks (Token Works) × 1 — 0.141 ETH: #1614
+  20-checks × 1 — 0.500 ETH: #6080
+  10-checks × 2 — 1.990 ETH: #10523, #1388
+  5-checks × 2 — 4.980 ETH: #4096, #4321
+As of 2026-11-14 08:30 UTC (updates hourly).`,
   },
   {
     tool: 'checkmath_history',
@@ -49,13 +49,15 @@ export const RECORDINGS: Recording[] = [
     description: 'Daily lows for buying vs composing a single, plus sales and composites per day.',
     inputs: ['days — 1 to 365, default 30'],
     prompt: 'How has the compose premium moved this week?',
-    args: { days: 7 },
-    output: `{ "days": [
-  { "day": "2026-11-07", "buy_low": 6.99, "compose_low": 8.251, "compose_premium_low": 1.18 },
-  { "day": "2026-11-10", "buy_low": 6.99, "compose_low": 9.029, "compose_premium_low": 1.29 },
-  { "day": "2026-11-13", "buy_low": 6.88, "compose_low": 9.018, "compose_premium_low": 1.29 },
-  … 5 more
-]}`,
+    args: { days: 5 },
+    output: `Daily lows since 2026-11-09 (ETH).
+day         buy     compose  compose÷buy  sales
+2026-11-09    6.99     8.63         1.23      0
+2026-11-10    6.99     9.03         1.29      0
+2026-11-11    6.99     8.97         1.28      0
+2026-11-12    6.99     8.97         1.28      0
+2026-11-13    6.88     9.02         1.29      0
+2026-11-14    6.88     8.99         1.31      0`,
   },
   {
     tool: 'get_check',
@@ -65,12 +67,8 @@ export const RECORDINGS: Recording[] = [
     inputs: ['tokenId — 0 to 20000'],
     prompt: "What's check #749?",
     args: { tokenId: 749 },
-    output: `{
-  "tokenId": 749, "checks": 1,
-  "speed": "2x", "shift": "IR",
-  "listed": true, "ethPrice": 6.88,
-  "burned": false, "tokenWorks": false
-}`,
+    output: `Checks VV #749 — 1 check · speed 2x, shift IR
+Listed on OpenSea for 6.880 ETH.`,
   },
   {
     tool: 'list_curated',
@@ -80,11 +78,10 @@ export const RECORDINGS: Recording[] = [
     inputs: ['checks', 'colorBand — "Eighty" … "One"', 'gradient — "None", "Linear", …', 'limit, offset'],
     prompt: 'Show me the most-liked curated composites.',
     args: { limit: 3 },
-    output: `{ "items": [
-  { "recipe": [2738, 150, 4236, 15106], "checks": 20, "colorBand": "One",  "gradient": "None",      "likes": 3 },
-  { "recipe": [5533, 3351, 4729, 2877], "checks": 20, "colorBand": "Five", "gradient": "Reflected", "likes": 2 },
-  { "recipe": [9008, 13220, 2877, 4729], "checks": 20, "colorBand": "Ten", "gradient": "None",      "likes": 2 }
-]}`,
+    output: `3 curated composites. Each recipe is (keeper 1 + burner 1) + (keeper 2 + burner 2):
+  1. (#2738 + #150) + (#4236 + #15106) · 20 checks, One, None gradient · ♥ 3
+  2. (#5533 + #3351) + (#4729 + #2877) · 20 checks, Five, Reflected gradient · ♥ 2
+  3. (#9008 + #13220) + (#2877 + #4729) · 20 checks, Ten, None gradient · ♥ 2`,
   },
   {
     tool: 'find_pattern',
@@ -94,12 +91,27 @@ export const RECORDINGS: Recording[] = [
     inputs: ['cells — 0–19, row by row', 'majorityColors, minorityColors', 'minSize, maxSize, limit'],
     prompt: 'Find me a composite with a cross in the middle.',
     args: { cells: [1, 5, 9, 13, 17, 8, 10], limit: 2 },
-    output: `{ "layouts": [
-  { "cellsKey": "1,3,5,8,9,10,13,17", "overlap": 7, "recipes": 4,
-    "colourFamilies": ["teal on orange", "blue on orange", "blue on blue"] },
-  { "cellsKey": "1,5,8,9,10,13,14,17", "overlap": 7, "recipes": 4,
-    "colourFamilies": ["blue on red", "yellow on purple"] }
-]}`,
+    output: `2 layouts. ■ = the shape (minority colour), · = the background (majority colour).
+
+1. Layout 1,3,5,8,9,10,13,17 (7/7 of your cells)
+\`\`\`
+· ■ · ■
+· ■ · ·
+■ ■ ■ ·
+· ■ · ·
+· ■ · ·
+\`\`\`
+8-check shape · 4 known recipes · 4 colour pairs: teal on orange, blue on orange, blue on blue
+
+2. Layout 1,5,8,9,10,13,14,17 (7/7 of your cells)
+\`\`\`
+· ■ · ·
+· ■ · ·
+■ ■ ■ ·
+· ■ ■ ·
+· ■ · ·
+\`\`\`
+8-check shape · 4 known recipes · 2 colour pairs: blue on red, yellow on purple`,
   },
   {
     tool: 'search_composites',
@@ -112,11 +124,11 @@ export const RECORDINGS: Recording[] = [
     args: { checks: [20], gradient: ['Reflected'], priceMax: 1 },
     example: true,
     output: `142 composites match · showing a random 3.
-Charged 0.5 credits · 41.5 left.
+Charged 0.5 credits · 41.5 left. The same search again today is free and returns a new sample.
 
-  1. #3120 + #8576, #7267 + #3749 → 20 checks, Forty, Reflected gradient, 1x, UV · 0.71 ETH via Token Works
-  2. #5533 + #3351, #4729 + #2877 → 20 checks, Five, Reflected gradient, 2x, UV · 0.88 ETH via OpenSea
-  3. #1180 + #9921, #6040 + #2210 → 20 checks, Ten, Reflected gradient, 2x, IR · 0.94 ETH via OpenSea`,
+  1. #3120 + #8576, #7267 + #3749 → 20 checks, Forty, Reflected gradient, 1x, UV · 0.710 ETH via Token Works
+  2. #5533 + #3351, #4729 + #2877 → 20 checks, Five, Reflected gradient, 2x, UV · 0.880 ETH via OpenSea
+  3. #1180 + #9921, #6040 + #2210 → 20 checks, Ten, Reflected gradient, 2x, IR · 0.940 ETH via OpenSea`,
   },
   {
     tool: 'get_composite',
@@ -168,11 +180,9 @@ Page 1 of 1.`,
     prompt: 'How many credits do I have left?',
     args: {},
     example: true,
-    output: `{
-  "wallet": "0x…",
-  "balance": 42,
-  "prices": { "search_query": 0.5, "recipe_view": 0.25, "pattern_query": 0.5 }
-}`,
+    output: `Wallet 0x…c4d9 has 42 credits.
+Prices: pattern recipes 0.5, trait search 0.5, recipe detail 0.25. Everything else is free.
+Buy more at https://checks.wiki/explore.`,
   },
 ]
 
