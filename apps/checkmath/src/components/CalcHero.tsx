@@ -105,10 +105,13 @@ export function CalcHero({ snapshot, variant, onVariantChange, combination, chec
     tabRefs.current[n]?.focus()
   }
 
+  // What finishing your next single costs: the cheapest listed fill for your gap, or nothing if you're already there.
+  const pathCost = !address || !path ? null : path.gapUnits === 0 ? 0 : path.cheapest?.totalCost ?? null
+
   const singleSvg = snapshot.cheapestSingleTokenId !== null ? checksSvgByTokenId.get(snapshot.cheapestSingleTokenId) : undefined
 
   return (
-    <section className="ch" aria-labelledby={`${idBase}-h`}>
+    <section className="ch ch--c" aria-labelledby={`${idBase}-h`}>
       <div className="ch-copy">
         <p className="ch-kicker">CHECKMATH · THE CHEAPEST WAY TO OWN A SINGLE CHECK</p>
         <h1 className="ch-title" id={`${idBase}-h`}>
@@ -131,7 +134,9 @@ export function CalcHero({ snapshot, variant, onVariantChange, combination, chec
             'Not enough is listed right now to compare buying against composing.'
           )}
         </p>
+      </div>
 
+      <div className="ch-routes">
         <div className="ch-card">
           <div className="ch-tabs" role="tablist" aria-label="Routes to a single">
             {TABS.map((t, i) => (
@@ -151,6 +156,7 @@ export function CalcHero({ snapshot, variant, onVariantChange, combination, chec
                 {t.label}
                 {t.id === 'buy' && buy !== null && <span className="ch-tab-price">{buy.toFixed(2)}</span>}
                 {t.id === 'compose' && build !== null && <span className="ch-tab-price">{build.toFixed(2)}</span>}
+                {t.id === 'path' && pathCost !== null && <span className="ch-tab-price">{pathCost.toFixed(2)}</span>}
               </button>
             ))}
           </div>
@@ -198,11 +204,9 @@ export function CalcHero({ snapshot, variant, onVariantChange, combination, chec
             )}
           </div>
         </div>
-      </div>
 
       <figure className="ch-figure">
-        <figcaption className="ch-figure-bar">
-          <span className="ch-dots" aria-hidden="true"><i /><i /><i /></span>
+        <figcaption className="ch-figure-cap">
           <span>{tab === 'buy' ? 'one single, as listed' : tab === 'compose' ? 'merge plan · cheapest listed set' : 'merge plan · your pieces + the cheapest finish'}</span>
         </figcaption>
         <div className="ch-figure-body">
@@ -257,6 +261,7 @@ export function CalcHero({ snapshot, variant, onVariantChange, combination, chec
           )}
         </div>
       </figure>
+      </div>
     </section>
   )
 }

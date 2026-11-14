@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Footer } from '@checks-wiki/shared'
 import { useCheckmathSnapshot, type CombinationItem } from './useCheckmathSnapshot'
 import { useTokenImages } from './useTokenImages'
@@ -6,7 +6,7 @@ import { Navbar } from './components/Navbar'
 import { SweepCalculator } from './components/SweepCalculator'
 import { type VariantKey } from './components/OptimalCombination'
 import { CalcHero } from './components/CalcHero'
-import { PriceHistory } from './components/PriceHistory'
+import { HistoryPanel } from './history/HistoryPanels'
 import { useCheckmathHistory } from './useCheckmathHistory'
 
 // Stable reference so `useTokenImages`'s effect deps don't see a "change"
@@ -21,6 +21,10 @@ export default function App() {
   // different number from the one on display. Defaults to the executable,
   // Editions-free variant.
   const [variant, setVariant] = useState<VariantKey>('noEditions')
+  const live = useMemo(
+    () => (snapshot ? { cheapestSinglePrice: snapshot.cheapestSinglePrice, optimalCombinationCost: snapshot.optimalCombinationCost } : null),
+    [snapshot],
+  )
   const combination =
     variant === 'withEditions' ? snapshot?.combinationWithEditions : snapshot?.combinationNoEditions
   // Images are fetched for whichever variant is on screen; both bags are
@@ -66,12 +70,7 @@ export default function App() {
               editionsImageByTokenId={editionsImageByTokenId}
             />
 
-            <PriceHistory
-              days={history.days}
-              loading={history.loading}
-              error={history.error}
-              current={snapshot}
-            />
+            <HistoryPanel days={history.days} current={live} />
 
             <SweepCalculator
               checksSweepCost={snapshot.checksSweepCost}
@@ -80,6 +79,7 @@ export default function App() {
               editionsSweepCount={snapshot.editionsSweepCount}
               tokenworksSweepCost={snapshot.tokenworksSweepCost}
               tokenworksSweepCount={snapshot.tokenworksSweepCount}
+              singlePrice={snapshot.cheapestSinglePrice}
             />
           </>
         ) : null}
