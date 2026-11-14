@@ -218,7 +218,7 @@ async function findPattern(args: {
       l.colourFamilies.slice(0, 4).join(', ') + (l.colourFamilies.length > 4 ? ', …' : ''),
   ].join('\n'))
   const text = [
-    `${layouts.length} layouts. ■ = the shape (minority colour), · = the background (majority colour).`,
+    `${layouts.length} ${layouts.length === 1 ? 'layout' : 'layouts'}. ■ = the shape (minority colour), · = the background (majority colour).`,
     '', blocks.join('\n\n'), '',
     'Recipes for a layout cost 0.5 credits (get_pattern_recipes, on the signed-in Checks Wiki connection).',
   ].join('\n')
