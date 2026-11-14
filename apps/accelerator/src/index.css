@@ -1198,7 +1198,7 @@
 
 /* ─── Wallet ─────────────────────────────────────────────────────────────── */
 
-/* Matches the control on explore.checks.wiki so the two sites feel like one
+/* Matches the control on checks.wiki/explore so the two sites feel like one
  * product, carrying this app's two actions rather than that one's. */
 .nav-wallet-wrap { position: relative; flex-shrink: 0; }
 .nav-wallet {

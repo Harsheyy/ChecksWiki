@@ -72,10 +72,10 @@ change one engine, change the other — there are three copies in the tree
 
 ```
 apps/
-  works/         explore.checks.wiki  — permutation browser (the big one)
-  checkmath/     calc.checks.wiki     — buy-vs-compose calculator
+  works/         checks.wiki/explore  — permutation browser (the big one)
+  checkmath/     checks.wiki/calc     — buy-vs-compose calculator
   landing/       checks.wiki          — landing page
-  accelerator/   blkchk.checks.wiki   — Black Check Accelerator (mock; unlinked, noindex)
+  accelerator/   checks.wiki/blkchk   — Black Check Accelerator (mock; unlinked, noindex)
   reroll/        LOCAL ONLY           — gitignored, never deployed (see §9)
 packages/
   shared/        Supabase client, Footer, design tokens
@@ -253,7 +253,7 @@ the glyph occupies 8→28 inside a 36px frame, and a `clipPath` can't reference 
 
 A pool that collects ETH, buys the cheapest route to one single Check, composes it,
 sends it to the Black Check contract and splits the resulting $BLKCHK pro-rata.
-Deployed at **blkchk.checks.wiki**, running the **mock** — the contract exists in
+Deployed at **checks.wiki/blkchk**, running the **mock** — the contract exists in
 `contracts/src/` but has not been audited or deployed. The site is unlinked from the
 landing page and served `noindex`; it is not access-controlled (Vercel Hobby cannot
 gate production deployments).
@@ -322,7 +322,7 @@ the page does not.
    `data/useAccelerator.ts` (the store branch), `data/useChecksData.ts` (the dynamic
    import), `components/Deposit.tsx` (outcome picker) and `components/PoolCard.tsx`
    (speed-up). Then `DROP TABLE accelerator_mock_state;`.
-4. Decide what blkchk.checks.wiki is: it is public and unlinked today, with a
+4. Decide what checks.wiki/blkchk is: it is public and unlinked today, with a
    world-writable mock behind it.
 
 ---
@@ -761,7 +761,7 @@ nothing until the next build.
    new schema; applying 071 before redeploying `sync-checkmath` caused an incident.
 8. **anvil default accounts carry EIP-7702 delegations** on a mainnet fork. Clear
    them or payouts vanish without an error.
-9. **`blkchk.checks.wiki` is a mock, publicly reachable and world-writable.** It is
+9. **`checks.wiki/blkchk` is a mock, publicly reachable and world-writable.** It is
    unlinked and `noindex`, not private, and anyone with the link can reset the pool
    everyone else is looking at.
 10. **Never auto-push.** Push only when explicitly asked.

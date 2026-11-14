@@ -4,7 +4,7 @@ import { fetchSnapshot } from './fetchSnapshot'
 
 /**
  * The two figures the calculator exists to compare, read from the same hourly
- * snapshot calc.checks.wiki renders.
+ * snapshot checks.wiki/calc renders.
  *
  * This talks to PostgREST directly instead of using @supabase/supabase-js. The
  * SDK doubled the landing bundle (200KB → 418KB) to fetch two numbers, which is

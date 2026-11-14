@@ -1,6 +1,6 @@
 // apps/works/src/components/ConnectPage.tsx
 //
-// checks.wiki/connect (proxied to explore.checks.wiki/connect) — the consent screen for the Checks Wiki MCP
+// checks.wiki/explore/connect — the consent screen for the Checks Wiki MCP
 // server's signed-in endpoint. Supabase Auth's OAuth 2.1 server sends the
 // person here with ?authorization_id=… when an AI client (Claude etc.) asks
 // to connect; this page proves wallet ownership and asks them to approve.

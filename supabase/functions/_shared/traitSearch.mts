@@ -3,7 +3,7 @@
 // The global trait search: every Token Works and fully-listed market composite
 // whose resulting traits match. Paid (`search_query` credits), so it is only
 // ever run server-side with the service role — by the `trait-search` edge
-// function for explore.checks.wiki, and by the MCP server's paid tool. Since
+// function for checks.wiki/explore, and by the MCP server's paid tool. Since
 // migration 087 the views it reads are not readable by anon.
 
 // deno-lint-ignore no-explicit-any

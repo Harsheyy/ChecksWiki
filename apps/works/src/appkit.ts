@@ -20,7 +20,7 @@ export function initAppKit(): AppKitModal {
     // own Supabase web3 sign-in, so the site sign-in would only add a second,
     // pointless signature prompt when the wallet connects. (siweConfig's
     // `enabled` flag can't do this: appkit-siwe's SIWX mapping ignores it.)
-    ...(window.location.pathname === '/connect' ? {} : { siweConfig }),
+    ...(window.location.pathname.replace(/\/$/, '').endsWith('/connect') ? {} : { siweConfig }),
     metadata: {
       name: 'Checks Wiki',
       description: 'Checks VV permutation browser',

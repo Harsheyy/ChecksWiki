@@ -36,7 +36,7 @@ export default function App() {
       <Navbar updatedAt={snapshot?.computedAt ?? null} />
 
       <header className="cm-header">
-        <img src="/checks-icon.svg" alt="" className="cm-header-icon" width={40} height={40} />
+        <img src={`${import.meta.env.BASE_URL}checks-icon.svg`} alt="" className="cm-header-icon" width={40} height={40} />
         <h1>Checkmath</h1>
         <p className="cm-tagline">What's the cheapest way to own a Check?</p>
       </header>

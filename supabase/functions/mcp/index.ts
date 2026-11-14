@@ -6,7 +6,7 @@
 //   …/functions/v1/mcp          free tools, no sign-in
 //   …/functions/v1/mcp/wallet   free + paid tools; the client signs in once
 //                               (OAuth 2.1 via Supabase Auth, approved with the
-//                               person's wallet on explore.checks.wiki/connect)
+//                               person's wallet on checks.wiki/explore/connect)
 //
 // Free:  checkmath_current, checkmath_history, get_check, list_curated, find_pattern
 // Paid:  get_pattern_recipes, search_composites, get_composite, my_credits (paid.ts)

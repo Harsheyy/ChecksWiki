@@ -14,7 +14,7 @@ const LINKS = [
  *
  * A nav tab is a poor home for a wallet: it reads as a section of the site
  * rather than as your connection to it, and it is a dead link until you
- * connect. This is the same control explore.checks.wiki carries — address or
+ * connect. This is the same control checks.wiki/explore carries — address or
  * "Connect Wallet", with a small menu behind it — carrying the two actions
  * this app has rather than that one's.
  */
