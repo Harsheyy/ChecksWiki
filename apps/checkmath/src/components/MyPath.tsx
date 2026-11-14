@@ -40,7 +40,8 @@ export function MyPath({ address, path, loading, error, onConnect, highlightKey,
   if (loading) return <p className="cm-path-lead" role="status">Counting your Checks…</p>
   if (error || !path) return <p className="cm-empty">Couldn't read this wallet's Checks right now. Try again shortly.</p>
 
-  const holdsNothing = path.ownedUnits === 0
+  // Nothing toward the next single yet: no pieces left over after merging (singles don't count).
+  const holdsNothing = path.remainderUnits === 0 && path.composableSingles === 0
   const nextWord = path.singlesOwned + path.composableSingles > 0 ? 'next' : 'first'
   const items: CombinationItem[] = path.cheapest?.items ?? []
   const tiers = groupIntoTiers(items)
@@ -51,7 +52,7 @@ export function MyPath({ address, path, loading, error, onConnect, highlightKey,
       <dl className="cm-path-stats">
         <div>
           <dt>You hold</dt>
-          <dd>{plural(path.remainderUnits + path.composableSingles * 64, 'unit')}</dd>
+          <dd>{plural(path.ownedUnits, 'unit')}</dd>
         </div>
         <div>
           <dt>Singles</dt>

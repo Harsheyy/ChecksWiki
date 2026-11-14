@@ -774,3 +774,6 @@
   .marquee-viewport { overflow-x: auto; }
   .pool-dot, .wallet-strip { animation: none; }
 }
+
+.pool-demo { font-family: var(--mono, ui-monospace, monospace); font-size: 0.58rem; letter-spacing: 0.1em; padding: 0.1rem 0.35rem; border: 1px solid var(--border-interactive); border-radius: 3px; color: var(--text-dim); }
+.wallet-strip-cell--grow { display: grid; gap: 0.5rem; }

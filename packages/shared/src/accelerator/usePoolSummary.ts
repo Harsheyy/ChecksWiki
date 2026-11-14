@@ -3,7 +3,7 @@ import { hasRest, restSelect } from '../rest'
 import { fetchListings } from '../data/useWalletPath'
 import { decodeBigInts } from './codec'
 import { cheapestPlan, type Market } from './market'
-import { currentPool, summarizePool, type PoolSummary } from './poolSummary'
+import { currentPool, liveSummary, summarizePool, type PoolSummary } from './poolSummary'
 import type { AcquisitionPlan, Pool, PoolState, Tier } from './types'
 
 const POLL_MS = 60_000
@@ -86,7 +86,8 @@ async function loadChain(): Promise<{ summary: PoolSummary } | null> {
  * The current pool, re-read every minute. `secondsLeft` ticks down locally
  * each second between reads so the countdown moves.
  */
-export function usePoolSummary(): { summary: PoolSummary | null; loading: boolean } {
+export function usePoolSummary(): { summary: PoolSummary | null; loading: boolean; demo: boolean } {
+  const chain = import.meta.env.VITE_CHAIN_MODE === '1'
   const [loaded, setLoaded] = useState<{ summary: PoolSummary; at: number } | null>(null)
   const [loading, setLoading] = useState(hasRest())
   const [now, setNow] = useState(() => Date.now())
@@ -94,7 +95,6 @@ export function usePoolSummary(): { summary: PoolSummary | null; loading: boolea
   useEffect(() => {
     if (!hasRest()) return
     let cancelled = false
-    const chain = import.meta.env.VITE_CHAIN_MODE === '1'
     const load = () =>
       (chain ? loadChain() : loadMock())
         .then(r => { if (!cancelled && r) setLoaded({ summary: r.summary, at: Date.now() }) })
@@ -103,21 +103,16 @@ export function usePoolSummary(): { summary: PoolSummary | null; loading: boolea
     void load()
     const t = setInterval(load, POLL_MS)
     return () => { cancelled = true; clearInterval(t) }
-  }, [])
+  }, [chain])
 
-  const live = loaded?.summary.phase === 'live'
+  // Only a real (chain) clock ticks between polls; the mock's clock is frozen.
+  const live = chain && loaded?.summary.phase === 'live'
   useEffect(() => {
     if (!live) return
     const t = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(t)
   }, [live])
 
-  if (!loaded) return { summary: null, loading }
-  const s = loaded.summary
-  if (s.phase !== 'live' || s.secondsLeft === null) return { summary: s, loading: false }
-  const left = s.secondsLeft - Math.max(0, Math.floor((now - loaded.at) / 1000))
-  return {
-    summary: left > 0 ? { ...s, secondsLeft: left } : { ...s, phase: 'window-closed', secondsLeft: null },
-    loading: false,
-  }
+  if (!loaded) return { summary: null, loading, demo: !chain }
+  return { summary: liveSummary(loaded.summary, loaded.at, now, chain), loading: false, demo: !chain }
 }

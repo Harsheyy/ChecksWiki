@@ -71,3 +71,18 @@ describe('summarizePool', () => {
     expect(summarizePool(pool({ state: 'Refunding' }), plan, 1).phase).toBe('refunding')
   })
 })
+
+import { liveSummary } from '../packages/shared/src/accelerator/poolSummary'
+
+describe('liveSummary (countdown between polls)', () => {
+  const live = { phase: 'live' as const, poolId: 1, raisedWei: 0n, neededWei: null, endsAt: 100, secondsLeft: 50, holders: 0 }
+  it('ticks down from when it was loaded on a real clock', () => {
+    expect(liveSummary(live, 0, 10_000, true).secondsLeft).toBe(40)
+  })
+  it('does not tick on a frozen (mock) clock, so it never jumps back on re-poll', () => {
+    expect(liveSummary(live, 0, 10_000, false).secondsLeft).toBe(50)
+  })
+  it('flips to window-closed instead of going negative', () => {
+    expect(liveSummary(live, 0, 60_000, true).phase).toBe('window-closed')
+  })
+})

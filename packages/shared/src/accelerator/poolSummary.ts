@@ -37,3 +37,15 @@ export function summarizePool(pool: Pool | null, plan: AcquisitionPlan | null, n
   if (endsAt !== null && nowSeconds >= endsAt) return { ...base, phase: 'window-closed', secondsLeft: null }
   return { ...base, phase: 'live', secondsLeft: endsAt === null ? null : endsAt - nowSeconds }
 }
+
+/**
+ * The summary as it should read `nowMs` after it was loaded at `loadedAtMs`.
+ * On a real clock (chain mode) the countdown ticks down locally between
+ * polls. On the mock's frozen virtual clock it must not: each re-poll would
+ * reset it and the countdown would jump back up every minute.
+ */
+export function liveSummary(s: PoolSummary, loadedAtMs: number, nowMs: number, ticking: boolean): PoolSummary {
+  if (s.phase !== 'live' || s.secondsLeft === null || !ticking) return s
+  const left = s.secondsLeft - Math.max(0, Math.floor((nowMs - loadedAtMs) / 1000))
+  return left > 0 ? { ...s, secondsLeft: left } : { ...s, phase: 'window-closed', secondsLeft: null }
+}

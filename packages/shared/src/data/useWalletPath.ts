@@ -7,12 +7,17 @@ interface ListingRow { token_id: number; checks_count: number; eth_price: number
 const LISTINGS_TTL_MS = 5 * 60 * 1000
 let listingsCache: { at: number; promise: Promise<ListedCheck[]> } | null = null
 
-/** Every listed, unburned Checks VV token with a price. One fetch shared by every caller for five minutes. */
+/**
+ * Every listed, unburned Checks VV token with a price. Ordered by token_id:
+ * without an ORDER BY, Postgres gives no stable order across Range pages, so
+ * a token could land on two pages or none (see sync-checkmath/index.ts).
+ * One fetch is shared by every caller for five minutes.
+ */
 export function fetchListings(): Promise<ListedCheck[]> {
   if (listingsCache && Date.now() - listingsCache.at < LISTINGS_TTL_MS) return listingsCache.promise
   const promise = restSelect<ListingRow>(
     'all_checks',
-    'select=token_id,checks_count,eth_price,is_tokenstr&is_listed=eq.true&is_burned=eq.false&eth_price=not.is.null',
+    'select=token_id,checks_count,eth_price,is_tokenstr&is_listed=eq.true&is_burned=eq.false&eth_price=not.is.null&order=token_id.asc',
   ).then(rows =>
     rows.map(r => ({
       tokenId: r.token_id,
@@ -45,7 +50,7 @@ export function useListings(): { listings: ListedCheck[] | null; loading: boolea
 export async function fetchOwned(address: string): Promise<OwnedCheck[]> {
   const rows = await restSelect<{ token_id: number; checks_count: number }>(
     'all_checks',
-    `select=token_id,checks_count&owner=ilike.${encodeURIComponent(address)}&is_burned=eq.false`,
+    `select=token_id,checks_count&owner=ilike.${encodeURIComponent(address)}&is_burned=eq.false&order=token_id.asc`,
   )
   return rows.map(r => ({ tokenId: r.token_id, checksCount: r.checks_count }))
 }

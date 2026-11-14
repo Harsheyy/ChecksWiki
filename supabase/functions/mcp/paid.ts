@@ -56,7 +56,12 @@ async function price(ctx: Ctx, action: ActionType): Promise<number | null> {
 }
 
 async function charge(ctx: Ctx, action: ActionType, key: string): Promise<Charged> {
-  const { data, error } = await ctx.user.rpc('charge_credits_oauth', { p_action_type: action, p_idempotency_key: key }).single()
+  // The price is read alongside the charge, not after it, so reporting what a
+  // call cost (for mcp_tool_calls) adds no round trip to the response.
+  const [{ data, error }, unitPrice] = await Promise.all([
+    ctx.user.rpc('charge_credits_oauth', { p_action_type: action, p_idempotency_key: key }).single(),
+    price(ctx, action),
+  ])
   if (error || !data) {
     console.error('charge_credits_oauth', error)
     return { ok: false, reply: failure('Could not charge credits right now. Nothing was charged; try again shortly.') }
@@ -65,11 +70,11 @@ async function charge(ctx: Ctx, action: ActionType, key: string): Promise<Charge
   if (c.success) {
     const replayed = c.message === 'replayed'
     // What this call cost, for the usage log (mcp_tool_calls.credits_charged).
-    const credits = replayed ? 0 : (await price(ctx, action)) ?? 0
+    const credits = replayed ? 0 : unitPrice ?? 0
     return { ok: true, balance: Number(c.new_balance), replayed, credits }
   }
   if (c.message === 'insufficient_balance') {
-    const p = await price(ctx, action)
+    const p = unitPrice
     return { ok: false, reply: failure(
       `This needs ${p ?? '?'} credits and the connected wallet has ${Number(c.new_balance ?? 0)}. ` +
       `Top up at ${TOP_UP_URL}, then ask again.`) }

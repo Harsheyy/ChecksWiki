@@ -64,10 +64,14 @@ export function computeWalletPath(owned: OwnedCheck[], listings: ListedCheck[]):
 
   let cheapest: CombinationResult | null = null
   if (gapUnits > 0) {
+    // Owned tokens are excluded; `seen` also drops a token that appears twice
+    // (e.g. paging overlap), so a bag can never buy the same token twice.
     const ownedIds = new Set(owned.map(t => t.tokenId))
+    const seen = new Set<number>()
     const byTier = new Map<number, PricedToken[]>()
     for (const l of listings) {
-      if (l.checksCount === 1 || ownedIds.has(l.tokenId)) continue
+      if (l.checksCount === 1 || ownedIds.has(l.tokenId) || seen.has(l.tokenId)) continue
+      seen.add(l.tokenId)
       if (!(l.checksCount in WEIGHT_BY_CHECKS_COUNT)) continue
       const list = byTier.get(l.checksCount) ?? []
       list.push({

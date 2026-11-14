@@ -73,3 +73,12 @@ describe('computeWalletPath', () => {
     expect(p.cheapest!.items.find(i => i.tokenId === 9)?.tokenWorks).toBe(true)
   })
 })
+
+describe('review fixes', () => {
+  it('a token listed twice (paging overlap) is never bought twice', () => {
+    const dup = { tokenId: 777, checksCount: 4, ethPrice: 0.01 }
+    const p = computeWalletPath([], [dup, dup, ...listed(80, 0.5, 64)])
+    const ids = p.cheapest!.items.map(i => i.tokenId)
+    expect(new Set(ids).size).toBe(ids.length)
+  })
+})

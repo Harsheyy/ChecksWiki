@@ -60,3 +60,15 @@ describe('restRpc', () => {
     await expect(restRpc('x', {})).rejects.toThrow(/not configured/)
   })
 })
+
+import { fetchListings, fetchOwned } from '../packages/shared/src/data/useWalletPath'
+
+describe('paged reads are ordered', () => {
+  it('fetchListings and fetchOwned order by token_id so pages are stable', async () => {
+    stubFetch([json([]), json([])])
+    await fetchListings()
+    await fetchOwned('0xAbC')
+    expect(calls[0].url).toContain('order=token_id.asc')
+    expect(calls[1].url).toContain('order=token_id.asc')
+  })
+})

@@ -145,7 +145,7 @@ export default function App() {
   const prices = useLivePrices()
   const curated = useCuratedRenders()
   const address = useConnectedAddress()
-  const { path } = useWalletPath(address)
+  const { path, error: pathError } = useWalletPath(address)
 
   /* Which row is engaged, tracked here rather than in CSS because one figure
    * (the permutation stack) animates from React state. Focus counts as
@@ -200,7 +200,7 @@ export default function App() {
           </div>
         </dl>
 
-        {address && <WalletStrip address={address} path={path} />}
+        {address && <WalletStrip address={address} path={path} pathError={!!pathError} />}
 
         <CuratedMarquee curated={curated} />
 
