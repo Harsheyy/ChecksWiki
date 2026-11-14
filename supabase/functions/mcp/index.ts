@@ -38,6 +38,13 @@ const service = createClient(SUPABASE_URL, Deno.env.get('SUPABASE_SERVICE_ROLE_K
 const PUBLIC_BASE = `${SUPABASE_URL}/functions/v1/mcp`
 const WALLET_RESOURCE = `${PUBLIC_BASE}/wallet`
 const RESOURCE_METADATA_URL = `${WALLET_RESOURCE}/.well-known/oauth-protected-resource`
+// The same wallet endpoint as checks.wiki publishes it: Vercel rewrites
+// checks.wiki/api/mcp → …/functions/v1/mcp/site (apps/landing/vercel.json), so
+// the URL people install never names the Supabase project. A token's resource
+// must match the URL the client connected to, so each entry point advertises
+// its own; the direct Supabase URL keeps working for existing installs.
+const SITE_RESOURCE = 'https://checks.wiki/api/mcp'
+const SITE_METADATA_URL = 'https://checks.wiki/.well-known/oauth-protected-resource/api/mcp'
 // The authorization server clients are pointed at. checks.wiki publishes
 // Supabase Auth's metadata with two fields swapped (apps/landing/public/
 // .well-known/oauth-authorization-server): issuer, and an authorize URL on
@@ -354,17 +361,17 @@ const CORS = {
 // RFC 9728: tells the client which authorization server issues tokens for
 // the wallet endpoint: checks.wiki, whose AS metadata fronts Supabase Auth
 // (see AUTH_SERVER above), with dynamic registration.
-function protectedResourceMetadata() {
+function protectedResourceMetadata(site: boolean) {
   return Response.json({
-    resource: WALLET_RESOURCE,
+    resource: site ? SITE_RESOURCE : WALLET_RESOURCE,
     authorization_servers: [AUTH_SERVER],
     bearer_methods_supported: ['header'],
     resource_name: 'Checks Wiki',
   }, { headers: CORS })
 }
 
-function unauthorized(error?: string) {
-  const params = [`resource_metadata="${RESOURCE_METADATA_URL}"`]
+function unauthorized(site: boolean, error?: string) {
+  const params = [`resource_metadata="${site ? SITE_METADATA_URL : RESOURCE_METADATA_URL}"`]
   if (error) params.push(`error="${error}"`)
   return new Response(JSON.stringify({ error: error ?? 'unauthorized' }), {
     status: 401,
@@ -372,14 +379,14 @@ function unauthorized(error?: string) {
   })
 }
 
-async function walletRequest(req: Request): Promise<Response> {
+async function walletRequest(req: Request, site: boolean): Promise<Response> {
   const token = req.headers.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1]
-  if (!token) return unauthorized()
+  if (!token) return unauthorized(site)
   // A Supabase Auth access token issued through the OAuth server (or any
   // session for that user). getUser verifies it with Auth; the wallet is
   // derived from the user's web3 identity inside charge_credits_oauth.
   const { data, error } = await service.auth.getUser(token)
-  if (error || !data?.user) return unauthorized('invalid_token')
+  if (error || !data?.user) return unauthorized(site, 'invalid_token')
   const user = createClient(SUPABASE_URL, ANON_KEY, {
     auth: { persistSession: false },
     global: { headers: { Authorization: `Bearer ${token}` } },
@@ -394,7 +401,8 @@ async function walletRequest(req: Request): Promise<Response> {
 Deno.serve(req => {
   const { pathname } = new URL(req.url)
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS })
-  if (pathname.endsWith('/.well-known/oauth-protected-resource')) return protectedResourceMetadata()
-  if (/\/mcp\/wallet\/?$/.test(pathname)) return walletRequest(req)
+  const site = /\/mcp\/site(\/|$)/.test(pathname)
+  if (pathname.endsWith('/.well-known/oauth-protected-resource')) return protectedResourceMetadata(site)
+  if (/\/mcp\/(wallet|site)\/?$/.test(pathname)) return walletRequest(req, site)
   return freeRequest(req)
 })

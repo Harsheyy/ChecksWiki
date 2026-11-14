@@ -186,5 +186,6 @@ Buy more at https://checks.wiki/explore.`,
   },
 ]
 
-export const FREE_URL = 'https://wfumeshdazbstfseytcf.supabase.co/functions/v1/mcp'
-export const PAID_URL = `${FREE_URL}/wallet`
+// Proxied by checks.wiki to the mcp edge function (apps/landing/vercel.json).
+export const PAID_URL = 'https://checks.wiki/api/mcp'
+export const FREE_URL = `${PAID_URL}/free`

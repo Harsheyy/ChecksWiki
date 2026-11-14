@@ -1,10 +1,10 @@
 {
   "issuer": "https://checks.wiki",
   "authorization_endpoint": "https://checks.wiki/oauth/authorize",
-  "token_endpoint": "https://wfumeshdazbstfseytcf.supabase.co/auth/v1/oauth/token",
-  "jwks_uri": "https://wfumeshdazbstfseytcf.supabase.co/auth/v1/.well-known/jwks.json",
-  "userinfo_endpoint": "https://wfumeshdazbstfseytcf.supabase.co/auth/v1/oauth/userinfo",
-  "registration_endpoint": "https://wfumeshdazbstfseytcf.supabase.co/auth/v1/oauth/clients/register",
+  "token_endpoint": "https://checks.wiki/oauth/token",
+  "jwks_uri": "https://checks.wiki/oauth/jwks",
+  "userinfo_endpoint": "https://checks.wiki/oauth/userinfo",
+  "registration_endpoint": "https://checks.wiki/oauth/register",
   "scopes_supported": [
     "openid",
     "profile",
