@@ -16,7 +16,11 @@ export function initAppKit(): AppKitModal {
     adapters: [wagmiAdapter],
     networks,
     projectId: projectId ?? 'MISSING_PROJECT_ID',
-    siweConfig,
+    // Not on /connect (the MCP consent page): it proves ownership with its
+    // own Supabase web3 sign-in, so the site sign-in would only add a second,
+    // pointless signature prompt when the wallet connects. (siweConfig's
+    // `enabled` flag can't do this: appkit-siwe's SIWX mapping ignores it.)
+    ...(window.location.pathname === '/connect' ? {} : { siweConfig }),
     metadata: {
       name: 'Checks Wiki',
       description: 'Checks VV permutation browser',
