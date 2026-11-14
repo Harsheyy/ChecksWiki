@@ -30,7 +30,7 @@ export interface UsageCtx {
 interface ToolResult {
   content: { type: 'text'; text: string }[]
   isError?: boolean
-  structuredContent?: Record<string, unknown>
+  _meta?: Record<string, unknown>
 }
 
 const MAX_ERROR = 500
@@ -72,7 +72,7 @@ export function withUsage<A, R extends ToolResult>(
     const started = Date.now()
     try {
       const res = await handler(args, extra)
-      const charged = res.structuredContent?.charged
+      const charged = res._meta?.charged
       safeLog(ctx, toCallRow(tool, ctx, started, Date.now(), {
         ok: !res.isError,
         error: res.isError ? res.content.map(c => c.text).join(' ') : undefined,

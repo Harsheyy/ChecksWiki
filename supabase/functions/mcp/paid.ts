@@ -23,7 +23,7 @@ import { z } from 'npm:zod@^4.2.0'
 import { getRecipes } from '../_shared/patternLibrary.mts'
 import { hueFamilyOf } from '../_shared/patternHues.mts'
 import { filtersHash, runTraitSearch, type TraitFilters } from '../_shared/traitSearch.mts'
-import { TOKEN_WORKS_URL, eth } from './format.ts'
+import { TOKEN_WORKS_URL, eth, textResult } from './format.ts'
 
 // deno-lint-ignore no-explicit-any
 type Db = any
@@ -34,8 +34,7 @@ const RECIPES_PER_PAGE = 10
 const CELLS_KEY_RE = /^\d{1,2}(,\d{1,2}){0,19}$/
 
 type Content = { type: 'text'; text: string }
-const result = (text: string, structured: Record<string, unknown>) =>
-  ({ content: [{ type: 'text', text } as Content], structuredContent: structured })
+const result = (text: string, structured: Record<string, unknown>) => textResult(text, structured)
 const failure = (text: string) => ({ content: [{ type: 'text', text } as Content], isError: true })
 
 const PAID = { readOnlyHint: true, openWorldHint: false, idempotentHint: true } as const

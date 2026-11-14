@@ -33,10 +33,10 @@ describe('withUsage', () => {
     expect(log.mock.calls[0][0]).toMatchObject({ ok: false, error: 'Could not charge credits' })
   })
 
-  it('records credits charged from structuredContent.charged', async () => {
+  it('records credits charged from _meta.charged (results are plain text, no structuredContent)', async () => {
     const log = vi.fn()
     const h = withUsage('get_composite', ctx(log), async () => ({
-      content: [{ type: 'text' as const, text: 'ok' }], structuredContent: { charged: 0.25 },
+      content: [{ type: 'text' as const, text: 'ok' }], _meta: { charged: 0.25 },
     }))
     await h({})
     expect(log.mock.calls[0][0].credits_charged).toBe(0.25)

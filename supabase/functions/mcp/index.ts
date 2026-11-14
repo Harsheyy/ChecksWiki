@@ -25,7 +25,7 @@ import { HUE_FAMILIES, type HueFamily } from '../_shared/patternHues.mts'
 import { registerPaidTools } from './paid.ts'
 import { clientFromUserAgent, withUsage, type UsageCtx } from './usage.ts'
 import {
-  GRID_CELLS, TOKEN_WORKS_URL, cellsToMask, decodeHuePairs, eth, gridArt, orderPairs, pairLabel,
+  GRID_CELLS, TOKEN_WORKS_URL, cellsToMask, checkTraitsLine, textResult, decodeHuePairs, eth, gridArt, orderPairs, pairLabel,
 } from './format.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
@@ -49,7 +49,7 @@ const READ_ONLY = { readOnlyHint: true, openWorldHint: false } as const
 
 type Content = { type: 'text'; text: string }
 function result(text: string, structured: Record<string, unknown>) {
-  return { content: [{ type: 'text', text } as Content], structuredContent: structured }
+  return textResult(text, structured)
 }
 function failure(text: string) {
   return { content: [{ type: 'text', text } as Content], isError: true }
@@ -152,8 +152,7 @@ async function getCheck({ tokenId }: { tokenId: number }) {
     : c.is_listed ? `Listed on OpenSea for ${eth(c.eth_price)}.`
     : 'Held, not listed.'
   const text = [
-    `Checks VV #${c.token_id} — ${c.checks_count} checks`,
-    `Colour band ${c.color_band}, gradient ${c.gradient}, speed ${c.speed}, shift ${c.shift}.`,
+    `Checks VV #${c.token_id} — ${checkTraitsLine(c as Parameters<typeof checkTraitsLine>[0])}`,
     where,
   ].join('\n')
   return result(text, {
