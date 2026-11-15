@@ -4,19 +4,20 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useAccount, useReadContracts } from 'wagmi'
 import { formatEther } from 'viem'
 import { Navbar } from './components/Navbar'
-import { FilterBar, emptyFilters, matchesFilters, type Filters } from './components/FilterBar'
+import { FilterBar } from './components/FilterBar'
+import { emptyFilters, matchesFilters, type Filters } from './filters'
 import { InfiniteGrid } from './components/InfiniteGrid'
 import { useAllPermutations } from './useAllPermutations'
 import type { PermutationResult } from './useAllPermutations'
-import { usePermutationsDB, fetchCheckStructMap } from './usePermutationsDB'
-import { hasSupabase, supabase, Footer } from '@checks-wiki/shared'
+import { usePermutationsDB } from './usePermutationsDB'
+import { hasSupabase, Footer } from '@checks-wiki/shared'
 import { hasAlchemyKey } from './client'
 import { parseIds, validateIds } from './utils'
 import { tokenStrategyAbi, TOKEN_STRATEGY_ADDRESS } from './tokenStrategyAbi'
 import { useWalletTracking } from './useWalletTracking'
 import { useCuratedOutputs, type CuratedPermutationResult } from './useCuratedOutputs'
-import { useMyLikedKeys, likedKey } from './useMyLikedKeys'
-import { useLikeSummaries } from './useLikeSummaries'
+import { useLikes } from './useLikes'
+import { describeUnlockFailure, handleOf, openRecipe, recipeForMint, toggleLike, useHandleVersion } from './recipes'
 import { useEnsNames, shortenAddress } from './useEnsResolver'
 import type { LikeInfo } from './components/PermutationCard'
 import { SearchPage } from './components/SearchPage'
@@ -28,7 +29,6 @@ import { useCreditBalance } from './useCreditBalance'
 import { usePricing } from './usePricing'
 import { FundingPrompt } from './components/FundingPrompt'
 import type { LockReason } from './components/LockedRecipePanel'
-import { useTransientMessage } from './useTransientMessage'
 import { TransientBanner } from './components/TransientBanner'
 
 type FeedSource = 'token-works' | 'opensea'
@@ -41,7 +41,6 @@ export default function App() {
   const credits = useCreditBalance(isConnected ? address : undefined)
   const { prices } = usePricing()
   const [fundingPrompt, setFundingPrompt] = useState<{ actionType: 'search_query' | 'recipe_view'; priceCredits: number } | null>(null)
-  const [recipeGateError, setRecipeGateError] = useTransientMessage()
   // Shown inside LockedRecipePanel rather than as a banner, so it persists
   // while the panel is open instead of fading out from under the user.
   const [recipeGateLockError, setRecipeGateLockError] = useState('')
@@ -54,7 +53,7 @@ export default function App() {
   const viewMode: 'explore' | 'search' | 'curated' =
     pathname === '/curated' ? 'curated' : pathname === '/search' ? 'search' : 'explore'
   const feedSource: FeedSource = pathname === '/opensea' ? 'opensea' : 'token-works'
-  const [walletOnly, setWalletOnly] = useState(false)
+  const [walletOnly, setWalletOnly] = useState(() => searchParams.get('mine') === '1')
 
   // Clicking "Explore" returns to whichever source the user last browsed
   const lastExploreSource = useRef<FeedSource>(feedSource)
@@ -78,14 +77,10 @@ export default function App() {
   const { state: chainState, preview } = useAllPermutations()
 
   // ── Shared filter state ───────────────────────────────────────────────────
-  const [filters, setFilters] = useState<Filters>(emptyFilters())
-
   // ── URL ⇄ state sync ──────────────────────────────────────────────────────
-  // Read once on first render: URL is the source of truth for a shared link.
-  const didInitFromUrl = useRef(false)
-  useEffect(() => {
-    if (didInitFromUrl.current) return
-    didInitFromUrl.current = true
+  // Read once, as the initial state: the URL is the source of truth for a
+  // shared link.
+  const [filters, setFilters] = useState<Filters>(() => {
     const f = emptyFilters()
     f.checks    = searchParams.get('checks')   ?? ''
     f.colorBand = searchParams.get('band')     ?? ''
@@ -96,14 +91,12 @@ export default function App() {
     f.priceMax  = searchParams.get('pmax')     ?? ''
     const idsParam = searchParams.get('ids')
     if (idsParam) f.selectedIds = idsParam.split(',').filter(s => /^\d+$/.test(s))
-    setFilters(f)
-    if (searchParams.get('mine') === '1') setWalletOnly(true)
-  }, [searchParams])
+    return f
+  })
 
   // Write back on change (replace — filter tweaks shouldn't pile up history).
   // Only touches its own keys, so `recipe` survives untouched.
   useEffect(() => {
-    if (!didInitFromUrl.current) return
     setSearchParams(prev => {
       const next = new URLSearchParams(prev)
       const setOrDel = (k: string, v: string) => { if (v) next.set(k, v); else next.delete(k) }
@@ -158,8 +151,11 @@ export default function App() {
   const { state: curatedState, load: loadCurated } = useCuratedOutputs()
 
   // ── Like state ────────────────────────────────────────────────────────────
-  const { likedKeys, setLikedKeys } = useMyLikedKeys(address?.toLowerCase())
-  const { summaries, setSummaries, refresh: refreshSummaries } = useLikeSummaries(dbMode)
+  // Keyed by recipe handle. Cards built from ids look theirs up as they are
+  // drawn (handleOf); this re-renders when those arrive.
+  const { likedKeys, setLikedKeys, summaries, setSummaries, refresh: refreshLikes } =
+    useLikes(address?.toLowerCase(), dbMode)
+  useHandleVersion()
 
   // Resolved once over the distinct curator set (a handful of wallets across
   // every like), not per card — the grid renders hundreds of cards.
@@ -177,13 +173,13 @@ export default function App() {
   useEffect(() => {
     if (!curatedState.outputs.length) return
     const newLiked = new Set(likedKeys)
-    // Merge rather than replace: the curated page is filtered and paged, so its
-    // rows are a subset of what get_like_summaries() already loaded for the
-    // other feeds. Replacing would drop counts off Explore cards.
+    // Merge rather than replace: the curated page is filtered, so its rows are
+    // a subset of the likes already loaded for the other feeds. Replacing
+    // would drop counts off Explore cards.
     const merged = new Map(summaries)
     for (const o of curatedState.outputs) {
-      const [k1, b1, k2, b2] = o.def.tokenIds!
-      const key = likedKey(k1, b1, k2, b2)
+      const key = o.handle
+      if (!key) continue
       const curated = o as CuratedPermutationResult
       merged.set(key, { likeCount: curated.likeCount, firstCurator: curated.firstCurator })
       if (curated.userLiked) newLiked.add(key)
@@ -211,82 +207,57 @@ export default function App() {
   }
 
   async function handleToggleLike(result: PermutationResult, source: 'explore' | 'curated' | 'search' | 'patterns') {
-    if (!address || !supabase) return
-    const [k1, b1, k2, b2] = result.def.tokenIds!
-    const key = likedKey(k1, b1, k2, b2)
+    if (!address) return
     const wallet = address.toLowerCase()
     const rpcSource = source === 'search' || source === 'patterns' ? source : feedSource // 'token-works' or 'opensea' for explore and curated
 
-    const wasLiked = likedKeys.has(key)
-    const prev     = summaries.get(key)
-    const prevCount = prev?.likeCount ?? 0
-    setLikedKeys(prevKeys => {
-      const next = new Set(prevKeys)
-      if (wasLiked) next.delete(key); else next.add(key)
-      return next
-    })
-    setSummaries(prevMap => {
-      const next = new Map(prevMap)
-      const count = wasLiked ? Math.max(0, prevCount - 1) : prevCount + 1
-      if (count === 0) next.delete(key)
-      // Liking a recipe nobody had liked makes you its first curator.
-      else next.set(key, { likeCount: count, firstCurator: prev?.firstCurator ?? wallet })
-      return next
-    })
-
-    const attrs = result.nodeAbcd.attributes
-    const getAttr = (t: string) => attrs.find(a => a.trait_type === t)?.value as string | undefined
-
-    let p_k1_struct = null
-    let p_b1_struct = null
-    let p_k2_struct = null
-    let p_b2_struct = null
-
-    if (!wasLiked && source !== 'curated') {
-      const structMap = await fetchCheckStructMap([k1, b1, k2, b2].map(Number))
-      p_k1_struct = structMap.get(parseInt(k1)) ?? null
-      p_b1_struct = structMap.get(parseInt(b1)) ?? null
-      p_k2_struct = structMap.get(parseInt(k2)) ?? null
-      p_b2_struct = structMap.get(parseInt(b2)) ?? null
-    }
-
-    const { error } = await supabase.rpc('toggle_like', {
-      p_keeper_1_id:     parseInt(k1),
-      p_burner_1_id:     parseInt(b1),
-      p_keeper_2_id:     parseInt(k2),
-      p_burner_2_id:     parseInt(b2),
-      p_wallet:          wallet,
-      p_source:          rpcSource,
-      p_abcd_checks:     parseInt(getAttr('Checks') ?? '0'),
-      p_abcd_color_band: getAttr('Color Band') ?? '',
-      p_abcd_gradient:   getAttr('Gradient') ?? '',
-      p_abcd_speed:      getAttr('Speed') ?? '',
-      p_abcd_shift:      getAttr('Shift') ?? null,
-      p_k1_struct,
-      p_b1_struct,
-      p_k2_struct,
-      p_b2_struct,
-    })
-
-    if (error) {
+    // Optimistic, when the card's handle is known. A card built from ids whose
+    // handle has not arrived yet just waits for the server's answer.
+    const key = handleOf(result)
+    const wasLiked = key ? likedKeys.has(key) : false
+    const prev     = key ? summaries.get(key) : undefined
+    if (key) {
+      const prevCount = prev?.likeCount ?? 0
       setLikedKeys(prevKeys => {
         const next = new Set(prevKeys)
-        if (wasLiked) next.add(key); else next.delete(key)
+        if (wasLiked) next.delete(key); else next.add(key)
         return next
       })
       setSummaries(prevMap => {
         const next = new Map(prevMap)
-        if (prev) next.set(key, prev); else next.delete(key)
+        const count = wasLiked ? Math.max(0, prevCount - 1) : prevCount + 1
+        if (count === 0) next.delete(key)
+        // Liking a recipe nobody had liked makes you its first curator.
+        else next.set(key, { likeCount: count, firstCurator: prev?.firstCurator ?? wallet })
         return next
       })
-      console.error('toggle_like failed:', error)
+    }
+
+    // The server works out the recipe's traits and saves its tokens' structs
+    // itself; a card that has not been opened could not supply them.
+    const done = await toggleLike({ result, wallet, source: rpcSource })
+
+    if (!done) {
+      if (key) {
+        setLikedKeys(prevKeys => {
+          const next = new Set(prevKeys)
+          if (wasLiked) next.add(key); else next.delete(key)
+          return next
+        })
+        setSummaries(prevMap => {
+          const next = new Map(prevMap)
+          if (prev) next.set(key, prev); else next.delete(key)
+          return next
+        })
+      }
+      console.error('like failed')
       return
     }
 
     // Settles attribution the optimistic path can't compute: when the first
     // curator unlikes a recipe others still like, credit moves to the earliest
     // remaining liker, and only the server knows who that is.
-    refreshSummaries()
+    refreshLikes()
   }
 
   // Lazy import keeps AppKit's ~1.6 MB modal chunk out of the entry bundle —
@@ -299,13 +270,14 @@ export default function App() {
   function getLikeInfo(result: PermutationResult, source: 'explore' | 'curated' | 'search' | 'patterns' = viewMode as 'explore' | 'curated' | 'search'): LikeInfo | undefined {
     if (!dbMode) return undefined
     const isCurated = source === 'curated'
-    const [k1, b1, k2, b2] = result.def.tokenIds ?? []
-    if (!k1 || !b1 || !k2 || !b2) return undefined
-    const key = likedKey(k1, b1, k2, b2)
-    const summary = summaries.get(key)
+    if (!result.handle && result.def.tokenIds?.length !== 4) return undefined
+    // Undefined for a moment on a card built from ids, until its handle
+    // arrives; it shows as not yet liked and can still be liked.
+    const key = handleOf(result)
+    const summary = key ? summaries.get(key) : undefined
     const curator = summary?.firstCurator
     return {
-      isLiked: likedKeys.has(key),
+      isLiked: !!key && likedKeys.has(key),
       // Counts everywhere, not just on the curated page: seeing that others
       // already found a recipe is the point of the count.
       likeCount:    summary?.likeCount ?? (isCurated ? 0 : undefined),
@@ -336,12 +308,11 @@ export default function App() {
   // Returns true to open the panel, or a LockReason that opens
   // LockedRecipePanel explaining what is required. It never opens a wallet
   // modal itself — the panel's button does that, once the user asks for it.
-  async function chargeForRecipeView(): Promise<true | LockReason> {
+  async function chargeForRecipeView(perm: PermutationResult): Promise<true | LockReason | PermutationResult> {
     // A concurrent click is not a lock state; swallow it as before.
     if (chargingRef.current) return 'error'
     chargingRef.current = true
     try {
-      setRecipeGateError('')
       if (!isConnected || !address) return 'needs-wallet'
 
       const sessionToken = await siwe.ensureSignedIn()
@@ -349,6 +320,21 @@ export default function App() {
         setRecipeGateLockError('Sign the wallet prompt to continue.')
         return 'error'
       }
+
+      // A locked card does not hold its tokens. The server charges and returns
+      // the recipe in one call, so there is no recipe to see without paying.
+      if (perm.locked) {
+        const opened = await openRecipe(perm, { walletAddress: address, sessionToken })
+        if (!opened.ok) {
+          if (opened.message === 'insufficient_balance') return 'needs-credits'
+          setRecipeGateLockError(describeUnlockFailure(opened.message))
+          return 'error'
+        }
+        credits.refresh()
+        setRecipeGateLockError('')
+        return opened.result
+      }
+
       // One idempotency key per invocation of this gate (see chargeCredits.ts) —
       // dedups against a lost response for THIS attempt without needing any
       // client-side retry logic (there is none here beyond the user re-clicking,
@@ -366,6 +352,27 @@ export default function App() {
     } finally {
       chargingRef.current = false
     }
+  }
+
+  // The tokens behind a locked card, for buying its composite from the locked
+  // panel without unlocking the recipe. Free, but the server wants a signed-in
+  // wallet and limits how many different recipes a wallet can do this for in
+  // a day; a mint has to name its tokens, and this must not double as a free
+  // way to read every recipe.
+  async function resolveForMint(perm: PermutationResult): Promise<PermutationResult | LockReason> {
+    if (!isConnected || !address) return 'needs-wallet'
+    const sessionToken = await siwe.ensureSignedIn()
+    if (!sessionToken) {
+      setRecipeGateLockError('Sign the wallet prompt to continue.')
+      return 'error'
+    }
+    const resolved = await recipeForMint(perm, { walletAddress: address, sessionToken })
+    if (!resolved.ok) {
+      setRecipeGateLockError(describeUnlockFailure(resolved.message))
+      return 'error'
+    }
+    setRecipeGateLockError('')
+    return resolved.result
   }
 
   // ── Derive display values ─────────────────────────────────────────────────
@@ -461,7 +468,8 @@ export default function App() {
   const showFlags = permutations.map(p => {
     if (p.nodeAbcd.loading || p.nodeAbcd.error) return true
     const [p0, p1, p2, p3] = p.def.indices
-    const tids = p.def.tokenIds ?? [ids[p0], ids[p1], ids[p2], ids[p3]]
+    // A locked card has no token ids to filter on.
+    const tids = p.locked ? undefined : p.def.tokenIds ?? [ids[p0], ids[p1], ids[p2], ids[p3]]
     if (!matchesFilters(p.nodeAbcd.attributes, filters, tids)) return false
     if (filters.priceMin || filters.priceMax) {
       if (p.fromTokenWorks === false) {
@@ -470,7 +478,7 @@ export default function App() {
           if (filters.priceMin && parseFloat(filters.priceMin) > p.total_cost) return false
           if (filters.priceMax && parseFloat(filters.priceMax) < p.total_cost) return false
         }
-      } else if (tids.length === 4) {
+      } else if (tids?.length === 4) {
         // Token Works: sum from TokenStrategy contract (wei)
         const prices = tids.map(id => tokenPriceMap.get(id))
         if (prices.every(p => p !== undefined)) {
@@ -488,7 +496,7 @@ export default function App() {
 
   const navbarError = dbMode
     ? (dbState.error || allChecksState.error || '')
-    : (validationError || (!hasAlchemyKey() ? 'VITE_ALCHEMY_API_KEY not set in frontend/.env' : ''))
+    : (validationError || (!hasAlchemyKey() ? 'VITE_ALCHEMY_API_KEY not set in apps/works/.env' : ''))
 
   // The skeleton stands in only for a *first* load with nothing to show. Once
   // there are results, a filter change keeps them on screen rather than
@@ -538,10 +546,6 @@ export default function App() {
             message={navbarError}
             className={`error-banner${showFilters ? ' error-banner--below-filter' : ''}`}
           />
-          <TransientBanner
-            message={recipeGateError}
-            className={`error-banner${showFilters ? ' error-banner--below-filter' : ''}`}
-          />
           {showLoadingBanner && (
             <div
               className={`loading-banner${showFilters ? ' loading-banner--below-filter' : ''}`}
@@ -553,7 +557,6 @@ export default function App() {
           )}
           {showFilters && (
             <FilterBar
-              key={'default'}
               filters={filters}
               onChange={setFilters}
               visible={visibleCount}
@@ -563,7 +566,7 @@ export default function App() {
               walletOnly={walletOnly}
               onWalletOnlyChange={setWalletOnly}
               isConnected={isConnected}
-              hideIdFilter={isCuratedMode}
+              hideIdFilter={isCuratedMode || (isExploreMode && feedSource === 'opensea')}
               priceRange={feedSource === 'opensea' ? openSeaPriceRange : priceRange}
               feedSource={isExploreMode ? feedSource : undefined}
               onFeedSourceChange={isExploreMode ? handleFeedSourceChange : undefined}
@@ -607,6 +610,7 @@ export default function App() {
               errorMessage: recipeGateLockError,
               onConnect: openConnectModal,
               onBuyCredits: (actionType, priceCredits) => setFundingPrompt({ actionType, priceCredits }),
+              onMintUnlock: resolveForMint,
             }}
           />
           )}

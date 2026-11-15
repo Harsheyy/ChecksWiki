@@ -11,16 +11,17 @@ SVG rendering is done entirely client-side via a JS port of `ChecksArt.sol`, pro
 
 The repo also holds the **Black Check Accelerator** — a pool that buys Checks
 together, composites them into one single check, and mints `$BLKCHK` against it.
-Its contract is written and tested but **unaudited and never deployed**; see
+Its contract was deployed to mainnet on 2026-09-22 and is **unaudited**; see
 [`contracts/docs/AUDIT-NOTES.md`](contracts/docs/AUDIT-NOTES.md).
 
 ---
 
 ## Features
 
-Three deployed apps — a landing page at checks.wiki, a buy-vs-compose calculator
-at checks.wiki/calc, and the permutation browser at checks.wiki/explore — plus
-the accelerator, which runs locally only and has no Vercel project. The features
+Four apps served by one Vercel project (`checks-landing`, which builds all of
+them — see `apps/landing/scripts/build-site.mjs`): a landing page at checks.wiki,
+a buy-vs-compose calculator at checks.wiki/calc, the permutation browser at
+checks.wiki/explore, and the accelerator at checks.wiki/blkchk. The features
 below are the browser's unless noted.
 
 - **Landing page** — explains the collection's mechanic (80 checks, halving
@@ -38,7 +39,7 @@ below are the browser's unless noted.
 - **Infinite torus grid** — seamlessly looping virtualised grid for large result sets
 - **Responsive** — inline filter bar on desktop, collapsible side panel on mobile
 
-### Black Check Accelerator (`apps/accelerator`, not deployed)
+### Black Check Accelerator (`apps/accelerator`, checks.wiki/blkchk)
 
 - Pools free-form ETH toward the cheapest way to hold one single Check — buying
   one outright or composing one from smaller pieces, whichever the market makes
@@ -47,8 +48,8 @@ below are the browser's unless noted.
   so the page shows what production would actually buy
 - Renders the exact check the pool will produce, simulated through the real gene
   function rather than borrowing the surviving token's current artwork
-- Runs against a mock by default; `VITE_CHAIN_MODE=1` points it at the deployed
-  contract on a local mainnet fork
+- Production runs with `VITE_CHAIN_MODE=1` against the deployed contract; without
+  it the app runs a local mock
 
 ---
 
@@ -123,7 +124,7 @@ backend/           Node.js data pipeline (tsx + viem)
     populate-ranked-permutations.ts  Nightly (GitHub Actions): refresh Token Works pool
     populate-market-permutations.ts  Run when listings change: rebuild OpenSea permutation pool
     hunt-diversity.ts                Offline search for diverse pattern recipes
-    build-pattern-library.ts         Merge every hunt's results into pattern_layouts/pattern_variations
+    build-pattern-library.ts         Merge every hunt's results into pattern_layouts + private Storage shards
 
 supabase/
   functions/
@@ -210,6 +211,7 @@ Set in **Supabase Dashboard → Edge Functions → Secrets**:
 - `ALCHEMY_API_KEY`
 - `OPENSEA_API_KEY`
 - `ALCHEMY_WEBHOOK_SECRET` (for webhook signature verification)
+- `RECIPE_HANDLE_KEY` (32+ random characters, e.g. `openssl rand -hex 32`; seals paid recipes)
 
 ### 5. Frontend
 
@@ -250,7 +252,7 @@ instead, see *Contracts* below and set `VITE_CHAIN_MODE=1` plus
 | TokenStrategy | `0x2090Dc81F42f6ddD8dEaCE0D3C3339017417b0Dc` |
 | ChecksRecipeMinter | See `contracts/deployments/mainnet.json` |
 | ChecksMarketMinter | See `contracts/deployments/mainnet.json` |
-| **BlackCheckAccelerator** | **not deployed — unaudited** |
+| BlackCheckAccelerator | `0xA31Ad08dc8362eD2eB9Dd15C98f707A19b8aA145` (unaudited) |
 
 ### Working on the contracts
 

@@ -1,25 +1,19 @@
 import { useState, useCallback } from 'react'
-import { supabase } from '@checks-wiki/shared'
-import {
-  type PermRowBasic,
-  type PermRow,
-  attachChecks,
-  rowToPermutationResult,
-  type DBPermutationsState,
-} from './usePermutationsDB'
+import { type DBPermutationsState } from './usePermutationsDB'
 import { readOpenSeaCache, writeOpenSeaCache } from './permutationsCache'
-
-function fisherYates<T>(arr: T[]): T[] {
-  const a = [...arr]
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
-    ;[a[i], a[j]] = [a[j], a[i]]
-  }
-  return a
-}
+import { fetchMarketFeed, lockedResult, type LockedRow } from './recipes'
+import { shuffled } from './utils'
 
 const PAGE_SIZE = 900
 
+// Every row is a fully-listed market composite, which is what the market
+// minter can fill.
+const toResult = (row: LockedRow) => lockedResult(row, { fromTokenWorks: false, marketMintable: true })
+
+/**
+ * The OpenSea feed. Opening a recipe here costs credits, so the rows arrive as
+ * sealed handles with their traits and cost, not as token ids: see recipes.ts.
+ */
 export function useAllChecksPermutations() {
   const [state, setState] = useState<DBPermutationsState>({
     permutations: [],
@@ -29,48 +23,22 @@ export function useAllChecksPermutations() {
   })
 
   const load = useCallback(async (force = false) => {
-    if (!supabase) return
-
     if (!force) {
       const cached = readOpenSeaCache()
       if (cached) {
-        setState({
-          permutations: cached.map(r => ({ ...rowToPermutationResult(r), fromTokenWorks: false, marketMintable: true })),
-          loading: false,
-          error: '',
-          total: cached.length,
-        })
+        setState({ permutations: cached.map(toResult), loading: false, error: '', total: cached.length })
         return
       }
     }
 
     setState(prev => ({ ...prev, loading: true, error: '', permutations: [] }))
     try {
-      // Server-chosen random page of fully-listed market composites
-      // (migration 086; same `tokenstr_count = 0 AND is_all_listed` rule the
-      // market_permutations view applies). The view is closed to anon since
-      // 087, so the paid trait search can't be run as a filtered read here.
-      const { data, error } = await supabase
-        .rpc('get_feed_page', { p_source: 'market', p_limit: PAGE_SIZE })
-
-      if (error) throw error
-
-      const basicRows = (data ?? []) as unknown as PermRowBasic[]
-      const rows: PermRow[] = fisherYates(await attachChecks(basicRows))
-
+      // A server-chosen random page of fully-listed market composites.
+      const rows = shuffled(await fetchMarketFeed(PAGE_SIZE))
       writeOpenSeaCache(rows)
-
-      setState({
-        permutations: rows.map(r => ({ ...rowToPermutationResult(r), fromTokenWorks: false, marketMintable: true })),
-        loading: false,
-        error: '',
-        total: rows.length,
-      })
+      setState({ permutations: rows.map(toResult), loading: false, error: '', total: rows.length })
     } catch (e) {
-      const raw = (e as { message?: string })?.message ?? String(e)
-      const msg = raw.includes('canceling statement due to statement timeout')
-        ? 'The database is under heavy load and the request timed out. Please refresh and try again.'
-        : raw
+      const msg = (e as { message?: string })?.message ?? String(e)
       setState(prev => ({ ...prev, loading: false, error: msg }))
     }
   }, [])

@@ -123,17 +123,3 @@ function numeric(value: unknown): number | null {
   const n = typeof value === 'string' ? Number(value) : typeof value === 'number' ? value : NaN
   return Number.isFinite(n) && n > 0 ? n : null
 }
-
-/**
- * `0.2913` → `Ξ.291`, `17.426946` → `Ξ17.43`.
- *
- * Sub-1 prices drop the leading zero and keep three places; above 1 two places
- * is plenty and keeps the string short enough to sit inside a 36-unit tile at
- * 8px. Real values here run to ~Ξ17, so `toFixed(3)` everywhere would both
- * overflow the tile and imply precision the snapshot doesn't have.
- */
-export function formatEth(value: number): string {
-  return value < 1
-    ? `Ξ${value.toFixed(3).replace(/^0/, '')}`
-    : `Ξ${value.toFixed(2)}`
-}

@@ -7,11 +7,9 @@ const alchemyKey = import.meta.env.VITE_ALCHEMY_API_KEY as string | undefined
 
 export const checksClient = createPublicClient({
   chain: mainnet,
-  transport: http(
-    alchemyKey
-      ? `https://eth-mainnet.g.alchemy.com/v2/${alchemyKey}`
-      : 'https://eth-mainnet.g.alchemy.com/v2/'
-  ),
+  // Without a key, viem's default public endpoint. The Alchemy URL with an
+  // empty key, which this used to fall back to, answers 401 to everything.
+  transport: http(alchemyKey ? `https://eth-mainnet.g.alchemy.com/v2/${alchemyKey}` : undefined),
   batch: { multicall: true },
 })
 

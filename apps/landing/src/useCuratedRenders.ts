@@ -1,38 +1,30 @@
 import { useEffect, useState } from 'react'
 import { fetchSnapshot } from './fetchSnapshot'
-import {
-  buildL2RenderMap,
-  computeL2,
-  contentViewBox,
-  fromJSON,
-  generateSVGJS,
-  simulateCompositeJS,
-  withViewBox,
-  type CheckStructJSON,
-} from '@checks-wiki/shared/checksArt'
+import { contentViewBox, svgFromArt, withViewBox, type CheckArt } from '@checks-wiki/shared/checksArt'
 
 /**
  * The outputs people actually kept, rendered by the same code the contract
- * runs. get_curated_outputs already orders by like_count DESC (then by when the
- * pair was first liked), so the top of this list is the most-liked composite on
- * the site and the landing page can take it as it comes.
+ * runs. The list comes ordered by like count (then by when the pair was first
+ * liked), so the top of it is the most-liked composite on the site and the
+ * landing page can take it as it comes.
  *
- * Same PostgREST-over-SDK trade as useLivePrices, for the same reason: this is
- * one RPC call, and the SDK costs more than the whole page. `viem`'s keccak
- * comes in with the art port — about 5KB gzipped, which is what composing a
- * check honestly costs, since every colour index is a hash of the seed.
+ * The art arrives already worked out. A curated recipe is paid content, and
+ * composing one in the browser means holding its four tokens, so the `recipes`
+ * edge function does the composing and sends only what to draw.
+ *
+ * A plain fetch rather than the SDK, the same trade as useLivePrices: this is
+ * one call, and the SDK costs more than the whole page.
  *
  * Everything degrades to an empty array. The row falls back to its abstract
  * figure rather than to a broken tile.
  */
 export interface CuratedRender {
-  id: number
+  /** The recipe's sealed handle. Stable per recipe, so it serves as a key. */
+  id: string
   likeCount: number
-  /** keeper 1, burner 1, keeper 2, burner 2 — explore's ?recipe= deep link. */
-  recipe: [number, number, number, number]
   checks: number | null
   colorBand: string | null
-  /** Earliest remaining liker — derived live in get_curated_outputs (migration 067). */
+  /** Earliest remaining liker, derived live (migration 067). */
   curator: string | null
   /** ~4ms and ~8.5KB each, so it's generated on first display and kept. */
   svg: () => string
@@ -44,23 +36,19 @@ export interface CuratedRender {
 const LIMIT = 15
 
 interface CuratedRow {
-  id: number
-  keeper_1_id: number
-  burner_1_id: number
-  keeper_2_id: number
-  burner_2_id: number
-  abcd_checks: number | null
-  abcd_color_band: string | null
-  like_count: number
-  first_curator?: string | null
-  k1_struct: CheckStructJSON | null
-  b1_struct: CheckStructJSON | null
-  k2_struct: CheckStructJSON | null
-  b2_struct: CheckStructJSON | null
+  handle: string
+  art: CheckArt | null
+  checks: number | null
+  colorBand: string | null
+  likeCount: number
+  firstCurator: string | null
 }
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
+// Set to a locally running copy of the `recipes` function to work on it
+// without deploying. Unset everywhere else.
+const LOCAL_RECIPES_URL = import.meta.env.VITE_RECIPES_FN_URL as string | undefined
 
 export interface CuratedState {
   renders: CuratedRender[]
@@ -85,7 +73,7 @@ export function useCuratedRenders(): CuratedState {
     void (async () => {
       try {
         const res = await fetchSnapshot(
-          `${SUPABASE_URL}/rest/v1/rpc/get_curated_outputs`,
+          LOCAL_RECIPES_URL ?? `${SUPABASE_URL}/functions/v1/recipes`,
           {
             method: 'POST',
             headers: {
@@ -93,13 +81,13 @@ export function useCuratedRenders(): CuratedState {
               Authorization: `Bearer ${SUPABASE_KEY}`,
               'Content-Type': 'application/json',
             },
-            body: JSON.stringify({ p_limit: LIMIT }),
+            body: JSON.stringify({ action: 'curated', limit: LIMIT, withArt: true }),
           },
           controller.signal,
         )
         if (!res) return
 
-        const rows = (await res.json()) as CuratedRow[]
+        const { rows } = (await res.json()) as { rows?: CuratedRow[] }
         if (!Array.isArray(rows)) return
 
         setRenders(rows.map(toRender).filter((r): r is CuratedRender => r !== null))
@@ -121,52 +109,29 @@ export function useCuratedRenders(): CuratedState {
   return { renders, loading }
 }
 
-/**
- * One curated pair → one composite. Rows predate the struct columns (they were
- * added by a later migration) can come back with nulls, and a pair is only
- * renderable if all four parents are present — the works app drops those the
- * same way, so the landing page must too rather than rendering three quarters
- * of a composite.
- */
+/** One curated row → one drawable composite, or null if the server could not draw it. */
 function toRender(row: CuratedRow): CuratedRender | null {
-  const { k1_struct, b1_struct, k2_struct, b2_struct } = row
-  if (!k1_struct || !b1_struct || !k2_struct || !b2_struct) return null
+  const art = row.art
+  if (!art) return null
 
-  try {
-    const k1 = fromJSON(k1_struct)
-    const b1 = fromJSON(b1_struct)
-    const k2 = fromJSON(k2_struct)
-    const b2 = fromJSON(b2_struct)
-
-    /* Structs are cheap and are needed to know the row renders at all; the SVG
-     * string is neither, so it waits until something puts it on screen. */
-    const l1a = simulateCompositeJS(k1, b1, row.burner_1_id)
-    const l1b = simulateCompositeJS(k2, b2, row.burner_2_id)
-    const abcd = computeL2(l1a, l1b)
-    const map = buildL2RenderMap(l1a, l1b, b1, b2)
-
-    let cached: string | undefined
-    return {
-      id: row.id,
-      likeCount: row.like_count,
-      recipe: [row.keeper_1_id, row.burner_1_id, row.keeper_2_id, row.burner_2_id],
-      checks: row.abcd_checks,
-      colorBand: row.abcd_color_band,
-      curator: row.first_curator ?? null,
-      svg: () => {
-        if (cached !== undefined) return cached
-        try {
-          /* Cropped to the marks. The contract draws into a fixed 680-unit
-           * canvas that is mostly empty black for small counts, and at 54px
-           * that padding was most of the tile — the composites read as faint
-           * speckle until it comes off. */
-          return (cached = withViewBox(generateSVGJS(abcd, map), contentViewBox(abcd)))
-        } catch {
-          return (cached = '')
-        }
-      },
-    }
-  } catch {
-    return null
+  let cached: string | undefined
+  return {
+    id: row.handle,
+    likeCount: row.likeCount,
+    checks: row.checks,
+    colorBand: row.colorBand,
+    curator: row.firstCurator ?? null,
+    svg: () => {
+      if (cached !== undefined) return cached
+      try {
+        /* Cropped to the marks. The contract draws into a fixed 680-unit
+         * canvas that is mostly empty black for small counts, and at 54px
+         * that padding was most of the tile — the composites read as faint
+         * speckle until it comes off. */
+        return (cached = withViewBox(svgFromArt(art), contentViewBox({ stored: { divisorIndex: art.divisorIndex } })))
+      } catch {
+        return (cached = '')
+      }
+    },
   }
 }

@@ -43,12 +43,11 @@ export interface CheckmathSnapshot {
   /** The cheapest single is a Token Works token, so it isn't on OpenSea. */
   cheapestSingleIsTokenWorks: boolean
   /**
-   * The with-Editions variant, kept flat because the history chart consumes
-   * it directly and plots that series and only that one. Same numbers as
-   * `combinationWithEditions`; the card reads the variant pair instead.
+   * The with-Editions cost, kept flat because the history chart consumes it
+   * directly and plots that series and only that one. Same number as
+   * `combinationWithEditions.totalCost`; the card reads the variant pair instead.
    */
   optimalCombinationCost: number | null
-  optimalCombinationItems: CombinationItem[]
   combinationWithEditions: CombinationVariant
   combinationNoEditions: CombinationVariant
   checksSweepCost: number | null
@@ -114,7 +113,6 @@ export function useCheckmathSnapshot() {
           cheapestSingleTokenId: data.cheapest_single_token_id,
           cheapestSingleIsTokenWorks: data.cheapest_single_is_tokenworks === true,
           optimalCombinationCost: data.optimal_combination_cost,
-          optimalCombinationItems: data.optimal_combination?.items ?? [],
           combinationWithEditions: {
             totalCost: data.optimal_combination_cost,
             items: data.optimal_combination?.items ?? [],

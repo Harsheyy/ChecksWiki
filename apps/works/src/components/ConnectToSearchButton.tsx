@@ -29,7 +29,7 @@ export function ConnectToSearchButton({ action }: ConnectToSearchButtonProps) {
   const actionPrice = prices[action]
   const noun = action === 'pattern_query' ? 'a pattern query' : 'a search'
   const tooltip = actionPrice > 0
-    ? `Running ${noun} costs ${actionPrice} credits, and opening a recipe costs ${prices.recipe_view}. Credits are $1 each, bought with ETH in $10/$25/$50 packs once your wallet is connected.`
+    ? `Running ${noun} costs ${actionPrice} credits, and opening a recipe costs ${prices.recipe_view}. Credits are $1 each, bought with ETH in packs from $5 once your wallet is connected.`
     : `Running ${noun} costs credits, bought with ETH once your wallet is connected. Browsing and setting filters is free.`
 
   const tipId = `connect-credits-tip-${action}`

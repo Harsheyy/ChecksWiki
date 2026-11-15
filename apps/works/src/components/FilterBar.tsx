@@ -1,34 +1,9 @@
 // apps/works/src/components/FilterBar.tsx
 import { useState, useEffect, useMemo, useRef } from 'react'
-import type { Attribute } from '../utils'
+import { emptyFilters, hasActiveFilters, type Filters } from '../filters'
 import type { PermutationResult } from '../useAllPermutations'
 import { useShuffleCooldown } from '../useShuffleCooldown'
 
-export interface Filters {
-  checks: string
-  colorBand: string
-  gradient: string
-  speed: string
-  shift: string
-  selectedIds: string[]
-  priceMin: string
-  priceMax: string
-}
-
-export function emptyFilters(): Filters {
-  return {
-    checks: '', colorBand: '', gradient: '', speed: '', shift: '',
-    selectedIds: [],
-    priceMin: '', priceMax: '',
-  }
-}
-
-export function hasActiveFilters(f: Filters): boolean {
-  return !!(
-    f.checks || f.colorBand || f.gradient || f.speed || f.shift ||
-    f.selectedIds.length > 0 || f.priceMin || f.priceMax
-  )
-}
 
 function countActiveFilters(f: Filters): number {
   let n = 0
@@ -215,36 +190,14 @@ interface FilterBarProps {
   onWalletOnlyChange?: (v: boolean) => void
   isConnected?: boolean
   hideIdFilter?: boolean
-  exploreMode?: boolean
-  exploreRaw?: string
-  onExploreRawChange?: (v: string) => void
-  onExploreSearch?: (ids: string[]) => void
-  onExploreClear?: () => void
-  exploreLoading?: boolean
-  exploreError?: string
-  exploreSearched?: boolean
   priceRange?: { min: number; max: number }
   feedSource?: 'token-works' | 'opensea'
   onFeedSourceChange?: (v: 'token-works' | 'opensea') => void
 }
 
-export function FilterBar({ filters, onChange, visible, onShuffle, permutations, curatedMode, walletOnly, onWalletOnlyChange, isConnected, hideIdFilter, exploreMode, exploreRaw = '', onExploreRawChange, onExploreSearch, onExploreClear, exploreLoading, exploreError, exploreSearched, priceRange, feedSource, onFeedSourceChange }: FilterBarProps) {
+export function FilterBar({ filters, onChange, visible, onShuffle, permutations, curatedMode, walletOnly, onWalletOnlyChange, isConnected, hideIdFilter, priceRange, feedSource, onFeedSourceChange }: FilterBarProps) {
   const { cooldown, start: startCooldown } = useShuffleCooldown()
   const [panelOpen, setPanelOpen] = useState(false)
-
-  function submitExplore() {
-    const ids = exploreRaw
-      .split(',').map(s => s.trim()).filter(s => /^\d+$/.test(s))
-    onExploreSearch?.([...new Set(ids)])
-  }
-
-  function handleExploreSubmit(e: React.FormEvent) {
-    e.preventDefault()
-    submitExplore()
-  }
-
-  const exploreIdCount = exploreRaw
-    .split(',').map(s => s.trim()).filter(s => /^\d+$/.test(s)).length
 
   // Close panel on Escape
   useEffect(() => {
@@ -350,43 +303,6 @@ export function FilterBar({ filters, onChange, visible, onShuffle, permutations,
       <div className="filter-strip">
         {/* ── Desktop: inline row ── */}
         <div className="filter-row">
-          {exploreMode && (
-            <div className="filter-explore-wrap">
-              <form className="filter-explore-form" onSubmit={handleExploreSubmit}>
-                <label className="filter-select-label">
-                  <span className="filter-select-name">IDs</span>
-                  <input
-                    className={`filter-id-input${exploreError ? ' filter-id-input--error' : ''}`}
-                    type="text"
-                    placeholder="4–10 token IDs, comma-separated"
-                    value={exploreRaw}
-                    onChange={e => onExploreRawChange?.(e.target.value)}
-                    disabled={exploreLoading}
-                    spellCheck={false}
-                  />
-                </label>
-                <button
-                  type="submit"
-                  className="filter-explore-submit"
-                  disabled={exploreLoading || exploreIdCount < 4 || exploreIdCount > 10}
-                >
-                  {exploreLoading ? '…' : '→'}
-                </button>
-                {exploreSearched && (
-                  <button
-                    type="button"
-                    className="filter-explore-clear"
-                    onClick={() => { onExploreRawChange?.(''); onExploreClear?.() }}
-                  >
-                    Clear
-                  </button>
-                )}
-              </form>
-              {exploreError && (
-                <p className="filter-explore-error">{exploreError}</p>
-              )}
-            </div>
-          )}
           {feedSource && onFeedSourceChange && (
             <div className="filter-curated-toggle">
               <button
@@ -424,7 +340,7 @@ export function FilterBar({ filters, onChange, visible, onShuffle, permutations,
               onChange={ids => onChange({ ...filters, selectedIds: ids })}
             />
           )}
-          {!exploreMode && <FilterSelect label="Checks" options={CHECKS_OPTIONS} value={filters.checks} onChange={v => update('checks', v)} counts={attributeCounts?.checks} />}
+          <FilterSelect label="Checks" options={CHECKS_OPTIONS} value={filters.checks} onChange={v => update('checks', v)} counts={attributeCounts?.checks} />
           <FilterSelect label="Color Band" options={COLOR_BAND_OPTIONS} value={filters.colorBand} onChange={v => update('colorBand', v)} counts={attributeCounts?.colorBand} />
           <FilterSelect label="Gradient"   options={GRADIENT_OPTIONS}   value={filters.gradient}  onChange={v => update('gradient', v)}  counts={attributeCounts?.gradient} />
           <FilterSelect label="Speed"      options={SPEED_OPTIONS}      value={filters.speed}     onChange={v => update('speed', v)}     counts={attributeCounts?.speed} />
@@ -443,7 +359,7 @@ export function FilterBar({ filters, onChange, visible, onShuffle, permutations,
               <span className="info-icon-wrapper" tabIndex={0} aria-label="info">
                 <span className="info-icon" aria-hidden="true">ⓘ</span>
                 <span className="info-tooltip" role="tooltip">
-                  Showing a sample of all permutations. This sample draws from {uniqueCheckIdCount} unique Check IDs.
+                  Showing a sample of all permutations.{uniqueCheckIdCount > 0 && ` This sample draws from ${uniqueCheckIdCount} unique Check IDs.`}
                 </span>
               </span>
             )}
@@ -455,42 +371,6 @@ export function FilterBar({ filters, onChange, visible, onShuffle, permutations,
             </button>
           )}
         </div>
-
-        {/* ── Mobile: explore form (outside panel) ── */}
-        {exploreMode && (
-          <div className="filter-mobile-explore">
-            <form className="filter-explore-form" onSubmit={handleExploreSubmit}>
-              <input
-                className={`filter-id-input filter-id-input--full${exploreError ? ' filter-id-input--error' : ''}`}
-                type="text"
-                placeholder="4–10 token IDs, comma-separated"
-                value={exploreRaw}
-                onChange={e => onExploreRawChange?.(e.target.value)}
-                disabled={exploreLoading}
-                spellCheck={false}
-              />
-              <button
-                type="submit"
-                className="filter-explore-submit"
-                disabled={exploreLoading || exploreIdCount < 4 || exploreIdCount > 10}
-              >
-                {exploreLoading ? '…' : '→'}
-              </button>
-              {exploreSearched && (
-                <button
-                  type="button"
-                  className="filter-explore-clear"
-                  onClick={() => { onExploreRawChange?.(''); onExploreClear?.() }}
-                >
-                  Clear
-                </button>
-              )}
-            </form>
-            {exploreError && (
-              <p className="filter-explore-error">{exploreError}</p>
-            )}
-          </div>
-        )}
 
         {/* ── Mobile: trigger bar ── */}
         <div className="filter-mobile-bar">
@@ -507,7 +387,7 @@ export function FilterBar({ filters, onChange, visible, onShuffle, permutations,
               <span className="info-icon-wrapper" tabIndex={0} aria-label="info">
                 <span className="info-icon" aria-hidden="true">ⓘ</span>
                 <span className="info-tooltip" role="tooltip">
-                  Showing a sample of all permutations. This sample draws from {uniqueCheckIdCount} unique Check IDs.
+                  Showing a sample of all permutations.{uniqueCheckIdCount > 0 && ` This sample draws from ${uniqueCheckIdCount} unique Check IDs.`}
                 </span>
               </span>
             )}
@@ -594,12 +474,10 @@ export function FilterBar({ filters, onChange, visible, onShuffle, permutations,
                   </div>
                 </div>
               )}
-              {!exploreMode && (
-                <div className="filter-panel-group">
-                  <span className="filter-select-name">Checks</span>
-                  <PanelOptions options={CHECKS_OPTIONS} value={filters.checks} onChange={v => update('checks', v)} counts={attributeCounts?.checks} />
-                </div>
-              )}
+              <div className="filter-panel-group">
+                <span className="filter-select-name">Checks</span>
+                <PanelOptions options={CHECKS_OPTIONS} value={filters.checks} onChange={v => update('checks', v)} counts={attributeCounts?.checks} />
+              </div>
 
               <div className="filter-panel-group">
                 <span className="filter-select-name">Color Band</span>
@@ -665,33 +543,4 @@ export function FilterBar({ filters, onChange, visible, onShuffle, permutations,
       )}
     </>
   )
-}
-
-/** Returns true if the attributes satisfy all active filters (AND logic; '' = pass all). */
-export function matchesFilters(
-  attributes: Attribute[],
-  filters: Filters,
-  tokenIds?: string[],
-): boolean {
-  function check(key: keyof Pick<Filters, 'checks' | 'colorBand' | 'gradient' | 'speed' | 'shift'>, traitType: string): boolean {
-    if (!filters[key]) return true
-    const attr = attributes.find(a => a.trait_type === traitType)
-    if (!attr) return true  // unrevealed composites lack some attributes — pass all filters
-    return filters[key] === attr.value
-  }
-
-  const attrMatch =
-    check('checks', 'Checks') &&
-    check('colorBand', 'Color Band') &&
-    check('gradient', 'Gradient') &&
-    check('speed', 'Speed') &&
-    check('shift', 'Shift')
-
-  if (!attrMatch) return false
-
-  if (filters.selectedIds.length > 0 && tokenIds) {
-    if (!filters.selectedIds.every(id => tokenIds.includes(id))) return false
-  }
-
-  return true
 }

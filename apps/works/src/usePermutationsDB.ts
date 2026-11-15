@@ -1,7 +1,7 @@
 import { useState, useCallback } from 'react'
 import { supabase } from '@checks-wiki/shared'
 import { simulateCompositeJS, generateSVGJS, computeL2, buildL2RenderMap } from './checksArtJS'
-import { mapCheckAttributes, type CheckStruct } from './utils'
+import { mapCheckAttributes, shuffled, type CheckStruct } from './utils'
 import type { PermutationResult } from './useAllPermutations'
 import { readCache, writeCache } from './permutationsCache'
 // CheckStruct stored in Supabase has seed as string (bigint serialization).
@@ -13,19 +13,6 @@ const RANDOM_TOTAL  = 900
 
 export type { CheckStructJSON } from '@checks-wiki/shared/checksArt'
 export { fromJSON } from '@checks-wiki/shared/checksArt'
-
-export function serializeCheckStruct(cs: CheckStruct): CheckStructJSON {
-  return {
-    ...cs,
-    seed: cs.seed.toString(),
-    stored: {
-      ...cs.stored,
-      composites: Array.from(cs.stored.composites),
-      colorBands:  Array.from(cs.stored.colorBands),
-      gradients:   Array.from(cs.stored.gradients),
-    },
-  }
-}
 
 // Basic perm row — no join, just scalar columns
 export interface PermRowBasic {
@@ -118,15 +105,6 @@ export async function attachChecks(basicRows: PermRowBasic[]): Promise<PermRow[]
       keeper_2: { check_struct: map.get(r.keeper_2_id)! },
       burner_2: { check_struct: map.get(r.burner_2_id)! },
     }))
-}
-
-function fisherYates<T>(arr: T[]): T[] {
-  const a = [...arr]
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
-    ;[a[i], a[j]] = [a[j], a[i]]
-  }
-  return a
 }
 
 // Composite structs are computed eagerly (fast), SVGs are lazy getters —
@@ -260,7 +238,7 @@ export function usePermutationsDB() {
       if (error) throw error
 
       const basicRows = (data ?? []) as unknown as PermRowBasic[]
-      const rows      = fisherYates(await attachChecks(basicRows))
+      const rows      = shuffled(await attachChecks(basicRows))
 
       writeCache(rows)
 
@@ -273,7 +251,7 @@ export function usePermutationsDB() {
     } catch (e) {
       const raw = (e as { message?: string })?.message ?? String(e)
       const msg = raw.includes('canceling statement due to statement timeout')
-        ? 'The database is under heavy load and the request timed out. Please refresh and try agains.'
+        ? 'The database is under heavy load and the request timed out. Please refresh and try again.'
         : raw
       setState(prev => ({ ...prev, loading: false, error: msg }))
     }

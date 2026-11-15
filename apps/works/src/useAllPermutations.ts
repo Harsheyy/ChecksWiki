@@ -31,6 +31,13 @@ export interface PermutationResult {
    *  those cannot be filled by either minter and stay read-only. */
   marketMintable?: boolean
   tokenPrices?: Record<string, number | null>
+  /** The recipe's sealed handle (see recipes.ts). Present on every card the
+   *  server sent, and filled in for cards built from ids the browser holds. */
+  handle?: string
+  /** True for a recipe the browser does not hold the tokens of: it has a
+   *  handle, its traits and its art, and no `def.tokenIds`. Opening it is a
+   *  server call. Everything that reads token ids must check this first. */
+  locked?: boolean
 }
 
 export interface AllPermutationsState {

@@ -16,7 +16,7 @@ import type { PermutationResult } from '../useAllPermutations'
 import { generateSVGJS } from '../checksArtJS'
 import { fromJSON } from '../usePermutationsDB'
 
-const TOKEN_STRATEGY_URL = 'https://www.tokenstrategy.com/strategies/0x2090dc81f42f6ddd8deace0d3c3339017417b0dc'
+const TOKEN_STRATEGY_URL = 'https://www.nftstrategy.fun/strategies/0x2090dc81f42f6ddd8deace0d3c3339017417b0dc'
 
 interface TreePanelProps {
   result: PermutationResult
@@ -112,8 +112,7 @@ export function TreePanel({ result, ids, onClose, dbMode, hideBuy, marketBuy, li
   }
 
   function priceLabel(tokenId: string, idx: number) {
-    // Genuine OpenSea/market-feed rows (useAllChecksPermutations,
-    // usePatternCatalog) attach a real per-token snapshot price — prefer it
+    // Genuine OpenSea/market-feed rows (useAllChecksPermutations) attach a real per-token snapshot price — prefer it
     // when present. Curated rows never populate this, so they fall through
     // to the always-live per-token read below.
     const snapshotPrice = result.tokenPrices?.[tokenId]
@@ -312,10 +311,12 @@ export function TreePanel({ result, ids, onClose, dbMode, hideBuy, marketBuy, li
                   : isMarketRecipe
                     ? marketShortfall !== undefined
                       ? `Need ~${trimEth(marketShortfall)} more ETH`
-                      : 'Bought from OpenSea listings — includes a flat 0.005 ETH fee'
+                      : `Bought from OpenSea listings${marketFee !== undefined ? ` — includes a flat ${trimEth(marketFee)} ETH fee` : ''}`
                     : insufficientBalance && ethShortfall
                       ? `Need ${trimEth(ethShortfall)} more ETH`
-                      : 'All minting includes a flat 0.005 ETH fee'}
+                      : mintFee !== undefined
+                        ? `All minting includes a flat ${trimEth(mintFee)} ETH fee`
+                        : 'All minting includes a flat fee'}
               </div>
             </span>
           ) : (

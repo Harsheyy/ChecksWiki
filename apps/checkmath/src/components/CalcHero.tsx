@@ -88,7 +88,7 @@ export function CalcHero({ snapshot, variant, onVariantChange, combination, chec
     if (!path || path.gapUnits === 0) return null
     const owned: BracketPiece[] = path.remainderTokens.map(t => ({ key: 'owned', weight: WEIGHT[t.checksCount], kind: 'owned', tokenId: t.tokenId }))
     return buildBracket([...owned, ...pieces(pathItems, 'buy')])
-  }, [tab, snapshot, combination, path, pathItems])
+  }, [tab, combination, path, pathItems])
 
   const { cheapestSinglePrice: buy } = snapshot
   const build = combination?.totalCost ?? null

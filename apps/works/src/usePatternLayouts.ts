@@ -16,7 +16,7 @@
 // call and a layout's recipes are fetched only when it is opened.
 import { useState, useEffect } from 'react'
 import { supabase } from '@checks-wiki/shared'
-import { attachChecks, rowToPermutationResult, type PermRowBasic } from './usePermutationsDB'
+import { lockedResult } from './recipes'
 import type { PermutationResult } from './useAllPermutations'
 
 // Debounce on the paint grid: toggling a cell re-queries, and a user painting a
@@ -62,35 +62,43 @@ function rowToLayout(r: LayoutRow): PatternLayout {
 // `enabled` mirrors the old hook's deferral: no query runs until the selection
 // is actually searchable.
 export function usePatternLayouts(cells: number[], enabled: boolean) {
-  const [layouts, setLayouts] = useState<PatternLayout[]>([])
-  const [loading, setLoading] = useState(false)
-  const [error, setError]     = useState('')
+  // The last answer, and the mask it answers. Loading and error are read off
+  // the comparison between that mask and the current one rather than stored,
+  // so nothing has to be reset when the selection changes.
+  const [result, setResult] = useState<{ mask: number; layouts: PatternLayout[]; error: string }>(
+    { mask: 0, layouts: [], error: '' },
+  )
 
   // Keyed on the mask, not the array: a re-render handing back an equal-but-new
   // array must not re-fire the query.
   const mask = cellsToMask(cells)
+  const active = !!supabase && enabled && mask !== 0
 
   useEffect(() => {
-    if (!supabase || !enabled || mask === 0) { setLayouts([]); return }
+    if (!supabase || !enabled || mask === 0) return
     let cancelled = false
-    setLoading(true)
-    setError('')
 
     const timer = setTimeout(() => {
       supabase!
         .rpc('search_pattern_layouts', { p_mask: mask, p_limit: 60 })
         .then(({ data, error: rpcError }) => {
           if (cancelled) return
-          if (rpcError) setError(rpcError.message)
-          else setLayouts(((data ?? []) as LayoutRow[]).map(rowToLayout))
-          setLoading(false)
+          // A failed search keeps the layouts already on screen.
+          setResult(prev => rpcError
+            ? { ...prev, mask, error: rpcError.message }
+            : { mask, layouts: ((data ?? []) as LayoutRow[]).map(rowToLayout), error: '' })
         })
     }, SEARCH_DEBOUNCE_MS)
 
     return () => { cancelled = true; clearTimeout(timer) }
   }, [mask, enabled])
 
-  return { layouts, loading, error }
+  const settled = result.mask === mask
+  return {
+    layouts: active ? result.layouts : [],
+    loading: active && !settled,
+    error: active && settled ? result.error : '',
+  }
 }
 
 // ── Paid recipe fetch ───────────────────────────────────────────────────────
@@ -111,17 +119,15 @@ interface EdgeResponse {
   newBalance: number | null
   message: string
   charged?: boolean
-  recipes?: [number, number, number, number][]
+  handles?: string[]
 }
 
 // A 'charged but not served' answer is retried with the SAME idempotency key,
 // which the server replays instead of charging again.
 const SERVE_RETRIES = 2
 
-// Charges for and fetches a layout's recipes, then runs them through the same
-// attachChecks/rowToPermutationResult pipeline every other feed uses — so the
-// result renders through the existing InfiniteGrid/TreePanel flow (mint
-// button, listed-count badge, etc.) with no special-casing.
+// Charges for and fetches a layout's recipes as locked cards, which render
+// through the same InfiniteGrid flow every other paid feed uses.
 export async function loadLayoutRecipes(
   layout: PatternLayout,
   auth: { walletAddress: string; sessionToken: string; idempotencyKey: string },
@@ -131,7 +137,7 @@ export async function loadLayoutRecipes(
   let res: EdgeResponse | null = null
   for (let attempt = 0; attempt <= SERVE_RETRIES; attempt++) {
     const { data, error } = await supabase.functions.invoke<EdgeResponse>('pattern-recipes', {
-      body: { ...auth, walletAddress: auth.walletAddress.toLowerCase(), cellsKey: layout.cellsKey },
+      body: { ...auth, walletAddress: auth.walletAddress.toLowerCase(), cellsKey: layout.cellsKey, v: 2 },
     })
     // Non-2xx arrives as `error` with the JSON body on error.context.
     res = data ?? await readErrorBody(error)
@@ -140,17 +146,17 @@ export async function loadLayoutRecipes(
   if (!res) return { success: false, newBalance: null, message: 'charge_failed', recipes: [] }
   if (!res.success) return { success: false, newBalance: res.newBalance, message: res.message, recipes: [] }
 
-  const rows: PermRowBasic[] = (res.recipes ?? []).map(([k1, b1, k2, b2]) => ({
-    keeper_1_id: k1, burner_1_id: b1, keeper_2_id: k2, burner_2_id: b2,
-    abcd_checks: 20, abcd_color_band: null, abcd_gradient: null, abcd_speed: null, abcd_shift: null,
-    total_cost: null,
-  }))
-  const attached = await attachChecks(rows)
   return {
     success: true,
     newBalance: res.newBalance,
     message: 'ok',
-    recipes: attached.map(row => ({ ...rowToPermutationResult(row), fromTokenWorks: false })),
+    // Sealed handles: the pattern charge buys the list of recipes that make
+    // this layout, and opening one is its own charge (see recipes.ts). Every
+    // layout in the library is a 20-check composite.
+    recipes: (res.handles ?? []).map(handle => lockedResult(
+      { handle, checks: 20, colorBand: null, gradient: null, speed: null, shift: null },
+      { fromTokenWorks: false },
+    )),
   }
 }
 

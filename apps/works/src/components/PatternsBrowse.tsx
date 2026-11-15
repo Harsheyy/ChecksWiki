@@ -9,7 +9,7 @@ import { PatternPaintGrid, MIN_CELLS_FOR_RESULTS } from './PatternPaintGrid'
 import type { PermutationResult } from '../useAllPermutations'
 import type { LikeInfo } from './PermutationCard'
 import { useSiweSession } from '../useSiweSession'
-import { chargeCredits } from '../chargeCredits'
+import { describeUnlockFailure, openRecipe } from '../recipes'
 import { useCreditBalance } from '../useCreditBalance'
 import { usePricing } from '../usePricing'
 import { FundingPrompt } from './FundingPrompt'
@@ -105,7 +105,7 @@ export function PatternsBrowse({ tabs, getLikeInfo, bgSvgs, bgLoading }: Pattern
   // layout's match list costs an additional recipe_view (0.25), on top of
   // the pattern_query charge already paid to reveal that list.
   const recipeOpeningRef = useRef(false)
-  async function chargeForRecipeView(): Promise<boolean> {
+  async function chargeForRecipeView(perm: PermutationResult): Promise<boolean | PermutationResult> {
     if (recipeOpeningRef.current) return false
     recipeOpeningRef.current = true
     try {
@@ -119,18 +119,19 @@ export function PatternsBrowse({ tabs, getLikeInfo, bgSvgs, bgLoading }: Pattern
         setChargeError('Sign the wallet prompt to continue.')
         return false
       }
-      const idempotencyKey = crypto.randomUUID()
-      const charge = await chargeCredits(address, sessionToken, 'recipe_view', idempotencyKey)
-      if (!charge.success) {
-        if (charge.message === 'insufficient_balance') {
+      // Pattern recipes are sealed handles: the server charges and returns the
+      // recipe in one call.
+      const opened = await openRecipe(perm, { walletAddress: address, sessionToken })
+      if (!opened.ok) {
+        if (opened.message === 'insufficient_balance') {
           setFundingPrompt({ actionType: 'recipe_view', priceCredits: prices.recipe_view })
         } else {
-          setChargeError(`Couldn't charge for this recipe view (${charge.message}).`)
+          setChargeError(describeUnlockFailure(opened.message))
         }
         return false
       }
       credits.refresh()
-      return true
+      return opened.result
     } finally {
       recipeOpeningRef.current = false
     }

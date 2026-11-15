@@ -35,6 +35,8 @@ const service = createClient(SUPABASE_URL, Deno.env.get('SUPABASE_SERVICE_ROLE_K
 
 // Public URLs. Inside the function the path arrives as /mcp/…, without the
 // /functions/v1 prefix the outside world uses.
+const CURATED_URL = 'https://checks.wiki/explore/curated'
+
 const PUBLIC_BASE = `${SUPABASE_URL}/functions/v1/mcp`
 const WALLET_RESOURCE = `${PUBLIC_BASE}/wallet`
 const RESOURCE_METADATA_URL = `${WALLET_RESOURCE}/.well-known/oauth-protected-resource`
@@ -105,14 +107,14 @@ async function checkmathCurrent() {
 
   const lines: string[] = []
   if (buy === null || compose === null) {
-    lines.push('Not enough is listed right now to compare buying a Black Check against composing one.')
+    lines.push('Not enough is listed right now to compare buying a single check against composing one.')
   } else {
     const buyWins = buy <= compose
     lines.push(`${buyWins ? 'Buying one outright' : 'Composing one'} is cheaper right now — ` +
       `${eth(Math.abs(compose - buy))} less, a ${(Math.max(buy, compose) / Math.min(buy, compose)).toFixed(2)}× gap.`)
   }
   lines.push('')
-  lines.push(`Buy: cheapest single Black Check ${eth(buy)}` +
+  lines.push(`Buy: cheapest single check ${eth(buy)}` +
     (s.cheapest_single_token_id ? ` (#${s.cheapest_single_token_id}${s.cheapest_single_is_tokenworks ? ', Token Works' : ''})` : ''))
   lines.push(`Compose: cheapest set of listed Checks that merges into one, ${eth(compose)} across ${items.length} tokens:`)
   lines.push(...tierLines(items))
@@ -170,22 +172,28 @@ async function getCheck({ tokenId }: { tokenId: number }) {
 }
 
 async function listCurated(args: { checks?: number; colorBand?: string; gradient?: string; limit: number; offset: number }) {
-  const { data, error } = await supabase.rpc('get_curated_outputs', {
+  // Service role: the function is closed to anon (migration 095), because its
+  // rows carry the recipes. Only traits and like counts leave this handler.
+  const { data, error } = await service.rpc('get_curated_outputs', {
     p_checks: args.checks ?? null, p_color_band: args.colorBand ?? null, p_gradient: args.gradient ?? null,
     p_limit: args.limit, p_offset: args.offset,
   })
   if (error) return failure(`Curated list is unavailable (${error.message}).`)
   const rows = (data ?? []) as Record<string, any>[]
   if (!rows.length) return result('No curated composites match.', { items: [] })
+  // What a curated composite looks like and who liked it, but not the four
+  // tokens that make it: the site charges credits to open a curated recipe, and
+  // a free tool that printed them was a way round that.
   const items = rows.map(r => ({
-    recipe: [r.keeper_1_id, r.burner_1_id, r.keeper_2_id, r.burner_2_id] as number[],
     checks: r.abcd_checks, colorBand: r.abcd_color_band, gradient: r.abcd_gradient,
     speed: r.abcd_speed, shift: r.abcd_shift, likes: Number(r.like_count), curator: r.first_curator,
   }))
-  const lines = [`${items.length} curated composites. Each recipe is (keeper 1 + burner 1) + (keeper 2 + burner 2):`]
+  const lines = [`${items.length} curated composites:`]
   items.forEach((it, i) => lines.push(
-    `${String(args.offset + i + 1).padStart(3)}. (#${it.recipe[0]} + #${it.recipe[1]}) + (#${it.recipe[2]} + #${it.recipe[3]})` +
-    ` · ${it.checks} checks, ${it.colorBand}, ${it.gradient} gradient · ♥ ${it.likes}`))
+    `${String(args.offset + i + 1).padStart(3)}. ${it.checks} checks, ${it.colorBand}, ${it.gradient} gradient` +
+    ` · ♥ ${it.likes}${it.curator ? ` · curated by ${it.curator}` : ''}`))
+  lines.push('')
+  lines.push(`See them, and open a recipe for credits, at ${CURATED_URL}`)
   return result(lines.join('\n'), { items })
 }
 
@@ -245,8 +253,8 @@ function buildServer(paid: { user: any } | null, usage: UsageCtx) {
     register(name, config, withUsage(name, usage, handler) as any)) as typeof server.registerTool
 
   server.registerTool('checkmath_current', {
-    title: 'Black Check: buy or compose?',
-    description: 'Whether it is cheaper right now to buy a Black Check (a single Checks VV token with 1 check) ' +
+    title: 'Single check: buy or compose?',
+    description: 'Whether it is cheaper right now to buy a single check (a Checks VV token with 1 check; 64 of them make a Black Check) ' +
       'outright or to buy the cheapest set of listed Checks VV tokens that merge into one, with the exact tokens. ' +
       'Updates hourly.',
     inputSchema: z.object({}),
@@ -254,8 +262,8 @@ function buildServer(paid: { user: any } | null, usage: UsageCtx) {
   }, checkmathCurrent)
 
   server.registerTool('checkmath_history', {
-    title: 'Black Check price history',
-    description: 'Daily lows for buying vs composing a Black Check, plus sales and composites per day.',
+    title: 'Single check price history',
+    description: 'Daily lows for buying vs composing a single check, plus sales and composites per day.',
     inputSchema: z.object({ days: z.number().int().min(1).max(365).default(30) }),
     annotations: READ_ONLY,
   }, checkmathHistory)
@@ -269,8 +277,8 @@ function buildServer(paid: { user: any } | null, usage: UsageCtx) {
 
   server.registerTool('list_curated', {
     title: 'Community-curated composites',
-    description: 'Composites the Checks Wiki community has hearted. Each is a recipe of four tokens: ' +
-      'keeper 1 + burner 1, then keeper 2 + burner 2. Filter by resulting checks count, colour band ' +
+    description: 'Composites the Checks Wiki community has hearted: what each looks like and how many likes it has. ' +
+      'The four-token recipe behind one is opened on the site, for credits. Filter by resulting checks count, colour band ' +
       '(e.g. "Eighty", "Sixty", "Forty", "Twenty", "Ten", "Five", "One") or gradient (e.g. "None", "Linear", "Linear Z", "Double Angled", "Reflected").',
     inputSchema: z.object({
       checks: z.number().int().optional(),
