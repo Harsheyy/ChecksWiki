@@ -30,6 +30,7 @@
  */
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { createPublicClient, createWalletClient, http } from 'https://esm.sh/viem@2.21.55'
+import { rejectUnlessCron } from '../_shared/cron.ts'
 import { privateKeyToAccount } from 'https://esm.sh/viem@2.21.55/accounts'
 import { mainnet } from 'https://esm.sh/viem@2.21.55/chains'
 import {
@@ -76,7 +77,10 @@ const DEADLINE_HOURS = BigInt(Deno.env.get('SWEEP_DEADLINE_HOURS') ?? '6')
 /** Headroom over the estimate, for a basefee that rises before inclusion. */
 const GAS_SAFETY_BPS = 12_000n // 1.2x
 
-Deno.serve(async () => {
+Deno.serve(async (req: Request) => {
+  const rejected = rejectUnlessCron(req)
+  if (rejected) return rejected
+
   if (!ACCELERATOR) return json({ skipped: 'accelerator_address_unset' }, 503)
   if (!ALCHEMY_API_KEY) return json({ skipped: 'alchemy_key_unset' }, 503)
   if (!BOT_KEY) return json({ skipped: 'sweep_bot_key_unset' }, 503)

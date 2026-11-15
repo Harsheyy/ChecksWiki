@@ -27,6 +27,7 @@
  */
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { createPublicClient, http } from 'https://esm.sh/viem@2.21.55'
+import { rejectUnlessCron } from '../_shared/cron.ts'
 import { mainnet } from 'https://esm.sh/viem@2.21.55/chains'
 import {
   acceleratorAbi as abi,
@@ -80,7 +81,10 @@ interface PriorRow {
   peak_funding_bps: number
 }
 
-Deno.serve(async () => {
+Deno.serve(async (req: Request) => {
+  const rejected = rejectUnlessCron(req)
+  if (rejected) return rejected
+
   if (!ACCELERATOR) return json({ error: 'accelerator_address_unset' }, 503)
   if (!ALCHEMY_API_KEY) return json({ error: 'alchemy_key_unset' }, 503)
 
@@ -131,17 +135,21 @@ Deno.serve(async () => {
     const before = prior.get(Number(id))
     const status = STATUS[p.state]
 
-    // Running max. The peak is usually in the past, and recomputing it from
-    // current values would erase exactly what the column records.
-    const liveBps =
-      goalWei !== null && goalWei > 0n
-        ? Number((p.totalDepositedWei * 10_000n) / goalWei)
-        : 0
-    const peak = Math.max(before?.peak_funding_bps ?? 0, liveBps)
-
     // The run that first sees a pool closed is the one that can still read
     // today's goal. After this, the target it was chasing is unknowable.
     const justClosed = status !== 'Active' && before?.status !== status
+
+    // Running max. The peak is usually in the past, and recomputing it from
+    // current values would erase exactly what the column records. Sampled only
+    // while the pool is live (and once more on the run that sees it close):
+    // measuring a long-closed pool against today's goal would let its peak
+    // keep climbing every time the quote later fell.
+    const sampling = status === 'Active' || justClosed
+    const liveBps =
+      sampling && goalWei !== null && goalWei > 0n
+        ? Number((p.totalDepositedWei * 10_000n) / goalWei)
+        : 0
+    const peak = Math.max(before?.peak_funding_bps ?? 0, liveBps)
 
     const row: Record<string, unknown> = {
       pool_id: Number(id),

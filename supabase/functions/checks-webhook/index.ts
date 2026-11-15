@@ -2,7 +2,7 @@
  * checks-webhook — Supabase Edge Function
  *
  * Receives Alchemy "Address Activity" webhook payloads for the Checks contract.
- * Parses Transfer events, updates the `checks` table, and logs to `sync_log`.
+ * Parses Transfer events, updates the `all_checks` table, and logs to `sync_log`.
  *
  * Deploy: supabase functions deploy checks-webhook
  *
@@ -20,6 +20,11 @@ const ZERO_ADDRESS    = '0x0000000000000000000000000000000000000000'
 
 // ERC-721 Transfer topic: keccak256("Transfer(address,address,uint256)")
 const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef'
+
+// ERC-4906: keccak256("MetadataUpdate(uint256)"). The Checks contract emits it
+// for the surviving token of every composite, sacrifice and infinity, right
+// after the event specific to each (Source/checks.sol).
+const METADATA_UPDATE_TOPIC = '0xf8e1a15aba9398e019f0b49df1a4fde98ee17ae345cb5f6b5e2c27f5033e8ce7'
 
 Deno.serve(async (req: Request) => {
   // ── Verify Alchemy signature ──────────────────────────────────────────────
@@ -49,6 +54,11 @@ async function handlePayload(payload: AlchemyWebhookPayload): Promise<Response> 
 
   const logId = await startLog(supabase)
   const affectedTokenIds = new Set<number>()
+  // Transactions that burned a token. Each is a merge of some kind, and the
+  // token that survived it emitted no Transfer, so it is found below by reading
+  // the transaction's receipt.
+  const burnTxHashes = new Set<string>()
+  const burnedTokenIds = new Set<number>()
 
   try {
     // Collect Transfer events from all activities
@@ -62,7 +72,6 @@ async function handlePayload(payload: AlchemyWebhookPayload): Promise<Response> 
       if (log.address.toLowerCase() !== CHECKS_CONTRACT) continue
       if (!log.topics[0] || log.topics[0].toLowerCase() !== TRANSFER_TOPIC) continue
 
-      const from    = '0x' + log.topics[1].slice(26)
       const to      = '0x' + log.topics[2].slice(26)
       const tokenId = Number(BigInt(log.topics[3]))
 
@@ -90,14 +99,35 @@ async function handlePayload(payload: AlchemyWebhookPayload): Promise<Response> 
           .update({ is_burned: true, owner: ZERO_ADDRESS, is_listed: false, eth_price: null, last_synced_at: new Date().toISOString() })
           .eq('token_id', tokenId)
 
+        burnedTokenIds.add(tokenId)
+        if (log.transactionHash) burnTxHashes.add(log.transactionHash)
         console.log(`Token ${tokenId} burned — marked and permutations cleaned.`)
       } else {
         // Transfer: update owner and re-fetch from chain
         affectedTokenIds.add(tokenId)
+      }
+    }
 
-        // If this was a keeper in a composite, the keeper's check_struct changed — re-fetch it too
-        if (from.toLowerCase() !== ZERO_ADDRESS) {
-          affectedTokenIds.add(tokenId)
+    // A merge changes the survivor's check count and art without transferring
+    // it, so this webhook — which is only ever told about transfers — never
+    // heard about it and the row stayed as it was before the merge. The burn in
+    // the same transaction IS a transfer, so use it as the signal: read that
+    // transaction's receipt and refetch every token the contract says changed.
+    // A receipt lookup is by hash, so Alchemy's 10-block getLogs cap does not
+    // apply.
+    if (burnTxHashes.size > 0) {
+      const rpcUrl = `https://eth-mainnet.g.alchemy.com/v2/${alchemyKey}`
+      for (const txHash of burnTxHashes) {
+        for (const survivor of await metadataUpdatesIn(rpcUrl, txHash)) {
+          if (burnedTokenIds.has(survivor)) continue
+          affectedTokenIds.add(survivor)
+          // Every permutation built on the survivor was rendered from the
+          // check it used to be. The nightly populate rebuilds them.
+          await supabase
+            .from('permutations')
+            .delete()
+            .or(`keeper_1_id.eq.${survivor},burner_1_id.eq.${survivor},keeper_2_id.eq.${survivor},burner_2_id.eq.${survivor}`)
+          console.log(`Token ${survivor} survived a merge in ${txHash} — refetching.`)
         }
       }
     }
@@ -123,6 +153,34 @@ async function handlePayload(payload: AlchemyWebhookPayload): Promise<Response> 
 }
 
 // ─── Chain fetch ─────────────────────────────────────────────────────────────
+
+/**
+ * Token ids the Checks contract flagged with MetadataUpdate in one transaction.
+ *
+ * Empty on any failure. A missed survivor is no worse than before this
+ * existed, and failing the whole delivery would also lose the transfers in it.
+ */
+async function metadataUpdatesIn(rpcUrl: string, txHash: string): Promise<number[]> {
+  try {
+    const res = await fetch(rpcUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_getTransactionReceipt', params: [txHash] }),
+    })
+    const json = await res.json() as { result?: { logs?: { address: string; topics: string[]; data: string }[] } }
+    const ids = new Set<number>()
+    for (const log of json.result?.logs ?? []) {
+      if (log.address.toLowerCase() !== CHECKS_CONTRACT) continue
+      if (log.topics[0]?.toLowerCase() !== METADATA_UPDATE_TOPIC) continue
+      // The token id is not indexed, so it is the event's data word.
+      if (log.data && log.data.length >= 66) ids.add(Number(BigInt(log.data.slice(0, 66))))
+    }
+    return [...ids]
+  } catch (err) {
+    console.error(`Could not read receipt ${txHash}:`, err)
+    return []
+  }
+}
 
 async function refetchTokens(
   tokenIds: number[],

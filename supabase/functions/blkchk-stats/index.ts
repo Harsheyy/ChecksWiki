@@ -24,6 +24,7 @@
  */
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { hasCronSecret } from '../_shared/cron.ts'
 
 const BLKCHK = '0x718477C471B335ee0ca29B9f4b95Edd26d2eDE54'
 const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef'
@@ -62,7 +63,10 @@ Deno.serve(async (req: Request) => {
       .maybeSingle()
 
     const age = cached ? Date.now() - Date.parse(cached.computed_at as string) : Infinity
-    const forced = new URL(req.url).searchParams.get('refresh') === '1'
+    // A forced refresh replays the token's whole transfer history against the
+    // Etherscan quota, so it is for whoever holds the cron secret. Anyone else
+    // asking for one gets the cached answer.
+    const forced = new URL(req.url).searchParams.get('refresh') === '1' && hasCronSecret(req)
 
     if (cached && age < FRESH_FOR_MS && !forced) {
       return json({ ...cached, cached: true })

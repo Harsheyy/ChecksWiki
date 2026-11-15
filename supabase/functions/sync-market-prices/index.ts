@@ -123,7 +123,12 @@ async function fetchAllListings(apiKey: string): Promise<Map<number, number>> {
   let cursor: string | undefined
   let page = 0
 
-  do {
+  // for(;;) with an explicit break, not do-while: the 429 branch's `continue`
+  // must retry the same page. In a do-while it jumps to the `while (cursor)`
+  // check instead, which on page 1 (cursor still undefined) leaves the loop
+  // with an EMPTY map — and the caller then marks every market token unlisted.
+  // Same fix as sync-editions-prices.
+  for (;;) {
     const params = new URLSearchParams({ limit: '100', ...(cursor ? { next: cursor } : {}) })
     const res = await fetch(`${base}?${params}`, {
       headers: { accept: 'application/json', 'x-api-key': apiKey },
@@ -157,7 +162,8 @@ async function fetchAllListings(apiKey: string): Promise<Map<number, number>> {
 
     cursor = json.next
     if (page % 10 === 0) console.log(`Page ${page}, ${priceMap.size} listings so far…`)
-  } while (cursor)
+    if (!cursor) break
+  }
 
   console.log(`Fetched ${page} pages — ${priceMap.size} listed tokens`)
   return priceMap

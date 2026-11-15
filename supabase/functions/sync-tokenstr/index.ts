@@ -3,7 +3,7 @@
  *
  * Hourly full reconciliation of all_checks against on-chain truth:
  *   1. Fetch all Checks currently owned by the TokenStrategy wallet (Alchemy NFT API)
- *   2. Delete DB rows for tokens no longer in the wallet (sold/transferred, webhook missed)
+ *   2. Clear the vault flag and price on tokens no longer in the wallet (sold/transferred, webhook missed)
  *   3. Refresh eth_price for every on-chain token (nftForSale can change without Transfer events)
  *   4. Full upsert for tokens in wallet but missing from DB (webhook missed incoming transfer)
  *   5. Recalculate permutation total_cost for changed prices
@@ -23,6 +23,7 @@ const TOKENSTR_WALLET = '0x2090dc81f42f6ddd8deace0d3c3339017417b0dc'
 const TOKEN_STRATEGY  = '0x2090dc81f42f6ddd8deace0d3c3339017417b0dc'
 
 const PRICE_BATCH     = 20   // parallel nftForSale calls per round (lower = fewer concurrent fetches)
+const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000'
 const NEW_TOKEN_LIMIT = 5    // max new tokens to full-upsert per run (SVG fetch is expensive)
 
 Deno.serve(async (req: Request) => {
@@ -75,16 +76,34 @@ Deno.serve(async (req: Request) => {
     const toRefresh = onChainIds.filter(id => dbSet.has(id) && dbPriceById.get(id) == null)
     console.log(`Diff — delete: ${toDelete.length}, add: ${toAdd.length}, price-refresh: ${toRefresh.length}`)
 
-    // ── 4. Remove tokens no longer in wallet ─────────────────────────────────
+    // ── 4. Unmark tokens no longer in wallet ─────────────────────────────────
+    // The token was sold, not destroyed, so its row stays and only stops being
+    // a vault token. This table holds every check now; deleting the row took
+    // the token out of search and out of curated outputs built on it.
     for (const tokenId of toDelete) {
-      console.log(`Deleting token ${tokenId} (no longer in wallet)`)
-      // permutations has FK constraints on all_checks — clean up first. One
-      // table since the merge (064); both feeds previously took this same
-      // all-positions delete, so no source scoping is needed.
+      console.log(`Unmarking token ${tokenId} (no longer in wallet)`)
+      // Its permutations were priced and counted as a vault token, so they are
+      // stale in either feed. The nightly populate rebuilds them.
       await supabase.from('permutations').delete().or(
         `keeper_1_id.eq.${tokenId},burner_1_id.eq.${tokenId},keeper_2_id.eq.${tokenId},burner_2_id.eq.${tokenId}`
       )
-      await supabase.from('all_checks').delete().eq('token_id', tokenId)
+
+      // Who has it now, if the chain will say. A revert means it was burned; a
+      // failed call leaves the owner as it was for checks-webhook to correct.
+      const ownerResult = await ethCall(rpcUrl, CHECKS_CONTRACT, ownerOfCalldata(tokenId))
+      const ownership =
+        ownerResult === 'failed' ? {}
+        : ownerResult === null ? { owner: ZERO_ADDRESS, is_burned: true }
+        : { owner: '0x' + ownerResult.slice(26), is_burned: /^0x0{64}$/.test(ownerResult) }
+
+      await supabase.from('all_checks').update({
+        is_tokenstr: false,
+        eth_price: null,
+        is_listed: false,
+        price_source: null,
+        last_synced_at: new Date().toISOString(),
+        ...ownership,
+      }).eq('token_id', tokenId)
     }
 
     // ── 5. Refresh eth_price for still-unpriced on-chain tokens ──────────────
