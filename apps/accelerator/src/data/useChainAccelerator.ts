@@ -4,15 +4,15 @@ import { ACCELERATOR_ADDRESS, POOL_STATES, acceleratorAbi, targetChain, isChainM
 import { describeChainError } from './chainErrors'
 import { usePoolIndex, type IndexedPool } from './usePoolIndex'
 import { useEnsNames } from './useEnsNames'
-import { SINGLE_CHECK_UNITS } from './constants'
+import { BLKCHK_ADDRESS, SINGLE_CHECK_UNITS } from './constants'
 import type { Holder, Pool, PoolState } from './types'
 
 /**
  * The same pool shape, read from the contract instead of the mock store.
  *
- * Only the money-handling paths are wired: deposits, claims and expiry. The
- * sweep needs Seaport calldata built off-chain for every listing in the plan,
- * which is a larger piece of work and a larger set of failure modes.
+ * Deposits, claims and expiry are wired here. The sweep lives in useSweep,
+ * because it needs Seaport calldata built off-chain for every listing in the
+ * plan.
  *
  * Fields the contract does not have stay null or zero rather than being
  * invented. `goalAtCloseWei` and `peakFundingBps` are indexer state (spec 3),
@@ -49,6 +49,7 @@ function toPool(
     holders,
     executedPlan: null,
     ethSpentWei: raw.ethSpentWei,
+    executorRefundWei: raw.executorRefundWei,
     blkchkMinted: raw.blkchkMinted,
     feeUnits: raw.feeUnits,
     acquiredTokenIds: acquired,
@@ -65,12 +66,22 @@ function toPool(
   }
 }
 
+const totalSupplyAbi = [
+  { type: 'function', name: 'totalSupply', stateMutability: 'view', inputs: [], outputs: [{ type: 'uint256' }] },
+] as const
+
 export interface ChainAccelerator {
   pools: Pool[]
   currentPool: Pool | null
   account: string | null
   isConnected: boolean
   minDepositWei: bigint | null
+  /**
+   * $BLKCHK minted so far, read from the token. Null until the first read
+   * lands: the mock's seed is a number from August and must never stand in
+   * for it, because "pools remaining" is derived from this.
+   */
+  totalSupplyWei: bigint | null
   claimedBy: (poolId: number, address: string) => boolean
   connect: () => Promise<void>
   disconnect: () => Promise<void>
@@ -115,7 +126,7 @@ export function useChainAccelerator(): ChainAccelerator {
   /**
    * The mock renders this hook too, against no address at all. Polling there
    * would be a request every twelve seconds, forever, for a contract that does
-   * not exist — and the deployed site runs the mock.
+   * not exist.
    */
   const onChain = isChainMode() && ACCELERATOR_ADDRESS.length > 0
   const live = { enabled: onChain, refetchInterval: CHAIN_POLL_MS } as const
@@ -133,6 +144,14 @@ export function useChainAccelerator(): ChainAccelerator {
     ...base,
     functionName: 'minDepositWei',
     query: { enabled: onChain },
+  })
+  // Supply moves only when someone deposits checks into Black Check, which is
+  // rare, so a minute is plenty.
+  const { data: totalSupply } = useReadContract({
+    address: BLKCHK_ADDRESS,
+    abi: totalSupplyAbi,
+    functionName: 'totalSupply',
+    query: { enabled: onChain, refetchInterval: 60_000 },
   })
 
   // Every pool from 0 to the current one. There is one live pool at a time and
@@ -163,8 +182,8 @@ export function useChainAccelerator(): ChainAccelerator {
     (r.result as readonly string[] | undefined) ?? [],
   )
 
-  // Deposits and claim flags, one read per (pool, holder). Bounded by the 1%
-  // minimum, which keeps a pool near a hundred positions.
+  // Deposits and claim flags, one read per (pool, holder). Bounded by the
+  // fixed first-deposit minimum, which keeps the holder list short.
   const { data: stakeReads } = useReadContracts({
     contracts: ids.flatMap((id, i) =>
       (((holderReads ?? [])[i]?.result as readonly string[] | undefined) ?? []).flatMap(who => [
@@ -246,6 +265,7 @@ export function useChainAccelerator(): ChainAccelerator {
     account: address?.toLowerCase() ?? null,
     isConnected,
     minDepositWei: (minDeposit as bigint | undefined) ?? null,
+    totalSupplyWei: (totalSupply as bigint | undefined) ?? null,
     claimedBy: (poolId, who) => claimedMap.get(`${poolId}:${who.toLowerCase()}`) ?? false,
     connect,
     disconnect: async () => { await disconnectAsync() },

@@ -125,6 +125,13 @@ describe('fee', () => {
     const p = pool({ holders: [holder('0xa', 3n * ETH)], state: 'Refunding' })
     expect(claimableEthWei(p, 3n * ETH)).toBe(3n * ETH)
   })
+
+  it("takes the executor's gas refund out of the surplus, as claim() does", () => {
+    // Contract: surplus = totalDepositedWei - ethSpentWei - executorRefundWei.
+    const p = { ...distributed([holder('0xa', 5n * ETH)], 4n * ETH), executorRefundWei: ETH / 4n }
+    expect(surplusWei(p)).toBe(ETH - ETH / 4n)
+    expect(claimableEthWei(p, 5n * ETH)).toBe(ETH - ETH / 4n)
+  })
 })
 
 describe('pro-rata sums', () => {

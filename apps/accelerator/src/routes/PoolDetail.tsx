@@ -106,6 +106,12 @@ export function PoolDetail() {
               ) : (
                 <>
                   <div className="row"><dt>Spent</dt><dd>{formatEth(pool.ethSpentWei)} ETH</dd></div>
+                  {(pool.executorRefundWei ?? 0n) > 0n && (
+                    <div className="row">
+                      <dt>Gas repaid to the sweeper</dt>
+                      <dd>{formatEth(pool.executorRefundWei ?? 0n, 4)} ETH</dd>
+                    </div>
+                  )}
                   <div className="row">
                     <dt>Refunded to holders</dt>
                     <dd>{formatEth(surplusWei(pool))} ETH</dd>

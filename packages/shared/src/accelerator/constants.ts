@@ -1,6 +1,9 @@
 /** $BLKCHK minted by depositing one single check: 1/64 of MAX_SUPPLY. */
 export const SINGLE_CHECK_UNITS = 15_625_000_000_000_000n
 
+/** The Black Check contract, whose ERC-20 side is $BLKCHK. */
+export const BLKCHK_ADDRESS = '0x718477C471B335ee0ca29B9f4b95Edd26d2eDE54'
+
 /** BlackCheck.MAX_SUPPLY — hard, and already partly consumed. */
 export const BLKCHK_MAX_SUPPLY = 1_000_000_000_000_000_000n
 
