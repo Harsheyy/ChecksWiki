@@ -1,8 +1,9 @@
 .mcp-page { width: 100%; max-width: 1040px; display: grid; gap: clamp(3rem, 8vw, 5.5rem); }
 
 .mcp-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2.5rem 3rem; align-items: start; }
-.mcp-hero > :not(.mcp-hero-replay) { grid-column: 1; }
-.mcp-hero-replay { grid-column: 2; grid-row: 1 / span 4; }
+.mcp-hero > :not(.mcp-install) { grid-column: 1; }
+/* The install box sits beside the headline, centred on it. */
+.mcp-install { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
 .mcp-kicker { margin: 0; font-size: 0.7rem; letter-spacing: 0.14em; color: var(--accent); }
 .mcp-title {
   margin: 0;
@@ -88,6 +89,6 @@
 
 @media (max-width: 860px) {
   .mcp-hero { grid-template-columns: 1fr; }
-  .mcp-hero-replay { grid-column: 1; grid-row: auto; }
+  .mcp-install { grid-column: 1; grid-row: auto; }
   .tool-grid, .mcp-tiers { grid-template-columns: 1fr; }
 }
