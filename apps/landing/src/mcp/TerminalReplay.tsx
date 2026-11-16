@@ -26,6 +26,16 @@ function Grid({ rows, shape, ground }: { rows: string[]; shape: string; ground: 
   )
 }
 
+function Swatches({ rows }: { rows: string[][] }) {
+  const cols = Math.max(...rows.map(r => r.length))
+  return (
+    <span className="term-grid" role="img" aria-label={`Composite colours: ${rows.map(r => r.join(' ')).join(' / ')}`}
+      style={{ gridTemplateColumns: `repeat(${cols}, 14px)` }}>
+      {rows.flatMap((r, y) => r.map((c, x) => <span key={`${y}-${x}`} className="term-cell" style={{ background: c }} />))}
+    </span>
+  )
+}
+
 const TYPE_MS = 32
 const LINE_MS = 45
 const CALL_MS = 650
@@ -101,7 +111,9 @@ export function TerminalReplay({ prompt, tool, args, output, compact = false, la
         {shownLines > 0 && (
           <div className="term-out">
             {lines.slice(0, shownLines).map((l, i) =>
-              l.kind === 'grid' ? <Grid key={i} {...l} /> : <span key={i} className="term-line">{l.text || '\u00a0'}</span>,
+              l.kind === 'grid' ? <Grid key={i} {...l} />
+                : l.kind === 'swatches' ? <Swatches key={i} rows={l.rows} />
+                : <span key={i} className="term-line">{l.text || '\u00a0'}</span>,
             )}
           </div>
         )}

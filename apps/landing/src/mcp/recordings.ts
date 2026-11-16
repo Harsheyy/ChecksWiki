@@ -1,7 +1,8 @@
 /**
  * One replay per tool for the /mcp docs page.
  *
- * Free tools: the text the live server returned on 2026-11-14 (tools return
+ * Free tools: the text the live server returned on 2026-11-14 (list_curated and
+ * find_pattern on 2026-11-15) (tools return
  * plain text, not JSON), trimmed to fit a terminal where marked "…". Paid tools: written to the
  * server's exact output format (supabase/functions/mcp/paid.ts) rather than
  * recorded, because recording them spends credits — they are labelled as
@@ -74,14 +75,41 @@ Listed on OpenSea for 6.880 ETH.`,
     tool: 'list_curated',
     title: 'Community picks',
     tier: 'free',
-    description: 'Composites the community has hearted: what each looks like, its likes and who found it. Opening the recipe behind one costs credits on the site. Filter by checks count, colour band or gradient.',
+    description: 'Composites the community has hearted: the colour of every check, its traits, its likes and who found it. Free to browse; the four-token recipe behind one is opened on the site for credits.',
     inputs: ['checks', 'colorBand — "Eighty" … "One"', 'gradient — "None", "Linear", …', 'limit, offset'],
     prompt: 'Show me the most-liked curated composites.',
     args: { limit: 3 },
-    output: `3 curated composites:
-  1. 20 checks, One, None gradient · ♥ 3 · curated by 0x6ab9…d3e4
-  2. 20 checks, Five, Reflected gradient · ♥ 2 · curated by 0x1002…3063
-  3. 20 checks, Ten, None gradient · ♥ 2 · curated by 0x1002…3063
+    output: `3 curated composites. Each grid is the composite's checks in order, one colour per check.
+
+1. 20 checks, One, None gradient · ♥ 3 · curated by 0x6ab9…d3e4
+\`\`\`
+F2A43A F2399D F2399D F2A43A
+F2399D F2399D F2399D F2399D
+F2399D F2399D F2A43A F2A43A
+F2399D F2399D F2399D F2399D
+F2A43A F2399D F2399D F2A43A
+\`\`\`
+Colours: pink ×14, orange ×6
+
+2. 20 checks, Five, Reflected gradient · ♥ 2 · curated by 0x1002…3063
+\`\`\`
+371471 3B088C 6C31D7 9741DA
+371471 3B088C 6C31D7 9741DA
+371471 3B088C 6C31D7 9741DA
+371471 3B088C 6C31D7 9741DA
+371471 3B088C 6C31D7 9741DA
+\`\`\`
+Colours: purple ×20
+
+3. 20 checks, Ten, None gradient · ♥ 2 · curated by 0x1002…3063
+\`\`\`
+6AD1DE 6AD1DE 371471 6AD1DE
+6AD1DE 6AD1DE 371471 6AD1DE
+6AD1DE 371471 371471 6AD1DE
+371471 371471 6C31D7 6AD1DE
+6C31D7 6C31D7 6C31D7 6AD1DE
+\`\`\`
+Colours: teal ×10, purple ×10
 
 See them, and open a recipe for credits, at https://checks.wiki/explore/curated`,
   },

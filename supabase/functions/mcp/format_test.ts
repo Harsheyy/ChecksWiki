@@ -1,5 +1,5 @@
 import { assertEquals } from 'jsr:@std/assert@1'
-import { cellsToMask, decodeHuePairs, gridArt, orderPairs } from './format.ts'
+import { cellsToMask, colourGridArt, decodeHuePairs, familyMix, gridArt, orderPairs } from './format.ts'
 import { huePairBit, huePairsToPg } from '../_shared/patternHues.mts'
 
 Deno.test('gridArt is 4 wide, row-major from the top-left', () => {
@@ -23,4 +23,16 @@ Deno.test('hue pairs round-trip through Postgres signed bigint text, incl. bit 6
 Deno.test('orderPairs puts requested combinations first', () => {
   const pairs = decodeHuePairs(huePairsToPg(huePairBit('D41515', '2480BD') | huePairBit('2480BD', 'F9DA4D')))
   assertEquals(orderPairs(pairs, ['blue']).map(p => p.majority), ['blue', 'red'])
+})
+
+Deno.test('colourGridArt lays checks out in the rows the art draws', () => {
+  const h = (n: number) => Array.from({ length: n }, (_, i) => `00000${i}`.slice(-6))
+  assertEquals(colourGridArt(h(20)).split('\n').map(r => r.split(' ').length), [4, 4, 4, 4, 4])
+  assertEquals(colourGridArt(h(10)).split('\n').length, 5)
+  assertEquals(colourGridArt(h(5)).split('\n').length, 5)
+  assertEquals(colourGridArt(['000000']), '000000')
+})
+
+Deno.test('familyMix counts families, most first', () => {
+  assertEquals(familyMix(['E84AA9', '2480BD', 'F2399D'], hex => hex === '2480BD' ? 'blue' : 'pink'), 'pink ×2, blue ×1')
 })

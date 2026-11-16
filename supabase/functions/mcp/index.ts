@@ -21,11 +21,14 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { createMcpHandler, McpServer } from 'npm:@modelcontextprotocol/server@2.4.0'
 import { z } from 'npm:zod@^4.2.0'
-import { HUE_FAMILIES, type HueFamily } from '../_shared/patternHues.mts'
+import { HUE_FAMILIES, hueFamilyOf, type HueFamily } from '../_shared/patternHues.mts'
+import {
+  buildL2RenderMap, computeL2, fromJSON, resolveCheckColors, simulateCompositeJS, type CheckStructJSON,
+} from '../_shared/checksArt.ts'
 import { registerPaidTools } from './paid.ts'
 import { clientFromUserAgent, withUsage, type UsageCtx } from './usage.ts'
 import {
-  GRID_CELLS, TOKEN_WORKS_URL, cellsToMask, checkTraitsLine, textResult, decodeHuePairs, eth, gridArt, orderPairs, pairLabel,
+  GRID_CELLS, TOKEN_WORKS_URL, cellsToMask, checkTraitsLine, colourGridArt, familyMix, textResult, decodeHuePairs, eth, gridArt, orderPairs, pairLabel,
 } from './format.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
@@ -171,6 +174,25 @@ async function getCheck({ tokenId }: { tokenId: number }) {
   })
 }
 
+/**
+ * The hex colour of each check in a curated composite, in drawing order. The
+ * same four steps the recipes function runs (compose there); null if a row's
+ * structs are missing, so one bad row costs its grid rather than the list.
+ */
+// deno-lint-ignore no-explicit-any
+function compositeColours(r: Record<string, any>): string[] | null {
+  try {
+    const k1 = fromJSON(r.k1_struct as CheckStructJSON), b1 = fromJSON(r.b1_struct as CheckStructJSON)
+    const k2 = fromJSON(r.k2_struct as CheckStructJSON), b2 = fromJSON(r.b2_struct as CheckStructJSON)
+    const l1a = simulateCompositeJS(k1, b1, Number(r.burner_1_id))
+    const l1b = simulateCompositeJS(k2, b2, Number(r.burner_2_id))
+    const abcd = computeL2(l1a, l1b)
+    return resolveCheckColors(abcd, buildL2RenderMap(l1a, l1b, b1, b2)).checkColors.map(c => c === '000' ? '000000' : c)
+  } catch {
+    return null
+  }
+}
+
 async function listCurated(args: { checks?: number; colorBand?: string; gradient?: string; limit: number; offset: number }) {
   // Service role: the function is closed to anon (migration 095), because its
   // rows carry the recipes. Only traits and like counts leave this handler.
@@ -183,15 +205,27 @@ async function listCurated(args: { checks?: number; colorBand?: string; gradient
   if (!rows.length) return result('No curated composites match.', { items: [] })
   // What a curated composite looks like and who liked it, but not the four
   // tokens that make it: the site charges credits to open a curated recipe, and
-  // a free tool that printed them was a way round that.
-  const items = rows.map(r => ({
-    checks: r.abcd_checks, colorBand: r.abcd_color_band, gradient: r.abcd_gradient,
-    speed: r.abcd_speed, shift: r.abcd_shift, likes: Number(r.like_count), curator: r.first_curator,
-  }))
-  const lines = [`${items.length} curated composites:`]
-  items.forEach((it, i) => lines.push(
-    `${String(args.offset + i + 1).padStart(3)}. ${it.checks} checks, ${it.colorBand}, ${it.gradient} gradient` +
-    ` · ♥ ${it.likes}${it.curator ? ` · curated by ${it.curator}` : ''}`))
+  // a free tool that printed them was a way round that. Its colours are
+  // worked out here from the recipe, the way the recipes function draws the
+  // site's art, and only the colours leave.
+  const items = rows.map(r => {
+    const colours = compositeColours(r)
+    return {
+      checks: r.abcd_checks, colorBand: r.abcd_color_band, gradient: r.abcd_gradient,
+      speed: r.abcd_speed, shift: r.abcd_shift, likes: Number(r.like_count), curator: r.first_curator,
+      colours,
+    }
+  })
+  const lines = [`${items.length} curated composites. Each grid is the composite's checks in order, one colour per check.`]
+  items.forEach((it, i) => {
+    lines.push('')
+    lines.push(`${args.offset + i + 1}. ${it.checks} checks, ${it.colorBand}, ${it.gradient} gradient` +
+      ` · ♥ ${it.likes}${it.curator ? ` · curated by ${it.curator}` : ''}`)
+    if (it.colours) {
+      lines.push('```', colourGridArt(it.colours), '```')
+      lines.push(`Colours: ${familyMix(it.colours, hueFamilyOf)}`)
+    }
+  })
   lines.push('')
   lines.push(`See them, and open a recipe for credits, at ${CURATED_URL}`)
   return result(lines.join('\n'), { items })
@@ -277,7 +311,8 @@ function buildServer(paid: { user: any } | null, usage: UsageCtx) {
 
   server.registerTool('list_curated', {
     title: 'Community-curated composites',
-    description: 'Composites the Checks Wiki community has hearted: what each looks like and how many likes it has. ' +
+    description: 'Composites the Checks Wiki community has hearted: what each looks like (its traits, and the colour of every check ' +
+      'as a grid of hex codes in drawing order) and how many likes it has. ' +
       'The four-token recipe behind one is opened on the site, for credits. Filter by resulting checks count, colour band ' +
       '(e.g. "Eighty", "Sixty", "Forty", "Twenty", "Ten", "Five", "One") or gradient (e.g. "None", "Linear", "Linear Z", "Double Angled", "Reflected").',
     inputSchema: z.object({
