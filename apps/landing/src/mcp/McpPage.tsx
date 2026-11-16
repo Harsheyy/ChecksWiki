@@ -24,7 +24,7 @@ const FAQ = [
   },
   {
     q: 'What do credits cost, and where do I get them?',
-    a: 'Credits are bought in Explore with ETH. A trait search or a pattern lookup is 0.5 credits, a full recipe 0.25. Repeating the same paid call on the same day is free.',
+    a: 'Credits are bought in Explore with ETH. A trait search or a pattern lookup is 0.5 credits, a full recipe 0.25. A search includes 3 free re-rolls that day; further pages of a pattern and a recipe you already opened are free until midnight UTC.',
   },
   {
     q: 'Which assistants work?',
