@@ -148,13 +148,13 @@ Listed on OpenSea for 6.880 ETH.`,
     title: 'Search composites by trait',
     tier: 'paid',
     price: '0.5 credits',
-    description: 'Every Token Works and fully listed OpenSea composite whose traits match, as a random sample with the total and the cost of each. Repeating a search the same day is free.',
+    description: 'Every Token Works and fully listed OpenSea composite whose traits match, as a random sample with the total and the cost of each. Each search includes 3 free re-rolls that day for a new sample.',
     inputs: ['checks, colorBand, gradient, speed, shift', 'priceMin, priceMax (ETH)', 'limit'],
     prompt: 'Find buyable 20-check composites with a Reflected gradient under 1 ETH.',
     args: { checks: [20], gradient: ['Reflected'], priceMax: 1 },
     example: true,
     output: `142 composites match · showing a random 3.
-Charged 0.5 credits · 41.5 left. The same search again today is free and returns a new sample.
+Charged 0.5 credits · 41.5 left. 3 free re-rolls of this search left today, each a new sample.
 
   1. #3120 + #8576, #7267 + #3749 → 20 checks, Forty, Reflected gradient, 1x, UV · 0.710 ETH via Token Works
   2. #5533 + #3351, #4729 + #2877 → 20 checks, Five, Reflected gradient, 2x, UV · 0.880 ETH via OpenSea

@@ -14,9 +14,10 @@
 // shards and permutation views are closed to anon).
 //
 // Idempotency keys are per (what was bought, UTC day). Paging through a
-// layout's recipes, or asking the same search again for a fresh sample, is
-// free until midnight UTC — the MCP equivalent of the site's free paging
-// within an opened layout and free re-roll of a search.
+// layout's recipes is free until midnight UTC, like the site's free paging
+// within an opened layout. A search buys its first sample plus FREE_REROLLS
+// more of the same filters that day (mcp_search_rolls, 096); the next ask
+// charges again, so one charge cannot be re-rolled into the whole result set.
 
 import type { McpServer } from 'npm:@modelcontextprotocol/server@2.4.0'
 import { z } from 'npm:zod@^4.2.0'
@@ -39,6 +40,18 @@ const failure = (text: string) => ({ content: [{ type: 'text', text } as Content
 
 const PAID = { readOnlyHint: true, openWorldHint: false, idempotentHint: true } as const
 const utcDay = () => new Date().toISOString().slice(0, 10)
+/** Free re-rolls of one search per charge. */
+export const FREE_REROLLS = 3
+
+/**
+ * Which charge a search's next sample falls under, given how many samples of
+ * it were served today: samples 1–4 share the first charge, 5–8 the second…
+ * Bucket 0 keeps the original key, so charges made before the cap still count.
+ */
+export function rerollBucket(served: number): { bucket: number; freeLeftAfter: number } {
+  const per = FREE_REROLLS + 1
+  return { bucket: Math.floor(served / per), freeLeftAfter: FREE_REROLLS - (served % per) }
+}
 
 type ActionType = 'pattern_query' | 'search_query' | 'recipe_view'
 
@@ -162,7 +175,14 @@ async function searchComposites(ctx: Ctx, args: {
   if (!f.checks.length && !f.colorBand.length && !f.gradient.length && !f.speed.length && !f.shift.length &&
       f.priceMin === null && f.priceMax === null) return failure('Give at least one trait or price filter.')
 
-  const charged = await charge(ctx, 'search_query', `mcp:search:${await filtersHash(f)}:${utcDay()}`)
+  const searchKey = `mcp:search:${await filtersHash(f)}`
+  const { data: served, error: rollErr } = await ctx.user.rpc('mcp_search_roll', { p_search_key: searchKey, p_bump: false })
+  if (rollErr) {
+    console.error('mcp_search_roll', rollErr)
+    return failure('Search is unavailable right now. Nothing was charged; try again shortly.')
+  }
+  const { bucket, freeLeftAfter } = rerollBucket(Number(served ?? 0))
+  const charged = await charge(ctx, 'search_query', `${searchKey}:${utcDay()}${bucket ? `:${bucket}` : ''}`)
   if (!charged.ok) return charged.reply
 
   let found
@@ -170,6 +190,11 @@ async function searchComposites(ctx: Ctx, args: {
     console.error(e)
     return failure('Search is unavailable right now. You were charged once; the same search again today is free.')
   }
+  // Counted only once a sample is actually served.
+  await ctx.user.rpc('mcp_search_roll', { p_search_key: searchKey, p_bump: true })
+  const rerollNote = freeLeftAfter > 0
+    ? `${freeLeftAfter} free re-roll${freeLeftAfter === 1 ? '' : 's'} of this search left today, each a new sample.`
+    : `That was the last free re-roll; asking this search again today costs ${await price(ctx, 'search_query') ?? 'the search price in'} credits.`
   const rows = found.rows.map(r => ({
     recipe: [r.keeper_1_id, r.burner_1_id, r.keeper_2_id, r.burner_2_id],
     checks: r.abcd_checks, colorBand: r.abcd_color_band, gradient: r.abcd_gradient,
@@ -178,7 +203,7 @@ async function searchComposites(ctx: Ctx, args: {
   }))
   const text = [
     `${found.total} composites match · showing a random ${rows.length}.`,
-    (charged.replayed ? 'Already paid for this search today' : `Charged ${charged.credits} credits`) + ` · ${charged.balance} left. The same search again today is free and returns a new sample.`,
+    (charged.replayed ? 'Free re-roll' : `Charged ${charged.credits} credits`) + ` · ${charged.balance} left. ${rerollNote}`,
     '',
     ...rows.map((r, i) => `${String(i + 1).padStart(3)}. ${recipeText(r.recipe)} → ${r.checks} checks, ${r.colorBand}, ` +
       `${r.gradient} gradient, ${r.speed}, ${r.shift} · ${eth(r.totalCost)} via ${r.source}`),
@@ -270,7 +295,8 @@ export function registerPaidTools(server: McpServer, ctx: Ctx) {
       'with the total count and what each costs. OR within a trait, AND across traits. Values as on Checks: checks ' +
       '(20, 5 or 4), colorBand ("Eighty", "Sixty", "Forty", "Twenty", "Ten", "Five", "One"), gradient ' +
       '("None", "Linear", "Double Linear", "Reflected", "Double Angled", "Angled", "Linear Z"), speed ("2x", "1x", "0.5x"), ' +
-      'shift ("IR", "UV"). Costs 0.5 credits per distinct search per day; repeating it that day is free and gives a new sample.',
+      'shift ("IR", "UV"). Costs 0.5 credits per distinct search per day, which includes 3 free re-rolls (the same search again, a new sample); ' +
+      'after those, asking it again charges again. Tell the person the price before the first call.',
     inputSchema: z.object({
       checks: z.array(z.number().int().min(1).max(80)).max(8).optional(),
       colorBand: traitList, gradient: traitList, speed: traitList, shift: traitList,

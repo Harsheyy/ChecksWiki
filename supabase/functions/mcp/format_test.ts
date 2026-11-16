@@ -36,3 +36,9 @@ Deno.test('colourGridArt lays checks out in the rows the art draws', () => {
 Deno.test('familyMix counts families, most first', () => {
   assertEquals(familyMix(['E84AA9', '2480BD', 'F2399D'], hex => hex === '2480BD' ? 'blue' : 'pink'), 'pink ×2, blue ×1')
 })
+
+Deno.test('search re-rolls: first sample + 3 free, then the next charge', async () => {
+  const { rerollBucket } = await import('./paid.ts')
+  const seen = [0, 1, 2, 3, 4, 5, 7, 8].map(n => [n, rerollBucket(n).bucket, rerollBucket(n).freeLeftAfter])
+  assertEquals(seen, [[0, 0, 3], [1, 0, 2], [2, 0, 1], [3, 0, 0], [4, 1, 3], [5, 1, 2], [7, 1, 0], [8, 2, 3]])
+})
