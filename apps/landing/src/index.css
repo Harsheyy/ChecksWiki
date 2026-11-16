@@ -712,7 +712,6 @@
   .pool-dot, .ws { animation: none; }
 }
 
-.pool-demo { font-family: var(--mono, ui-monospace, monospace); font-size: 0.58rem; letter-spacing: 0.1em; padding: 0.1rem 0.35rem; border: 1px solid var(--border-interactive); border-radius: 3px; color: var(--text-dim); }
 
 /* MCP row: one copyable install line instead of a replay. */
 .row-install { display: flex; align-items: center; gap: 0.5rem; max-width: 560px; padding: 0.45rem 0.45rem 0.45rem 0.75rem; border: 1px solid var(--border); border-radius: 6px; background: #070707; }

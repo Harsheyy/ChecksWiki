@@ -1,5 +1,6 @@
 // apps/works/src/components/SearchInputTabs.tsx
 import { isValidAddress } from '../utils'
+import { parseIds } from '../searchIds'
 
 export type SearchInputMode = 'ids' | 'wallet' | 'patterns'
 
@@ -15,11 +16,7 @@ interface SearchInputTabsProps {
   loading?: boolean
 }
 
-const ID_RE = /^\d+$/
 
-function parseIds(raw: string): string[] {
-  return [...new Set(raw.split(',').map(s => s.trim()).filter(s => ID_RE.test(s)))]
-}
 
 export function SearchInputTabs({
   mode, onModeChange,
@@ -118,5 +115,3 @@ export function SearchInputTabs({
     </div>
   )
 }
-
-export { parseIds }

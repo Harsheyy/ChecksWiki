@@ -277,17 +277,53 @@ export function colorIndexes(
  */
 export const CHECKS_PATH = 'M21.36 9.886A3.933 3.933 0 0 0 18 8c-1.423 0-2.67.755-3.36 1.887a3.935 3.935 0 0 0-4.753 4.753A3.933 3.933 0 0 0 8 18c0 1.423.755 2.669 1.886 3.36a3.935 3.935 0 0 0 4.753 4.753 3.933 3.933 0 0 0 4.863 1.59 3.953 3.953 0 0 0 1.858-1.589 3.935 3.935 0 0 0 4.753-4.754A3.933 3.933 0 0 0 28 18a3.933 3.933 0 0 0-1.887-3.36 3.934 3.934 0 0 0-1.042-3.711 3.934 3.934 0 0 0-3.71-1.043Zm-3.958 11.713 4.562-6.844c.566-.846-.751-1.724-1.316-.878l-4.026 6.043-1.371-1.368c-.717-.722-1.836.396-1.116 1.116l2.17 2.15a.788.788 0 0 0 1.097-.22Z'
 
+/**
+ * Everything needed to draw a check, and nothing that says which tokens it was
+ * made from.
+ *
+ * A composite's art is computed from its four input tokens, so anything that
+ * can compute it holds the recipe. This is the result of that computation on
+ * its own: the server works it out for recipes a visitor has not paid to open
+ * and sends only this, and the browser draws it with svgFromArt().
+ */
+export interface CheckArt {
+  divisorIndex: number
+  isRevealed: boolean
+  direction: number
+  speed: number
+  /** Palette index of each check drawn; see resolveCheckColors for the two special cases. */
+  colorIdxs: number[]
+}
+
+export function checkArt(check: CheckStruct, virtualMap: Map<number, CheckStruct>): CheckArt {
+  return {
+    divisorIndex: check.stored.divisorIndex,
+    isRevealed: check.isRevealed,
+    direction: check.direction,
+    speed: check.speed,
+    colorIdxs: resolveCheckColors(check, virtualMap).colorIdxs,
+  }
+}
+
 // Mirrors ChecksArt.generateSVG — returns a full SVG string
 export function generateSVGJS(
   check: CheckStruct,
   virtualMap: Map<number, CheckStruct>
 ): string {
-  const isBlack = check.stored.divisorIndex === 7
-  const count = isBlack ? 1 : DIVISORS[check.stored.divisorIndex]
+  return svgFromArt(checkArt(check, virtualMap))
+}
+
+/** Draws a check from its art alone. generateSVGJS is this applied to checkArt(). */
+export function svgFromArt(art: CheckArt): string {
+  const check = art
+  const isBlack = art.divisorIndex === 7
+  const count = isBlack ? 1 : DIVISORS[art.divisorIndex]
   const gridColor = isBlack ? '#F2F2F2' : '#191919'
   const canvasColor = isBlack ? '#FFF' : '#111'
 
-  const { checkColors, colorIdxs } = resolveCheckColors(check, virtualMap)
+  const colorIdxs = art.colorIdxs
+  // The same three cases resolveCheckColors distinguishes.
+  const checkColors = isBlack ? ['000'] : !art.isRevealed ? ['424242'] : colorIdxs.map(i => EIGHTY_COLORS[i])
 
   // Layout
   const scale = String(glyphScale(count))
@@ -411,7 +447,7 @@ export function glyphScale(count: number): number {
 }
 
 /** How many checks a struct actually draws — the Black Check draws one. */
-export function drawnCount(check: CheckStruct): number {
+export function drawnCount(check: { stored: { divisorIndex: number } }): number {
   return check.stored.divisorIndex === 7 ? 1 : DIVISORS[check.stored.divisorIndex]
 }
 
@@ -459,7 +495,7 @@ const GLYPH_INK_END = 28
  * a single check crops from 680 units of canvas to about 68, roughly ten times
  * the apparent size in the same box.
  */
-export function contentViewBox(check: CheckStruct, pad = 6): string {
+export function contentViewBox(check: { stored: { divisorIndex: number } }, pad = 6): string {
   const count = drawnCount(check)
   const scale = glyphScale(count)
   const origins = checkOrigins(count)

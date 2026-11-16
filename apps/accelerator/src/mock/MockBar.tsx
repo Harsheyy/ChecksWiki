@@ -37,15 +37,11 @@ export function MockBar() {
       <div className="mockbar-end">
         {confirming ? (
           <>
-            {/* Named for what it does to other people, not to this tab: with
-              * shared state it drops the row everyone is looking at. */}
-            <span className="note">
-              {store.isShared() ? 'Reset the pool for everyone?' : 'Reset the pool?'}
-            </span>
+            <span className="note">Reset the pool?</span>
             <button
               type="button"
               className="btn btn-mock"
-              onClick={() => { void store.resetShared(); setConfirming(false) }}
+              onClick={() => { store.reset(); setConfirming(false) }}
             >
               Reset
             </button>

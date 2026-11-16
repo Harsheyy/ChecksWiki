@@ -69,6 +69,10 @@ const PH = H - T - B
  * tokens each one buys.
  */
 export function SweepCalculator(props: SweepCalculatorProps) {
+  const {
+    checksSweepCost, checksSweepCount, editionsSweepCost, editionsSweepCount,
+    tokenworksSweepCost, tokenworksSweepCount,
+  } = props
   const [mode, setMode] = useState<Mode>('count')
   const [n, setN] = useState(MAX)
   const [budget, setBudget] = useState<number | null>(null)
@@ -79,11 +83,11 @@ export function SweepCalculator(props: SweepCalculatorProps) {
 
   const books: Book[] = useMemo(
     () => [
-      { key: 'vv', name: 'Checks VV', cum: cumulative(listings?.filter(l => !l.tokenWorks).map(l => l.ethPrice)), snapCost: props.checksSweepCost, snapCount: props.checksSweepCount },
-      { key: 'ed', name: 'Checks Editions', cum: cumulative(editions), snapCost: props.editionsSweepCost, snapCount: props.editionsSweepCount },
-      { key: 'tw', name: 'Token Works', cum: cumulative(listings?.filter(l => l.tokenWorks).map(l => l.ethPrice)), snapCost: props.tokenworksSweepCost, snapCount: props.tokenworksSweepCount },
+      { key: 'vv', name: 'Checks VV', cum: cumulative(listings?.filter(l => !l.tokenWorks).map(l => l.ethPrice)), snapCost: checksSweepCost, snapCount: checksSweepCount },
+      { key: 'ed', name: 'Checks Editions', cum: cumulative(editions), snapCost: editionsSweepCost, snapCount: editionsSweepCount },
+      { key: 'tw', name: 'Token Works', cum: cumulative(listings?.filter(l => l.tokenWorks).map(l => l.ethPrice)), snapCost: tokenworksSweepCost, snapCount: tokenworksSweepCount },
     ],
-    [listings, editions, props],
+    [listings, editions, checksSweepCost, checksSweepCount, editionsSweepCost, editionsSweepCount, tokenworksSweepCost, tokenworksSweepCount],
   )
   const live = books.some(b => b.cum.length > 0)
   const yMax = useMemo(() => {

@@ -1,32 +1,12 @@
 import { useEffect, useState } from 'react'
-import { hasRest, restSelect } from '../rest'
+import { hasRest } from '../rest'
 import { fetchListings } from '../data/useWalletPath'
-import { decodeBigInts } from './codec'
 import { cheapestPlan, type Market } from './market'
-import { currentPool, liveSummary, summarizePool, type PoolSummary } from './poolSummary'
-import type { AcquisitionPlan, Pool, PoolState, Tier } from './types'
+import { liveSummary, summarizePool, type PoolSummary } from './poolSummary'
+import type { Pool, PoolState, Tier } from './types'
 
 const POLL_MS = 60_000
 const POOL_STATES: PoolState[] = ['Inactive', 'Active', 'Distributed', 'Refunding']
-
-/**
- * Follows blkchk's own mode. Today blkchk runs the shared mock
- * (accelerator_mock_state), so the homepage shows the same pool everyone sees
- * there, measured on the mock's clock. Under VITE_CHAIN_MODE=1 it reads the
- * deployed contract instead.
- */
-async function loadMock(): Promise<{ summary: PoolSummary } | null> {
-  const rows = await restSelect<{ state: unknown }>('accelerator_mock_state', 'select=state&id=eq.1')
-  if (!rows[0]) return null
-  const state = decodeBigInts<{
-    pools: Pool[]
-    market: Market
-    nowSeconds: number
-    quotedPlan: AcquisitionPlan | null
-  }>(rows[0].state)
-  const plan = state.quotedPlan ?? cheapestPlan(state.market)
-  return { summary: summarizePool(currentPool(state.pools), plan, state.nowSeconds) }
-}
 
 const POOL_ABI = [
   { type: 'function', name: 'currentPoolId', stateMutability: 'view', inputs: [], outputs: [{ type: 'uint256' }] },
@@ -52,7 +32,12 @@ async function loadChain(): Promise<{ summary: PoolSummary } | null> {
   if (!address) return null
   const { createPublicClient, http } = await import('viem')
   const { mainnet } = await import('viem/chains')
-  const client = createPublicClient({ chain: mainnet, transport: http(import.meta.env.VITE_RPC_URL as string | undefined) })
+  // Same transport rule as apps/accelerator/src/data/chain.ts: an explicit RPC
+  // override first (a local fork), else the Alchemy key every app shares.
+  const alchemyKey = import.meta.env.VITE_ALCHEMY_API_KEY as string | undefined
+  const rpcUrl = (import.meta.env.VITE_RPC_URL as string | undefined)
+    || (alchemyKey ? `https://eth-mainnet.g.alchemy.com/v2/${alchemyKey}` : undefined)
+  const client = createPublicClient({ chain: mainnet, transport: http(rpcUrl) })
 
   const id = await client.readContract({ address, abi: POOL_ABI, functionName: 'currentPoolId' })
   const [raw, holders, block, listings] = await Promise.all([
@@ -83,20 +68,22 @@ async function loadChain(): Promise<{ summary: PoolSummary } | null> {
 }
 
 /**
- * The current pool, re-read every minute. `secondsLeft` ticks down locally
- * each second between reads so the countdown moves.
+ * The current pool on the deployed contract, re-read every minute.
+ * `secondsLeft` ticks down locally each second between reads so the countdown
+ * moves. Only meaningful under VITE_CHAIN_MODE=1 — without it there is no
+ * contract to read and the summary stays null.
  */
-export function usePoolSummary(): { summary: PoolSummary | null; loading: boolean; demo: boolean } {
+export function usePoolSummary(): { summary: PoolSummary | null; loading: boolean } {
   const chain = import.meta.env.VITE_CHAIN_MODE === '1'
   const [loaded, setLoaded] = useState<{ summary: PoolSummary; at: number } | null>(null)
-  const [loading, setLoading] = useState(hasRest())
+  const [loading, setLoading] = useState(chain && hasRest())
   const [now, setNow] = useState(() => Date.now())
 
   useEffect(() => {
-    if (!hasRest()) return
+    if (!chain || !hasRest()) return
     let cancelled = false
     const load = () =>
-      (chain ? loadChain() : loadMock())
+      loadChain()
         .then(r => { if (!cancelled && r) setLoaded({ summary: r.summary, at: Date.now() }) })
         .catch(() => {})
         .finally(() => { if (!cancelled) setLoading(false) })
@@ -105,14 +92,13 @@ export function usePoolSummary(): { summary: PoolSummary | null; loading: boolea
     return () => { cancelled = true; clearInterval(t) }
   }, [chain])
 
-  // Only a real (chain) clock ticks between polls; the mock's clock is frozen.
-  const live = chain && loaded?.summary.phase === 'live'
+  const live = loaded?.summary.phase === 'live'
   useEffect(() => {
     if (!live) return
     const t = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(t)
   }, [live])
 
-  if (!loaded) return { summary: null, loading, demo: !chain }
-  return { summary: liveSummary(loaded.summary, loaded.at, now, chain), loading: false, demo: !chain }
+  if (!loaded) return { summary: null, loading }
+  return { summary: liveSummary(loaded.summary, loaded.at, now, true), loading: false }
 }

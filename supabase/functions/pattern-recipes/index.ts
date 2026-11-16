@@ -21,6 +21,7 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { getManifest, getRecipes as readRecipes } from '../_shared/patternLibrary.mts'
+import { sealAll } from '../_shared/recipes.ts'
 
 // What one grid view renders; variations are stored most-hit pair first, so
 // the first N are the best N. Same cap the old RPC call used.
@@ -52,7 +53,7 @@ Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
   if (req.method !== 'POST') return json({ success: false, message: 'method_not_allowed' }, 405)
 
-  let body: { walletAddress?: string; sessionToken?: string; cellsKey?: string; idempotencyKey?: string }
+  let body: { walletAddress?: string; sessionToken?: string; cellsKey?: string; idempotencyKey?: string; v?: number }
   try { body = await req.json() } catch { return json({ success: false, message: 'bad_request' }, 400) }
 
   const { walletAddress, sessionToken, cellsKey, idempotencyKey } = body
@@ -85,6 +86,11 @@ Deno.serve(async (req: Request) => {
 
   try {
     const recipes = await getRecipes(cellsKey)
+    // v2: sealed handles instead of token ids, so opening a recipe is charged
+    // by the server that holds it. v1 stays until the old bundle is gone.
+    if (body.v === 2) {
+      return json({ success: true, newBalance: c.new_balance, message: 'ok', handles: await sealAll(recipes) })
+    }
     return json({ success: true, newBalance: c.new_balance, message: 'ok', recipes })
   } catch (e) {
     // Charged but not served: the client retries with the same key, which

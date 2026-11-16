@@ -5,16 +5,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { wagmiConfig } from './data/chain'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import './index.css'
-import { hydrateFromDb } from './mock/store'
 import App from './App.tsx'
 import { LivePool } from './routes/LivePool'
 import { History } from './routes/History'
 import { PoolDetail } from './routes/PoolDetail'
 import { Me } from './routes/Me'
 import { Operator } from './routes/Operator'
-
-// Pull shared mock state before first interaction, when it is enabled.
-hydrateFromDb()
 
 const queryClient = new QueryClient()
 

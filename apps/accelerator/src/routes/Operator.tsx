@@ -9,7 +9,6 @@ import {
   targetChainId,
 } from '../data/chain'
 import { useWalletReadiness } from '../data/useWallet'
-import { store } from '../mock/store'
 import { breakEvenGasPriceWei, sweepCostWei, sweepGas } from '../data/gas'
 import { MAX_REFUND_BPS } from '../data/constants'
 
@@ -32,6 +31,8 @@ export function Operator() {
     fundingBps, windowEndsAt, now, headroomWei, poolsRemaining, onChain, isConnected,
   } = useAccelerator()
   const wallet = useWalletReadiness()
+  // plan.items is one entry per TIER, not per token.
+  const planTokens = plan ? plan.items.reduce((n, i) => n + i.tokenIds.length, 0) : 0
 
   return (
     <>
@@ -87,11 +88,7 @@ export function Operator() {
           <div className="row">
             <dt>Mock state</dt>
             <dd>
-              {isChainMode()
-                ? '—'
-                : store.isShared()
-                  ? 'shared through accelerator_mock_state'
-                  : 'local to this tab'}
+              {isChainMode() ? '—' : 'local to this tab'}
             </dd>
           </div>
         </dl>
@@ -141,18 +138,18 @@ export function Operator() {
           <dl className="rowset">
             <div className="row">
               <dt>Tokens to buy and merge</dt>
-              <dd>{plan.items.length} · {Math.max(plan.items.length - 1, 0)} merges</dd>
+              <dd>{planTokens} · {Math.max(planTokens - 1, 0)} merges</dd>
             </div>
             <div className="row">
               <dt>Estimated sweep gas</dt>
-              <dd>{sweepGas(plan.items.length, plan.items.length).toLocaleString()}</dd>
+              <dd>{sweepGas(planTokens, planTokens).toLocaleString()}</dd>
             </div>
             <div className="row">
               {/* Six decimals: at sub-gwei basefees a sweep costs a fraction of
                 * a milli-ETH, and three decimals renders every sweep as 0.000. */}
               <dt>Cost at 1 gwei</dt>
               <dd>
-                {formatEth(sweepCostWei(plan.items.length, plan.items.length, 1_000_000_000n), 6)} ETH
+                {formatEth(sweepCostWei(planTokens, planTokens, 1_000_000_000n), 6)} ETH
               </dd>
             </div>
             <div className="row">
@@ -162,7 +159,7 @@ export function Operator() {
                   const raised = currentPool.totalDepositedWei
                   if (raised <= plan.quoteWei) return 'not yet funded'
                   const wei = breakEvenGasPriceWei(
-                    raised, plan.quoteWei, plan.items.length, plan.items.length, MAX_REFUND_BPS,
+                    raised, plan.quoteWei, planTokens, planTokens, MAX_REFUND_BPS,
                   )
                   return `${(Number(wei) / 1e9).toFixed(1)} gwei`
                 })()}
@@ -194,7 +191,7 @@ export function Operator() {
             <div className="row"><dt>Buffer</dt><dd>{plan.bufferBps / 100}%</dd></div>
             <div className="row">
               <dt>Tokens</dt>
-              <dd>{plan.items.reduce((n, i) => n + i.tokenIds.length, 0)}</dd>
+              <dd>{planTokens}</dd>
             </div>
             <div className="row"><dt>Merges</dt><dd>{predicted?.merges ?? 0}</dd></div>
             <div className="row"><dt>Predicted output</dt><dd>#{predicted?.tokenId ?? '—'}</dd></div>
@@ -205,8 +202,8 @@ export function Operator() {
       <section className="panel">
         <div className="panel-head"><h2>Supply</h2></div>
         <dl className="rowset">
-          <div className="row"><dt>Unminted $BLKCHK</dt><dd>{formatUnits(headroomWei)} $BLKCHK</dd></div>
-          <div className="row"><dt>Pools remaining, ever</dt><dd>{poolsRemaining}</dd></div>
+          <div className="row"><dt>Unminted $BLKCHK</dt><dd>{headroomWei === null ? '—' : `${formatUnits(headroomWei)} $BLKCHK`}</dd></div>
+          <div className="row"><dt>Pools remaining, ever</dt><dd>{poolsRemaining ?? '—'}</dd></div>
         </dl>
       </section>
 

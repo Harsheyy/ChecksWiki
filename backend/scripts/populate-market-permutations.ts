@@ -33,6 +33,7 @@
  */
 
 import { createClient } from '@supabase/supabase-js'
+import { perm4, pickTuples } from '../lib/tuples.js'
 import {
   simulateCompositeJS,
   mapCheckAttributes,
@@ -178,10 +179,6 @@ async function flushBatch(batch: AllPermRow[]) {
   if (error) throw error
 }
 
-function perm4(n: number): number {
-  return n * (n - 1) * (n - 2) * (n - 3)
-}
-
 /** The engine needs a decoded check_struct; rows written as `{ _raw: "0x…" }`
  *  blow up checkStructFromJSON. Mirrors populate-ranked-permutations.ts. */
 function hasUsableStruct(row: CheckRow): boolean {
@@ -247,7 +244,7 @@ async function main() {
     if (skipped.length > 0) {
       console.warn(
         `WARNING: skipping ${skipped.length} token(s) with an undecoded check_struct — ` +
-        `these need decodeGetCheck() fixed and a backfill: ` +
+        `run backfill-check-structs to repair: ` +
         skipped.map(r => r.token_id).join(', '),
       )
     }
@@ -336,46 +333,37 @@ async function main() {
       let computed = 0
       let lastPct  = -1
 
-      outer:
-      for (let i0 = 0; i0 < n; i0++) {
-        for (let i1 = 0; i1 < n; i1++) {
-          if (i1 === i0) continue
-          for (let i2 = 0; i2 < n; i2++) {
-            if (i2 === i0 || i2 === i1) continue
-            for (let i3 = 0; i3 < n; i3++) {
-              if (i3 === i0 || i3 === i1 || i3 === i2) continue
+      // Drawn across the whole space, not walked from its first corner: see
+      // lib/tuples.ts for what the nested walk did to the feed.
+      for (const [i0, i1, i2, i3] of pickTuples(shuffled.map(tokenWeight), perGroup)) {
+        try {
+          batch.push(computePermutation(
+            structs[i0], shuffled[i0].token_id, shuffled[i0].eth_price,
+            structs[i1], shuffled[i1].token_id, shuffled[i1].eth_price,
+            structs[i2], shuffled[i2].token_id, shuffled[i2].eth_price,
+            structs[i3], shuffled[i3].token_id, shuffled[i3].eth_price,
+          ))
+          computed++
+        } catch (err) {
+          console.warn(`  Skip (...): ${String(err)}`)
+          continue
+        }
 
-              try {
-                batch.push(computePermutation(
-                  structs[i0], shuffled[i0].token_id, shuffled[i0].eth_price,
-                  structs[i1], shuffled[i1].token_id, shuffled[i1].eth_price,
-                  structs[i2], shuffled[i2].token_id, shuffled[i2].eth_price,
-                  structs[i3], shuffled[i3].token_id, shuffled[i3].eth_price,
-                ))
-                computed++
-              } catch (err) {
-                console.warn(`  Skip (...): ${String(err)}`)
-                continue
-              }
+        if (batch.length >= BATCH_SIZE) {
+          await flushBatch(batch)
+          totalPerms += batch.length
+          batch.length = 0
 
-              if (batch.length >= BATCH_SIZE) {
-                await flushBatch(batch)
-                totalPerms += batch.length
-                batch.length = 0
-
-                const pct = Math.floor((computed / perGroup) * 10) * 10
-                if (pct !== lastPct) {
-                  lastPct = pct
-                  const filled = Math.floor(pct * 30 / 100)
-                  const bar = '█'.repeat(filled) + '░'.repeat(30 - filled)
-                  console.log(`  [${bar}] ${pct}% (${computed.toLocaleString()} / ${perGroup.toLocaleString()})`)
-                }
-              }
-
-              if (computed >= perGroup || totalPerms + batch.length >= MAX_TOTAL) break outer
-            }
+          const pct = Math.floor((computed / perGroup) * 10) * 10
+          if (pct !== lastPct) {
+            lastPct = pct
+            const filled = Math.floor(pct * 30 / 100)
+            const bar = '█'.repeat(filled) + '░'.repeat(30 - filled)
+            console.log(`  [${bar}] ${pct}% (${computed.toLocaleString()} / ${perGroup.toLocaleString()})`)
           }
         }
+
+        if (computed >= perGroup || totalPerms + batch.length >= MAX_TOTAL) break
       }
 
       if (batch.length > 0) {

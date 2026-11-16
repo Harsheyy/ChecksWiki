@@ -18,11 +18,6 @@ export interface PoolSummary {
   holders: number
 }
 
-/** The highest-id pool is the current one. */
-export function currentPool(pools: Pool[]): Pool | null {
-  return pools.reduce<Pool | null>((best, p) => (best === null || p.id > best.id ? p : best), null)
-}
-
 export function summarizePool(pool: Pool | null, plan: AcquisitionPlan | null, nowSeconds: number): PoolSummary {
   const neededWei = plan ? requiredWei(plan) : null
   if (!pool || pool.state === 'Inactive') {

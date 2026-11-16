@@ -1,15 +1,17 @@
 # BlackCheckAccelerator — notes for the audit
 
-**Status: unaudited, never deployed to a public chain.** Everything below was
-established on a local mainnet fork.
+**Status: unaudited, and live on mainnet** at
+`0xA31Ad08dc8362eD2eB9Dd15C98f707A19b8aA145` since 2026-09-22. Everything below
+was established on a local mainnet fork before that deployment; none of it has
+been re-derived against the live contract.
 
 **External review, 2026-09.** A product conversation with the VV team, plus one
 person reading the source briefly and recommending it be structured more like
 the Checks contract — done in commit `9831b43`. That is the full extent of
 outside review: no line-by-line pass, no adversarial review, and the `$BLKCHK`
-isolation question below is still open. The status line above is therefore
-unchanged, and deploying without an audit is a decision taken knowingly rather
-than a gap nobody noticed.
+isolation question below is still open. The contract is therefore still
+unaudited, and having deployed it without an audit was a decision taken
+knowingly rather than a gap nobody noticed.
 
 ```
 contracts/src/

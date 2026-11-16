@@ -5,7 +5,7 @@
  * Extracted from index.ts so it can be unit-tested without Deno, a network,
  * or a database — everything here is a total function of its arguments. The
  * edge function imports it by relative path; the tests import it from
- * tests/sync-checkmath.combination.test.ts at the repo root.
+ * tests/sync-checkmath-combination.test.ts at the repo root.
  */
 
 export const DIVISORS = [80, 40, 20, 10, 5, 4, 1] as const

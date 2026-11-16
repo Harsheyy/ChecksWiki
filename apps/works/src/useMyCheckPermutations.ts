@@ -3,7 +3,7 @@ import { useState, useCallback, useRef } from 'react'
 import {
   simulateCompositeJS, generateSVGJS, computeL2, buildL2RenderMap,
 } from './checksArtJS'
-import { mapCheckAttributes } from './utils'
+import { mapCheckAttributes, shuffled } from './utils'
 import type { CheckStruct } from './utils'
 import type { PermutationResult } from './useAllPermutations'
 
@@ -21,16 +21,6 @@ export function groupByChecksCount(
   return groups
 }
 
-/** Fisher-Yates shuffle — returns a new shuffled array. */
-function shuffleArr<T>(arr: T[]): T[] {
-  const a = [...arr]
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
-    ;[a[i], a[j]] = [a[j], a[i]]
-  }
-  return a
-}
-
 /**
  * sampleTuples — returns up to `max` distinct 4-tuples from `ids`.
  * If P(n,4) <= max, returns ALL ordered 4-tuples (exhaustive).
@@ -45,13 +35,13 @@ export function sampleTuples(
 
   if (totalPossible <= max) {
     // Exhaustive: all ordered 4-tuples, shuffled so repeated calls produce different grid order
-    const shuffled = shuffleArr(ids)
+    const order = shuffled(ids)
     const result: [string, string, string, string][] = []
     for (let a = 0; a < n; a++)
       for (let b = 0; b < n; b++) { if (b === a) continue
         for (let c = 0; c < n; c++) { if (c === a || c === b) continue
           for (let d = 0; d < n; d++) { if (d === a || d === b || d === c) continue
-            result.push([shuffled[a], shuffled[b], shuffled[c], shuffled[d]])
+            result.push([order[a], order[b], order[c], order[d]])
           }}}
     return result
   }
@@ -62,7 +52,7 @@ export function sampleTuples(
   const maxAttempts = max * 5
 
   for (let attempt = 0; attempt < maxAttempts && result.length < max; attempt++) {
-    const s = shuffleArr(ids)
+    const s = shuffled(ids)
     for (let i = 0; i + 3 < s.length && result.length < max; i++) {
       const t: [string, string, string, string] = [s[i], s[i+1], s[i+2], s[i+3]]
       const key = t.join(',')

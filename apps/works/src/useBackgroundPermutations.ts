@@ -21,6 +21,7 @@ import {
 } from './usePermutationsDB'
 import { generateSVGJS } from './checksArtJS'
 import type { CheckStruct } from './checksArtJS'
+import { shuffled } from './utils'
 
 // Five rows, each needing its own set of panels — SearchBackground deals
 // these round-robin so no two rows show the same art. 20 per row is what the
@@ -40,15 +41,6 @@ const MAX_TOKEN_CHECKS = 20
 // can spread the actual SVG generation across frames — that work is the
 // expensive part, not the fetching.
 type PanelSource = () => string | undefined
-
-function shuffle<T>(arr: T[]): T[] {
-  const out = [...arr]
-  for (let i = out.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
-    ;[out[i], out[j]] = [out[j], out[i]]
-  }
-  return out
-}
 
 // Alternates the two pools so the wall never shows a run of one kind. Falls
 // through to whichever pool still has entries once the other runs dry.
@@ -99,7 +91,7 @@ async function fetchCuratedTokenIds(db: Db, limit: number): Promise<number[]> {
   // (tokens burn, and 128 is a small population to depend on).
   const light = await read(MAX_TOKEN_CHECKS)
   const ids = light.length >= limit ? light : await read(null)
-  return shuffle(ids).slice(0, limit)
+  return shuffled(ids).slice(0, limit)
 }
 
 // The original source, kept as the top-up: if either curated pool is short

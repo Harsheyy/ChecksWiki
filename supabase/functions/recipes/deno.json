@@ -1,0 +1,6 @@
+{
+  "nodeModulesDir": "none",
+  "imports": {
+    "viem": "npm:viem@2.21.55"
+  }
+}

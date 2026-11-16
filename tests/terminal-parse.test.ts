@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseOutput } from '../apps/landing/src/mcp/TerminalReplay'
+import { parseOutput } from '../apps/landing/src/mcp/parseOutput'
 
 describe('parseOutput', () => {
   it('turns a ■/· fence into one grid coloured by the colour pair after it', () => {

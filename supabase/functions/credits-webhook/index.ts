@@ -6,6 +6,11 @@
 // eth_call, same RPC pattern as tokenstr-webhook), matched against a known
 // package amount ($10/$25/$50), and credited as that package's fixed
 // credit count (10/25/50) via the atomic credit_wallet_from_transfer RPC.
+//
+// ETH that arrives but cannot be credited — no package within tolerance, or
+// sent by a contract wallet that could never sign in to spend it — is recorded
+// in uncredited_payments for a manual credit or refund. A failure to read the
+// price or to write returns non-2xx so Alchemy redelivers.
 // The oracle read happens once here, at deposit time — charge_credits
 // never needs it.
 //
@@ -19,8 +24,7 @@
 //   ALCHEMY_API_KEY               (for the eth_call price-feed read)
 //
 // Alchemy setup: create an "Address Activity" webhook monitoring
-//   CREDITS_RECEIVING_ADDRESS (mainnet or Sepolia), category "external",
-//   pointed at <supabase-url>/functions/v1/credits-webhook — this function
+//   CREDITS_RECEIVING_ADDRESS (mainnet or Sepolia), pointed at <supabase-url>/functions/v1/credits-webhook — this function
 //   picks the right price feed/RPC per network from the payload's own
 //   event.network field, so the same deployment handles both.
 
@@ -87,65 +91,99 @@ Deno.serve(async (req: Request) => {
     return new Response('Failed to load pricing packages', { status: 500 })
   }
 
-  const activities = payload.event?.activity ?? []
+  // Only ETH arriving at the receiving address is of interest. `internal` is
+  // ETH forwarded by a contract — a Safe paying, typically.
+  const incoming = (payload.event?.activity ?? []).filter(activity =>
+    (activity.category === 'external' || activity.category === 'internal') &&
+    activity.toAddress?.toLowerCase() === receivingAddress &&
+    !!activity.hash &&
+    !!activity.rawContract?.rawValue &&
+    BigInt(activity.rawContract.rawValue) > 0n
+  )
+  if (incoming.length === 0) return respond({ ok: true, credited: 0, unmatched: 0 })
+
+  // Read the price once, before anything is written. Without it nothing can be
+  // matched, and answering 200 would tell Alchemy the delivery was handled and
+  // it would never send it again: the ETH would be received and nothing
+  // credited. A non-2xx makes Alchemy retry, and every write below is keyed on
+  // the transaction hash, so a retry cannot double-credit.
+  const ethUsdPrice = await fetchEthUsdPrice(rpcUrl, feedAddress)
+  if (ethUsdPrice === null) {
+    console.error('Could not fetch ETH/USD price — asking Alchemy to retry')
+    return respond({ ok: false, error: 'price_feed_unavailable' }, 503)
+  }
+
   let credited = 0
-  let skipped = 0
+  let unmatched = 0
+  let failed = 0
 
-  for (const activity of activities) {
-    if (activity.category !== 'external') continue
-    if (activity.toAddress?.toLowerCase() !== receivingAddress) continue
-
-    const weiHex = activity.rawContract?.rawValue
-    if (!weiHex) continue
-    const weiAmount = BigInt(weiHex)
-    if (weiAmount <= 0n) continue
-
-    if (!activity.hash) continue
-
-    const ethUsdPrice = await fetchEthUsdPrice(rpcUrl, feedAddress)
-    if (ethUsdPrice === null) {
-      console.error(`Could not fetch ETH/USD price — skipping activity ${activity.hash}`)
-      skipped++
-      continue
-    }
-
-    const ethAmount = Number(weiAmount) / 1e18
-    const usdValue = ethAmount * ethUsdPrice
+  for (const activity of incoming) {
+    const weiAmount = BigInt(activity.rawContract!.rawValue!)
+    const fromAddress = activity.fromAddress.toLowerCase()
+    const usdValue = (Number(weiAmount) / 1e18) * ethUsdPrice
 
     const matchedPackage = packages.find(
       p => Math.abs(usdValue - Number(p.usd_amount)) / Number(p.usd_amount) <= PACKAGE_MATCH_TOLERANCE
     )
-    if (!matchedPackage) {
+
+    // Money that arrived but cannot be credited is written down, not just
+    // logged: someone has to credit or refund it by hand, and a log line is not
+    // a list anyone can work through.
+    const reason =
+      activity.category === 'internal' ? 'contract_sender'
+      : !matchedPackage ? 'no_package_match'
+      : null
+
+    if (reason) {
       console.warn(
-        `Transfer ${activity.hash} (~$${usdValue.toFixed(2)} at $${ethUsdPrice.toFixed(2)}/ETH) ` +
-        `doesn't match any known package (±${PACKAGE_MATCH_TOLERANCE * 100}%) — not crediting.`
+        `Transfer ${activity.hash} from ${fromAddress} (~$${usdValue.toFixed(2)} at ` +
+        `$${ethUsdPrice.toFixed(2)}/ETH) not credited: ${reason}`
       )
-      skipped++
+      const { error } = await supabase.from('uncredited_payments').upsert({
+        tx_hash: activity.hash,
+        from_address: fromAddress,
+        wei_amount: weiAmount.toString(),
+        usd_value: usdValue,
+        reason,
+      }, { onConflict: 'tx_hash', ignoreDuplicates: true })
+      if (error) {
+        console.error(`uncredited_payments insert failed for ${activity.hash}:`, error)
+        failed++
+      } else {
+        unmatched++
+      }
       continue
     }
 
-    const fromAddress = activity.fromAddress.toLowerCase()
     // The wei and USD figures are passed through and stored, not just used to
     // pick a package. Package price is matched against a live oracle, so what a
     // wallet actually paid is only knowable here, at deposit time.
     const { error } = await supabase.rpc('credit_wallet_from_transfer', {
       p_wallet_address: fromAddress,
-      p_credits: matchedPackage.credits,
+      p_credits: matchedPackage!.credits,
       p_tx_hash: activity.hash,
       p_wei_amount: weiAmount.toString(),
       p_usd_value: usdValue,
     })
     if (error) {
       console.error(`credit_wallet_from_transfer failed for ${fromAddress}:`, error)
+      failed++
       continue
     }
     credited++
   }
 
-  return new Response(JSON.stringify({ ok: true, credited, skipped }), {
+  // Any write that failed is retried by Alchemy redelivering the whole payload;
+  // the ones that succeeded are no-ops the second time.
+  return respond({ ok: failed === 0, credited, unmatched, failed }, failed === 0 ? 200 : 500)
+})
+
+function respond(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
     headers: { 'Content-Type': 'application/json' },
   })
-})
+}
 
 // ─── Chainlink ETH/USD price feed read ─────────────────────────────────────
 

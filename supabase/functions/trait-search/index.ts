@@ -6,8 +6,9 @@
 // was a direct PostgREST query on an anon-readable view, so it could be run
 // for free; migration 087 closes that view to anon.
 //
-// POST { walletAddress, sessionToken, filters, idempotencyKey }
+// POST { walletAddress, sessionToken, filters, idempotencyKey, v? }
 //   → { success, newBalance, message, total?, rows? }
+//   With v: 2 each row carries a recipe handle instead of token ids.
 //
 // Idempotency: the charge key is namespaced by a hash of the filters. Reusing
 // a key with the SAME filters replays the charge and returns a fresh random
@@ -19,6 +20,7 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { filtersHash, parseTraitFilters, runTraitSearch } from '../_shared/traitSearch.mts'
+import { sealAll } from '../_shared/recipes.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -65,6 +67,21 @@ Deno.serve(async (req: Request) => {
 
   try {
     const { total, rows } = await runTraitSearch(supabase, filters)
+    // v2: each match as a sealed handle, not its four token ids. Paying for a
+    // search buys the list of what matches; opening one is a separate charge,
+    // and with the ids in the response that charge was only a formality.
+    // The v1 shape stays until the bundle that reads it is gone from prod.
+    if (body.v === 2) {
+      const handles = await sealAll(rows.map(r => [r.keeper_1_id, r.burner_1_id, r.keeper_2_id, r.burner_2_id]))
+      return json({
+        success: true, newBalance: c.new_balance, message: 'ok', total,
+        rows: rows.map((r, i) => ({
+          handle: handles[i],
+          checks: r.abcd_checks, colorBand: r.abcd_color_band, gradient: r.abcd_gradient,
+          speed: r.abcd_speed, shift: r.abcd_shift, cost: r.total_cost, tokenstrCount: r.tokenstr_count,
+        })),
+      })
+    }
     return json({ success: true, newBalance: c.new_balance, message: 'ok', total, rows })
   } catch (e) {
     // Charged but not served: a retry with the same key replays the charge.

@@ -11,14 +11,8 @@
  */
 import { useEffect, useState } from 'react'
 import type { CSSProperties } from 'react'
-import type { ClipSpec } from './CheckGlyph'
 import type { CuratedRender } from './useCuratedRenders'
 import type { LivePrices } from './useLivePrices'
-
-/** Clip regions the art needs, declared where the numbers that must match live. */
-export const ART_CLIPS: ClipSpec[] = [
-  { id: 'clip-pool', size: 32, left: 10, top: 10 },
-]
 
 /* Calculator geometry, in viewBox units. Derived rather than hardcoded so the
  * merge always lands dead centre of the pan it's merging inside. */

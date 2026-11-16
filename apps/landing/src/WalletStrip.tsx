@@ -3,8 +3,6 @@ import type { WalletPath } from '@checks-wiki/shared/walletPath'
 import { stripContent } from './stripContent'
 import { formatBlkchk, useBlkchkBalance } from './useBlkchkBalance'
 
-export { pathSentence } from './stripContent'
-
 const BLURB =
   'Explore credits unlock trait search across every buyable composite, full recipe views, and pattern recipes in your AI assistant. From 0.25 a lookup, and repeats the same day are free.'
 

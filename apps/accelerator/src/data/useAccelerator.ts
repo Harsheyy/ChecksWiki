@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { store } from '../mock/store'
 import { isChainMode } from './chain'
 import { useChainAccelerator } from './useChainAccelerator'
@@ -9,6 +9,7 @@ import {
   claimableEthWei,
   claimableUnits,
   expectedUnits,
+  feeUnitsFor,
   fundingBps,
   fundingStatus,
   minDepositWei,
@@ -80,15 +81,19 @@ function useWallClock(enabled: boolean): number {
  * the worse of the two lies.
  */
 function useChainClock(blockTimestamp: number | null, wallClock: number): number | null {
-  const anchor = useRef<{ chain: number; wall: number } | null>(null)
+  const [anchor, setAnchor] = useState<{ chain: number; wall: number } | null>(null)
 
-  if (blockTimestamp !== null && anchor.current?.chain !== blockTimestamp) {
-    anchor.current = { chain: blockTimestamp, wall: Math.floor(Date.now() / 1000) }
+  // Re-anchored during render when a new block arrives. `wallClock` is the
+  // once-a-second tick this hook is already given, so the anchor is taken from
+  // it rather than from a second read of the system clock.
+  let current = anchor
+  if (blockTimestamp !== null && anchor?.chain !== blockTimestamp) {
+    current = { chain: blockTimestamp, wall: wallClock }
+    setAnchor(current)
   }
-  if (anchor.current === null) return null
+  if (current === null) return null
 
-  // wallClock is read so this recomputes once a second.
-  return anchor.current.chain + (wallClock - anchor.current.wall)
+  return current.chain + (wallClock - current.wall)
 }
 
 /** What the pool will produce, derived from the live plan rather than chosen. */
@@ -161,7 +166,11 @@ export function useAccelerator() {
   const priceByTokenId = new Map(state.market.listings.map(l => [l.tokenId, l.priceWei]))
   const sourceByTokenId = new Map(state.market.listings.map(l => [l.tokenId, l.source]))
 
-  const headroomWei = BLKCHK_MAX_SUPPLY - state.totalSupplyWei
+  // On chain the supply is the token's own totalSupply. The mock store still
+  // holds its August seed there, so it is never consulted in chain mode: an
+  // unread supply is unknown, not "whatever the seed says".
+  const totalSupplyWei = onChain ? chain.totalSupplyWei : state.totalSupplyWei
+  const headroomWei = totalSupplyWei === null ? null : BLKCHK_MAX_SUPPLY - totalSupplyWei
 
   // Deliberately not memoised: it closes over the chain reads, and a
   // useCallback whose deps skipped them served yesterday's claim flags.
@@ -223,22 +232,24 @@ export function useAccelerator() {
     fundingStatus: status,
     blocked,
     requiredWei: plan ? requiredWei(plan) : null,
-    // On chain the floor is whatever the contract was deployed with, not 1% of
-    // a quote it cannot see.
+    // On chain the floor is whatever the contract was deployed with.
     minDepositWei: onChain ? chain.minDepositWei : minDepositWei(),
     fundingBps: currentPool && plan ? fundingBps(currentPool, plan) : 0,
     windowEndsAt: currentPool ? windowEndsAt(currentPool, WINDOW_SECONDS) : null,
+    // `account`, not the mock store's: on chain the store still holds its
+    // pretend wallet, which made every real depositor look like a newcomer and
+    // applied the first-deposit minimum to top-ups the contract accepts.
     isExistingHolder:
       currentPool !== null &&
-      state.account !== null &&
-      currentPool.holders.some(h => h.address === state.account),
+      account !== null &&
+      currentPool.holders.some(h => h.address === account),
 
     priceByTokenId,
     sourceByTokenId,
     routeOptions: state.routeOptions,
     setRouteView: (route: 'BuySingle' | 'CompositeLadder') => store.setRouteView(route),
     headroomWei,
-    poolsRemaining: poolsRemainingEver(headroomWei, SINGLE_CHECK_UNITS),
+    poolsRemaining: headroomWei === null ? null : poolsRemainingEver(headroomWei, SINGLE_CHECK_UNITS),
     positionFor: (pool: Pool, address: string | null) => positionFor(pool, address, plan),
 
     /**
@@ -252,7 +263,7 @@ export function useAccelerator() {
       if (!plan || !currentPool || weiAmount <= 0n) return 0n
       const total = currentPool.totalDepositedWei + weiAmount
       if (total === 0n) return 0n
-      const net = plan.resultingUnits - (plan.resultingUnits * 100n) / 10_000n
+      const net = plan.resultingUnits - feeUnitsFor(plan.resultingUnits)
       return (net * weiAmount) / total
     },
     myPositions,

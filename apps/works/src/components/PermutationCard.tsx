@@ -1,6 +1,7 @@
 // apps/works/src/components/PermutationCard.tsx
 import { useRef, useEffect, useState } from 'react'
 import type { PermutationResult } from '../useAllPermutations'
+import { useRecipeArt } from '../recipes'
 
 export interface LikeInfo {
   isLiked: boolean
@@ -35,11 +36,17 @@ export function PermutationCard({ result, visible, onClick, likeInfo }: Permutat
     return () => observer.disconnect()
   }, [visible])
 
+  // A locked card does not hold its tokens, so it cannot draw itself: its art
+  // is worked out by the server and asked for once the card is on screen.
+  const lockedArt = useRecipeArt(result.locked ? result.handle : undefined, inView)
+
   if (!visible) {
     return <div className="perm-card-spacer" ref={cardRef} />
   }
 
-  const svgReady = !nodeAbcd.loading && !nodeAbcd.error && inView && !!nodeAbcd.svg
+  const svg = !inView ? '' : result.locked ? lockedArt.svg : nodeAbcd.svg
+  const failed = !!nodeAbcd.error || (!!result.locked && lockedArt.failed)
+  const svgReady = !nodeAbcd.loading && !failed && !!svg
 
   function handleHeartClick(e: React.MouseEvent) {
     e.stopPropagation()  // don't open TreePanel
@@ -48,10 +55,10 @@ export function PermutationCard({ result, visible, onClick, likeInfo }: Permutat
 
   return (
     <div className="perm-card" ref={cardRef} onClick={onClick}>
-      {!svgReady && !nodeAbcd.error && <div className="perm-card-pulse" />}
-      {nodeAbcd.error && <div className="perm-card-error">✕</div>}
+      {!svgReady && !failed && <div className="perm-card-pulse" />}
+      {failed && <div className="perm-card-error">✕</div>}
       {svgReady && (
-        <div className="perm-card-svg" dangerouslySetInnerHTML={{ __html: nodeAbcd.svg }} />
+        <div className="perm-card-svg" dangerouslySetInnerHTML={{ __html: svg }} />
       )}
       {likeInfo && (
         <div

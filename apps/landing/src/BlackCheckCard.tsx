@@ -28,14 +28,13 @@ function clock(s: number): string {
   return `${h}h ${String(m).padStart(2, '0')}m ${String(sec).padStart(2, '0')}s`
 }
 
-function PoolLine({ s, demo }: { s: PoolSummary; demo: boolean }) {
-  const tag = demo ? <span className="pool-demo" title="The Accelerator contract isn't deployed yet; this is the shared preview pool on blkchk.">PREVIEW</span> : null
+function PoolLine({ s }: { s: PoolSummary }) {
   if (s.phase === 'live' && s.secondsLeft !== null) {
     const pct = s.neededWei ? Number((s.raisedWei * 10000n) / s.neededWei) / 100 : null
     return (
       <div className="pool pool--live">
         <p className="pool-head">
-          <span className="pool-dot" aria-hidden="true" /> Crowdfunding live {tag}
+          <span className="pool-dot" aria-hidden="true" /> Crowdfunding live
           <span className="pool-clock" aria-label={`${clock(s.secondsLeft)} left`}>{clock(s.secondsLeft)} left</span>
         </p>
         <div className="bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.round(pct ?? 0))} aria-label="Raised of needed">
@@ -54,7 +53,6 @@ function PoolLine({ s, demo }: { s: PoolSummary; demo: boolean }) {
   return (
     <div className="pool">
       <p className="pool-sub">
-        {tag}{tag ? ' ' : ''}
         {s.phase === 'window-closed' ? 'Window closed — awaiting execution or refund.'
           : s.phase === 'distributed' ? <>Last pool paid out. {idle}</>
           : s.phase === 'refunding' ? <>Last pool refunded. {idle}</>
@@ -64,19 +62,19 @@ function PoolLine({ s, demo }: { s: PoolSummary; demo: boolean }) {
   )
 }
 
-/* The pool only shows once it reads a deployed contract. Until then blkchk
- * runs a shared mock with invented deposits and a frozen clock, which must
+/* The pool only shows when this build reads the deployed contract
+ * (VITE_CHAIN_MODE=1). A mock pool — invented deposits, a frozen clock — must
  * never pass for a real crowdfund on the live home page. */
 const CHAIN_MODE = import.meta.env.VITE_CHAIN_MODE === '1'
 
 function Pool() {
-  const { summary, demo } = usePoolSummary()
-  return summary ? <PoolLine s={summary} demo={demo} /> : null
+  const { summary } = usePoolSummary()
+  return summary ? <PoolLine s={summary} /> : null
 }
 
 /**
- * How close the third Black Check is, and — once the Accelerator is deployed —
- * what its current pool is doing about it.
+ * How close the third Black Check is, and what the Accelerator's current pool
+ * is doing about it.
  */
 export function BlackCheckCard({ cheapestSingle }: { cheapestSingle: number | null }) {
   const singles = useBlackCheckSingles()

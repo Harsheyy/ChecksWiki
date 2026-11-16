@@ -1,66 +1,36 @@
-## Foundry
+# Contracts
 
-**Foundry is a blazing fast, portable and modular toolkit for Ethereum application development written in Rust.**
+The three contracts Checks Wiki has on Ethereum mainnet, plus one that is
+research only. Built and tested with [Foundry](https://book.getfoundry.sh/).
 
-Foundry consists of:
+| Contract | Address | What it does |
+|---|---|---|
+| `ChecksRecipeMinter` | `0x68D4E9ce1e23274e1Cfb1574D2dBA4Ca84e709aF` | Buys four checks from the TokenStrategy vault and composites them into one, in a single transaction. |
+| `ChecksMarketMinter` | `0x0506FBa01d2e88cD232Ed9AE141f6c5F7570EAB9` | The same for four OpenSea listings, filled through Seaport. |
+| `BlackCheckAccelerator` | `0xA31Ad08dc8362eD2eB9Dd15C98f707A19b8aA145` | Pools ETH, buys the cheapest set of checks that makes one single check, and pays depositors in $BLKCHK. |
+| `RerollHunter` | not listed in `deployments/` | Research for the local-only reroll console. |
 
--   **Forge**: Ethereum testing framework (like Truffle, Hardhat and DappTools).
--   **Cast**: Swiss army knife for interacting with EVM smart contracts, sending transactions and getting chain data.
--   **Anvil**: Local Ethereum node, akin to Ganache, Hardhat Network.
--   **Chisel**: Fast, utilitarian, and verbose solidity REPL.
+All three live contracts are verified on Etherscan and **none has been
+audited**. Deploy dates, transactions and constructor values are in
+[`deployments/mainnet.json`](deployments/mainnet.json). The reasoning behind the
+accelerator, and what is still open about it, is in
+[`docs/AUDIT-NOTES.md`](docs/AUDIT-NOTES.md).
 
-## Documentation
+## Do not edit a deployed source file
 
-https://book.getfoundry.sh/
+Not even a comment. Solidity hashes the source into the bytecode's metadata, so
+a restyled file no longer matches what is on chain and can never be re-verified
+against it. If a deployed contract needs a note, put it in `docs/`.
 
-## Usage
-
-### Build
-
-```shell
-$ forge build
-```
-
-### Test
-
-```shell
-$ forge test
-```
-
-### Format
+## Working here
 
 ```shell
-$ forge fmt
+forge build
+forge test                              # fork-free suites
+forge test --fork-url $MAINNET_RPC_URL  # everything, including real listings
+./script/fork-setup.sh                  # anvil fork + deploy, prints the address
 ```
 
-### Gas Snapshots
-
-```shell
-$ forge snapshot
-```
-
-### Anvil
-
-```shell
-$ anvil
-```
-
-### Deploy
-
-```shell
-$ forge script script/Counter.s.sol:CounterScript --rpc-url <your_rpc_url> --private-key <your_private_key>
-```
-
-### Cast
-
-```shell
-$ cast <subcommand>
-```
-
-### Help
-
-```shell
-$ forge --help
-$ anvil --help
-$ cast --help
-```
+The fork suites read `MAINNET_RPC_URL` from the environment. `fork-setup.sh` is
+for rehearsing a sweep against real listings; the fork must report chain id 1,
+because Seaport signatures are bound to it.

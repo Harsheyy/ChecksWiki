@@ -23,13 +23,15 @@ const REVERTS: Record<string, string> = {
   WrongState: 'The pool moved on before this landed — reload and check where it is now.',
   WindowClosed: 'The 72-hour window closed before this landed. The pool can be settled instead.',
   WindowStillOpen: 'The window has not closed yet, so the pool cannot be settled.',
-  BelowMinimum: 'Below the minimum first deposit. The minimum moves with the quote — try again with the figure the card shows now.',
+  BelowMinimum: 'Below the minimum first deposit. It is fixed by the contract — the card shows the figure.',
   NothingToClaim: 'This wallet has no position in that pool.',
   AlreadyClaimed: 'Already claimed — this pool has nothing further to pay you.',
   Overspend: 'The plan costs more than the pool raised. It will re-quote and try again.',
-  NoHeadroom: 'No $BLKCHK supply remains. There are no more pools.',
   CallFailed: 'A purchase in the plan failed — a listing was taken or repriced. The plan re-quotes and tries again.',
-  NotSingleCheck: 'The bag did not compose down to a single check, so nothing was spent.',
+  NotOwned: 'A check in the plan did not arrive — a listing was taken first. The plan re-quotes and tries again.',
+  LadderStalled: 'The bag did not compose down to a single check, so nothing was spent.',
+  MintTooSmall: 'The Black Check contract minted less than a single check is worth, so the sweep was undone.',
+  BadTarget: 'The plan named a marketplace the pool does not buy from.',
 }
 
 /**

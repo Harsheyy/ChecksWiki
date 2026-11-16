@@ -63,6 +63,12 @@ export interface Pool {
    */
   executedPlan: AcquisitionPlan | null
   ethSpentWei: bigint
+  /**
+   * What the pool repaid whoever sent the sweep, for gas. Comes out of the
+   * unspent ETH before it is shared, exactly as `claim` computes it. Absent in
+   * the mock, where nobody pays gas.
+   */
+  executorRefundWei?: bigint
   blkchkMinted: bigint
   /** 1% of blkchkMinted, plus pro-rata truncation dust. */
   feeUnits: bigint

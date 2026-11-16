@@ -81,10 +81,10 @@ packages/
   shared/        Supabase client, Footer, design tokens
 backend/         Node data pipeline (tsx + viem)
 supabase/
-  functions/     11 Deno edge functions
-  migrations/    001–073
+  functions/     17 Deno edge functions
+  migrations/    001–090
 contracts/       Foundry — ChecksRecipeMinter + ChecksMarketMinter (deployed),
-                 BlackCheckAccelerator (built, unaudited, NOT deployed)
+                 BlackCheckAccelerator (deployed 2026-09-22, unaudited)
 Source/          Checks VV Solidity, reference only (gitignored, not compiled here)
 docs/
   plans/         design + impl plans, shipped/ and upcoming/ (gitignored)
@@ -120,8 +120,8 @@ than invented.
 
 ## 4. `apps/works` — the permutation browser
 
-React 19 + Vite + wagmi v3 + Reown AppKit. Routing is `react-router`; `vercel.json`
-carries the SPA rewrite.
+React 19 + Vite + wagmi v3 + Reown AppKit. Routing is `react-router`; the SPA
+rewrites live in `apps/landing/vercel.json`, which serves every app.
 
 | Path | View |
 |---|---|
@@ -142,9 +142,9 @@ deep-links a specific tree panel open.
 |---|---|---|
 | `usePermutationsDB` | `permutations` table | Token Works feed. Counts rows, picks a random offset, takes 900 ordered by `rand_key` |
 | `useAllChecksPermutations` | `all_permutations` where `is_all_listed` | OpenSea feed, 900/page |
-| `useCuratedOutputs` | `get_curated_outputs` RPC | Pages until a short page — no fixed cap |
+| `useCuratedOutputs` | `recipes` function (`curated`) | Locked cards; the server pages the RPC |
 | `useExplorePermutations` | `all_checks` + on-chain fallback | Up to 10 arbitrary IDs |
-| `useMyChecks` | Alchemy `getNFTsForOwner` → `all_checks` → chain | 48h localStorage cache |
+| `useMyChecks` | Alchemy `getNFTsForOwner` → `all_checks` → chain | 10 min localStorage cache |
 | `useMyCheckPermutations` | in-memory | Generates P(n,4), capped 2500, chunked 80/frame |
 | `useGlobalTraitSearch` | `permutations` | Server-side trait filter, capped 500 |
 | `usePatternLayouts` | `search_pattern_layouts` RPC | 180ms debounce, keyed on bitmask |
@@ -292,9 +292,9 @@ and minted 0.015625 $BLKCHK.
   the window down to its last ten seconds. `src/mock/MockBar.tsx` holds the two
   things that are genuinely view choices — which route the card shows, and starting
   over.
-- Mock state can be **shared** through `accelerator_mock_state` when
-  `VITE_ACCELERATOR_DB=1`, so two people see the same pool. That row is
-  world-writable by design; anyone with the link can drive it.
+- Mock state is in-memory and local to the tab. It used to be shareable through a
+  world-writable `accelerator_mock_state` row; that table and the code that
+  mirrored into it were dropped in migration 093, once the site ran chain mode.
 - `usePredictedCheck` simulates the ladder from `all_checks.check_struct` and shows
   nothing rather than a partial result — a missing burner changes the genes of
   everything above it.
@@ -317,13 +317,11 @@ the page does not.
    `VITE_CHAIN_MODE=1` (both are build-time, so redeploy after setting them).
 2. Land spec 3's indexer **first**: `goal_at_activation_wei` and `peak_funding_bps`
    are sampled while a pool is live and cannot be backfilled afterwards.
-3. Delete `src/mock/` and the seven imports of it — `main.tsx` (hydrateFromDb),
+3. Delete `src/mock/` and the six imports of it —
    `routes/LivePool.tsx` (MockBar), `routes/Operator.tsx` (mock-state row),
    `data/useAccelerator.ts` (the store branch), `data/useChecksData.ts` (the dynamic
    import), `components/Deposit.tsx` (outcome picker) and `components/PoolCard.tsx`
-   (speed-up). Then `DROP TABLE accelerator_mock_state;`.
-4. Decide what checks.wiki/blkchk is: it is public and unlinked today, with a
-   world-writable mock behind it.
+   (speed-up).
 
 ---
 
@@ -344,7 +342,7 @@ Node 20+, `tsx`, viem. No bundler. Every script logs to `sync_log`.
 | `populate-ranked-permutations.ts` | **nightly, 2AM UTC (GitHub Actions)** | Token Works feed, cap 100k |
 | `populate-market-permutations.ts` | manual | OpenSea feed, cap 250k |
 | `hunt-diversity.ts` | offline, long-running | Unbiased pattern census; resumable |
-| `build-pattern-library.ts` | after hunts | Merge every hunt into `pattern_layouts` / `pattern_variations` |
+| `build-pattern-library.ts` | after hunts | Merge every hunt into `pattern_layouts` + private Storage shards (`pattern_variations` was dropped in 084) |
 
 **`tokenURI` is never multicalled.** Each call renders an SVG on-chain at ~2M gas;
 500 of them would be 1B gas against a 550M limit. `backfill.ts` keeps two viem
@@ -352,7 +350,7 @@ clients for this reason — a multicall client for `ownerOf`/`getCheck`, and a d
 one running 20 concurrent `eth_call`s for `tokenURI`.
 
 **The nightly refresh is staging-and-swap, and this is not optional.** It writes to
-`permutations_staging` and calls `swap_permutations()` only after a complete run.
+`permutations_staging` and calls `swap_permutation_source()` only after a complete run.
 The swap is one transaction and **refuses to publish empty staging**. Before
 migration 054 the script truncated first and computed second; on 2026-08-06 it
 crashed in between and left the Explore feed blank. It also fails loudly rather than
@@ -416,14 +414,13 @@ four `check_struct` blobs inline, so a curated card renders without a second fet
 and works for tokens that aren't in `all_checks` at all. No FK constraints on token
 IDs, for that same reason. A row is deleted when its like count reaches zero.
 
-**`accelerator_mock_state`** — one row, one jsonb document: the accelerator mock's
-shared state. **World-writable on purpose** — the mock has no server and the browser
-is its only writer — and authoritative over nothing. Drop it when the contract
-ships.
+**`uncredited_payments`** — ETH that reached the credits address and could not be
+credited: no package within tolerance, or sent from a contract wallet. Written by
+`credits-webhook`, resolved by hand (credit or refund, then set `resolved_at`).
 
 **Others:** `editions_checks`, `checkmath_snapshots`, `checkmath_daily`,
-`checkmath_events`, `checkmath_singles`, `pattern_layouts`, `pattern_variations`
-(+ `_staging` twins), `connected_wallets`, `wallet_credits`, `credit_charges`,
+`checkmath_events`, `checkmath_singles`, `pattern_layouts`
+(+ `_staging` twin), `connected_wallets`, `wallet_credits`, `credit_charges`,
 `credited_transfers`, `recipe_mints`, `pricing_config`, `pricing_packages`,
 `wallet_sessions`, `siwe_nonces`, `sync_log`.
 
@@ -475,12 +472,14 @@ The mint side needs no backfill: nothing has been minted yet.
 
 ### RPCs
 
-*Public (anon-callable):* `get_curated_outputs`, `get_my_liked_keys`, `toggle_like`,
+*Public (anon-callable):*
 `log_wallet_connect`, `log_explore_query`, `get_checkmath_daily_history`,
 `get_wallet_balance`, `charge_credits`, `search_pattern_layouts`,
-`get_pattern_layout_recipes`.
+`get_feed_page` (Token Works only).
 
-*Service-role only:* `swap_permutations`, `truncate_permutations_staging`,
+*Service-role only:* `get_curated_outputs`, `get_like_summaries`, `get_my_liked_keys`,
+`toggle_like` and the market branch of `get_feed_page` (all since 095; reached
+through the `recipes` function), `swap_permutation_source`, `truncate_permutations_staging_source`,
 `swap_pattern_library`, `truncate_pattern_staging`, `bulk_update_check_prices`,
 `bulk_update_editions_prices`, `bulk_update_check_svg`,
 `sync_all_listed_permutations`, `backfill_permutation_costs`,
@@ -515,9 +514,40 @@ Two concurrency patterns worth copying:
 | `siwe-nonce` / `siwe-verify` | browser | Sign-In With Ethereum |
 | `market-fulfillment` | browser | Seaport calldata for an allow-listed fulfiller |
 | `blkchk-stats` | browser | $BLKCHK holder count, derived from Transfer logs |
+| `recipes` | browser | Paid recipes as sealed handles: feed, curated, art, likes, and the one paid call that opens a recipe |
+| `trait-search` | browser | Charges `search_query`, returns matches as handles |
+| `pattern-recipes` | browser | Charges `pattern_query`, returns a layout's recipes as handles |
 
 The stagger is intentional: prices land at :15 and :20 so checkmath at :30 always
 computes on fresh data.
+
+### Paid recipes never reach the browser as token ids
+
+A recipe is four token ids, and on the OpenSea feed, in Curated, in trait search
+and in pattern results those ids are what a credit buys. Cards there carry a
+**handle** instead: the four ids sealed by the server
+(`_shared/recipeHandle.ts`, keyed by the `RECIPE_HANDLE_KEY` secret). The same
+recipe always seals to the same handle, which is what lets likes be counted per
+recipe without naming it.
+
+- **Art.** A card cannot draw itself without its tokens, so `recipes` composes it
+  and returns only what to draw (`CheckArt`: colour indexes, speed, direction).
+  Cards ask as they scroll into view, 48 to a call. `svgFromArt()` draws it.
+- **Opening.** `recipes` action `open` charges `recipe_view` and returns the ids
+  in the same call. Reopening the same recipe the same UTC day is free. Action
+  `mint` returns them free for a blind mint, to a signed-in wallet, for at most
+  ten different recipes a day (`recipe_mint_unlocks`).
+- **Likes** are keyed by handle. A card built from ids the browser holds asks for
+  its handle (`handleOf` in `apps/works/src/recipes.ts`).
+- **Still in the clear, on purpose:** the Token Works feed (free to open) and the
+  ID and wallet searches (the browser builds those from ids the visitor typed or
+  owns).
+- **One art engine, copied.** Edge functions cannot import from `packages/`, so
+  `_shared/checksArt.ts` is a byte-for-byte copy of
+  `packages/shared/src/checksArt.ts`. `tests/recipe-handle.test.ts` fails if they
+  differ; after editing one, copy it over the other.
+- **Working on it locally.** Run the function with `deno run` and set
+  `VITE_RECIPES_FN_URL` to its address; the works app then talks to that copy.
 
 **All of these run with `verify_jwt = false`** (`supabase/config.toml`), because
 pg_net can't sign JWTs and Alchemy doesn't send one. They authenticate themselves:
@@ -561,7 +591,16 @@ The 73 migrations read as an incident log. The ones that will bite you if unknow
 - **071** — the two combination variants above. A schema change is not shipped until
   the *deployed* code is reading it; applying this one before the edge function was
   redeployed is what caused a production incident.
-- **072** — `accelerator_mock_state`, the world-writable mock row. Drop with the mock.
+- **072** — `accelerator_mock_state`, the world-writable mock row. Dropped in 093.
+- **091** — the two accelerator cron jobs now send the cron secret. Apply before
+  deploying the functions that check it.
+- **092** — `uncredited_payments`, and a daily prune of expired sign-in rows.
+- **093** — drops four functions nothing calls and `accelerator_mock_state`.
+- **094** — `recipe_mint_unlocks`, the daily cap on blind mints. Apply before
+  deploying `recipes`.
+- **095** — closes every anonymous path to a paid recipe's token ids: the market
+  branch of `get_feed_page`, the curated and like functions, and the two curated
+  tables. Apply **last**, after the functions and both frontends are live.
 
 ---
 
@@ -575,7 +614,7 @@ The 73 migrations read as an incident log. The ones that will bite you if unknow
 | TokenStrategy (impl) | `0x4839e62bceb19b38938f15e2edeb8cdc98bfbb74` |
 | ChecksRecipeMinter | `0x68D4E9ce1e23274e1Cfb1574D2dBA4Ca84e709aF` |
 | ChecksMarketMinter | deployed 2026-08-17, unaudited, no real mint has run |
-| BlackCheckAccelerator | built, unaudited, **not deployed** |
+| BlackCheckAccelerator | `0xA31Ad08dc8362eD2eB9Dd15C98f707A19b8aA145`, deployed 2026-09-22, unaudited |
 | Black Check | `0x718477c471b335ee0ca29b9f4b95edd26d2ede54` |
 
 ### ChecksRecipeMinter
@@ -655,10 +694,10 @@ loadRandom() → COUNT permutations → random offset → 900 rows ORDER BY rand
 **Nightly refresh**
 ```
 GitHub Actions 2AM UTC → populate-ranked-permutations.ts
-  → truncate_permutations_staging()
+  → truncate_permutations_staging_source(4, 4)
   → load eligible tokenstr checks (low band OR gradient, usable struct)
   → P(n,4) per checks_count group, weighted, cap 100k → insert to staging
-  → swap_permutations()   ← the only moment the live table changes
+  → swap_permutation_source(4, 4)   ← the only moment the live table changes
 ```
 
 **Price sync**
@@ -709,7 +748,9 @@ the first three only; chain mode is local-fork work.
 **Edge function secrets** — `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`,
 `ALCHEMY_API_KEY`, `OPENSEA_API_KEY`, `CRON_SECRET`,
 `TOKENSTR_WEBHOOK_SIGNING_KEY`, `WEBHOOK_SIGNING_KEY`,
-`CREDITS_WEBHOOK_SIGNING_KEY`, `CREDITS_RECEIVING_ADDRESS`. `CRON_SECRET` must also
+`CREDITS_WEBHOOK_SIGNING_KEY`, `CREDITS_RECEIVING_ADDRESS`, `RECIPE_HANDLE_KEY`
+(32+ random characters; changing it changes every handle, which is harmless but
+empties browser caches of them). `CRON_SECRET` must also
 exist in Vault as `cron_secret` for pg_cron to read.
 
 **GitHub Actions** — `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`.

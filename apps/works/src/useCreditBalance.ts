@@ -1,61 +1,47 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useEffect, useCallback, useSyncExternalStore } from 'react'
 import { supabase } from '@checks-wiki/shared'
 
-// Module-level shared cache + pub/sub, mirroring the pattern in siweConfig.ts
-// (sessionListeners / subscribeToSiweSession / notifySiweSessionListeners).
-// Without this, Navbar/SearchPage/PatternsBrowse each held their own
-// independent balance state, so a charge made in one place never updated
-// the Navbar's chip until an unrelated re-render happened to re-fetch it —
-// letting the spec's "always visible before a charge can happen" balance
-// go stale/too-high indefinitely.
-const balanceCache = new Map<string, number>()
-type BalanceListener = () => void
-const balanceListeners = new Set<BalanceListener>()
+// One module-level store for every wallet's balance, read with
+// useSyncExternalStore. Navbar, SearchPage and PatternsBrowse each show the
+// balance, and when they held their own copies a charge made in one place did
+// not reach the Navbar's chip until something unrelated re-rendered it — which
+// let the "always visible before a charge can happen" balance sit too high.
+// With one store there is one value, and a refresh anywhere updates them all.
+const balances = new Map<string, number>()
+const inFlight = new Set<string>()
+const listeners = new Set<() => void>()
 
-function subscribeToBalance(listener: BalanceListener): () => void {
-  balanceListeners.add(listener)
-  return () => balanceListeners.delete(listener)
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
 }
 
-function notifyBalanceListeners(): void {
-  for (const listener of balanceListeners) listener()
+function notify(): void {
+  for (const listener of listeners) listener()
+}
+
+function fetchBalance(key: string): void {
+  if (!supabase) return
+  inFlight.add(key)
+  notify()
+  supabase
+    .rpc('get_wallet_balance', { p_wallet_address: key })
+    .then(({ data, error }) => {
+      if (!error && data !== null) balances.set(key, Number(data))
+      inFlight.delete(key)
+      notify()
+    })
 }
 
 export function useCreditBalance(address: string | undefined) {
   const key = address?.toLowerCase()
-  // Seed from the shared cache if another instance already fetched this
-  // wallet's balance — avoids a redundant fetch on mount.
-  const [balance, setBalance] = useState<number | null>(() => (key ? balanceCache.get(key) ?? null : null))
-  const [loading, setLoading] = useState(false)
 
-  const refresh = useCallback(() => {
-    if (!supabase || !address) { setBalance(null); return }
-    const lower = address.toLowerCase()
-    setLoading(true)
-    supabase
-      .rpc('get_wallet_balance', { p_wallet_address: lower })
-      .then(({ data, error }) => {
-        if (!error && data !== null) {
-          const value = Number(data)
-          balanceCache.set(lower, value)
-          setBalance(value)
-          notifyBalanceListeners()
-        }
-        setLoading(false)
-      })
-  }, [address])
+  const balance = useSyncExternalStore(subscribe, () => (key ? balances.get(key) ?? null : null))
+  const loading = useSyncExternalStore(subscribe, () => (key ? inFlight.has(key) : false))
+
+  const refresh = useCallback(() => { if (key) fetchBalance(key) }, [key])
 
   useEffect(() => { refresh() }, [refresh])
-
-  // Re-render (without re-fetching) whenever ANY useCreditBalance instance
-  // refreshes — including one for the same wallet address fetched elsewhere.
-  useEffect(() => {
-    if (!key) return
-    return subscribeToBalance(() => {
-      const cached = balanceCache.get(key)
-      if (cached !== undefined) setBalance(cached)
-    })
-  }, [key])
 
   return { balance, loading, refresh }
 }

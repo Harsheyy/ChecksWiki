@@ -11,12 +11,13 @@ const RPC = ALCHEMY_KEY ? `https://eth-mainnet.g.alchemy.com/v2/${ALCHEMY_KEY}` 
  * null while loading or if the read fails.
  */
 export function useBlkchkBalance(address: string | null): { balance: number | null; loading: boolean } {
-  const [state, setState] = useState<{ balance: number | null; loading: boolean }>({ balance: null, loading: Boolean(address) })
+  // The last read, and the address it was for. A different address is loading
+  // by comparison, so nothing has to be reset when the wallet changes.
+  const [read, setRead] = useState<{ address: string; balance: number | null } | null>(null)
 
   useEffect(() => {
     if (!address) return
     const controller = new AbortController()
-    setState({ balance: null, loading: true })
     const data = `0x70a08231${address.toLowerCase().replace(/^0x/, '').padStart(64, '0')}`
     fetch(RPC, {
       method: 'POST',
@@ -31,15 +32,17 @@ export function useBlkchkBalance(address: string | null): { balance: number | nu
         // Split to keep precision: whole part and 18-decimal fraction.
         const whole = Number(raw / 10n ** 18n)
         const frac = Number(raw % 10n ** 18n) / 1e18
-        setState({ balance: whole + frac, loading: false })
+        setRead({ address, balance: whole + frac })
       })
       .catch(() => {
-        if (!controller.signal.aborted) setState({ balance: null, loading: false })
+        if (!controller.signal.aborted) setRead({ address, balance: null })
       })
     return () => controller.abort()
   }, [address])
 
-  return state
+  if (!address) return { balance: null, loading: false }
+  if (read?.address !== address) return { balance: null, loading: true }
+  return { balance: read.balance, loading: false }
 }
 
 /** 0.000353 → "0.000353", 0.0469 → "0.0469", 0 → "0": four significant digits. */

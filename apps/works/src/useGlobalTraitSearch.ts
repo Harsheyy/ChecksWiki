@@ -1,12 +1,7 @@
 // apps/works/src/useGlobalTraitSearch.ts
 import { useState, useCallback } from 'react'
 import { supabase } from '@checks-wiki/shared'
-import {
-  attachChecks,
-  rowToPermutationResult,
-  type PermRow,
-  type PermRowBasic,
-} from './usePermutationsDB'
+import { lockedResult, type LockedRow } from './recipes'
 import type { PermutationResult } from './useAllPermutations'
 import type { SearchFilters } from './searchFilters'
 
@@ -22,10 +17,14 @@ export const GLOBAL_TRAIT_LIMIT = 500
 // client-side and this hook queried the anon-readable searchable_permutations
 // view directly, which let anyone with the public key search for free.
 
-// tokenstr_count rides along on every row so each result can be tagged with
+// Each match arrives as a sealed handle with its traits and cost, not as token
+// ids: the search charge buys the list of what matches, and opening one is its
+// own charge, made by the server that holds the recipe (see recipes.ts).
+//
+// tokenstrCount rides along on every row so each result can be tagged with
 // where it came from — see toResult below.
-interface SearchRow extends PermRowBasic {
-  tokenstr_count: number
+interface SearchRow extends LockedRow {
+  tokenstrCount: number
 }
 
 export interface TraitSearchAuth {
@@ -66,14 +65,13 @@ export interface GlobalTraitSearchState {
 // contract. A market composite left untagged would advertise a purchase that
 // cannot execute for tokens the contract does not hold — so the tag is derived
 // per row rather than defaulted.
-function toResult(row: PermRow & { tokenstr_count: number }): PermutationResult {
-  return {
-    ...rowToPermutationResult(row),
-    fromTokenWorks: row.tokenstr_count === 4,
+function toResult(row: SearchRow): PermutationResult {
+  return lockedResult(row, {
+    fromTokenWorks: row.tokenstrCount === 4,
     // The searchable view holds only fully-Token-Works (4) and fully-market (0)
     // rows, so 0 is a safe all-OpenSea signal here.
-    marketMintable: row.tokenstr_count === 0,
-  }
+    marketMintable: row.tokenstrCount === 0,
+  })
 }
 
 export function useGlobalTraitSearch() {
@@ -89,7 +87,7 @@ export function useGlobalTraitSearch() {
       let res: EdgeResponse | null = null
       for (let attempt = 0; attempt <= SERVE_RETRIES; attempt++) {
         const { data, error } = await supabase.functions.invoke<EdgeResponse>('trait-search', {
-          body: { ...auth, walletAddress: auth.walletAddress.toLowerCase(), filters },
+          body: { ...auth, walletAddress: auth.walletAddress.toLowerCase(), filters, v: 2 },
         })
         // Non-2xx arrives as `error` with the JSON body on error.context.
         res = data ?? await readErrorBody(error)
@@ -105,10 +103,8 @@ export function useGlobalTraitSearch() {
       }
 
       const total = res.total ?? 0
-      // attachChecks spreads each input row, so tokenstr_count survives the join
-      const rows = await attachChecks(res.rows ?? []) as (PermRow & { tokenstr_count: number })[]
       setState({
-        permutations: rows.map(toResult),
+        permutations: (res.rows ?? []).map(toResult),
         totalMatches: total,
         capped: total > GLOBAL_TRAIT_LIMIT,
         loading: false,

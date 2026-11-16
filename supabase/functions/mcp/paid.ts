@@ -139,7 +139,7 @@ async function patternRecipes(ctx: Ctx, { cellsKey, page }: { cellsKey: string; 
   })
   const text = [
     `Layout ${cellsKey} · ${layout.minority_size}-check shape · ${layout.variety} colour pairs · ${layout.total_recipes} recipes`,
-    (charged.replayed ? 'Already paid for this layout today' : 'Charged 0.5 credits for this layout') + ` · ${charged.balance} left. Its other pages are free until midnight UTC.`,
+    (charged.replayed ? 'Already paid for this layout today' : `Charged ${charged.credits} credits for this layout`) + ` · ${charged.balance} left. Its other pages are free until midnight UTC.`,
     '',
     ...rows.map(r => `${String(r.n).padStart(3)}. ${recipeText(r.recipe)} · ${r.colours.minority} on ${r.colours.majority} · ${r._text}`),
     '',
@@ -178,7 +178,7 @@ async function searchComposites(ctx: Ctx, args: {
   }))
   const text = [
     `${found.total} composites match · showing a random ${rows.length}.`,
-    (charged.replayed ? 'Already paid for this search today' : 'Charged 0.5 credits') + ` · ${charged.balance} left. The same search again today is free and returns a new sample.`,
+    (charged.replayed ? 'Already paid for this search today' : `Charged ${charged.credits} credits`) + ` · ${charged.balance} left. The same search again today is free and returns a new sample.`,
     '',
     ...rows.map((r, i) => `${String(i + 1).padStart(3)}. ${recipeText(r.recipe)} → ${r.checks} checks, ${r.colorBand}, ` +
       `${r.gradient} gradient, ${r.speed}, ${r.shift} · ${eth(r.totalCost)} via ${r.source}`),
@@ -219,7 +219,7 @@ async function getComposite(ctx: Ctx, a: { keeper1: number; burner1: number; kee
       return `  ${role[i].padEnd(8)} #${id} — ${t.checks_count} checks, ${t.color_band}, ${t.gradient} gradient · ${where(t)}` }),
     '',
     `To make it today: ${b.text}.` + (b.listed < 4 ? ' The rest are held and would have to be bought privately.' : ''),
-    (charged.replayed ? 'Already paid for this recipe today' : 'Charged 0.25 credits') + ` · ${charged.balance} left.`,
+    (charged.replayed ? 'Already paid for this recipe today' : `Charged ${charged.credits} credits`) + ` · ${charged.balance} left.`,
     ...(ids.some(id => info.get(id)!.is_tokenstr) ? [`Token Works tokens are bought from the TokenStrategy vault: ${TOKEN_WORKS_URL}`] : []),
   ]
   return result(lines.join('\n'), {

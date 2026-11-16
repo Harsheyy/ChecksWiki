@@ -82,10 +82,14 @@ export function expectedUnits(pool: Pool, plan: AcquisitionPlan, depositedWei: b
   return (projected * depositedWei) / pool.totalDepositedWei
 }
 
-/** Deposits the sweep did not spend. Refunded pro-rata after distribution. */
+/**
+ * Deposits the sweep did not spend, less the executor's gas refund — the same
+ * `totalDepositedWei - ethSpentWei - executorRefundWei` the contract's `claim`
+ * divides. Refunded pro-rata after distribution.
+ */
 export function surplusWei(pool: Pool): bigint {
   if (pool.state !== 'Distributed') return 0n
-  return pool.totalDepositedWei - pool.ethSpentWei
+  return pool.totalDepositedWei - pool.ethSpentWei - (pool.executorRefundWei ?? 0n)
 }
 
 /**

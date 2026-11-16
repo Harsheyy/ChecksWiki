@@ -17,10 +17,11 @@ export function usePricing() {
     pattern_query: 0,
     shuffle: 0,
   })
-  const [loading, setLoading] = useState(true)
+  // Nothing to wait for when there is no Supabase client to ask.
+  const [loading, setLoading] = useState(supabase !== null)
 
   useEffect(() => {
-    if (!supabase) { setLoading(false); return }
+    if (!supabase) return
     supabase
       .from('pricing_config')
       .select('action_type, price_credits')

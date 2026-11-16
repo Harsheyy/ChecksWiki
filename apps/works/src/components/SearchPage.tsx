@@ -3,9 +3,10 @@ import { useState, useMemo, useCallback, useEffect, useRef, useLayoutEffect, mem
 import { useAccount } from 'wagmi'
 import { InfiniteGrid } from './InfiniteGrid'
 import { TraitMultiSelect } from './TraitMultiSelect'
-import { SearchInputTabs, parseIds, type SearchInputMode } from './SearchInputTabs'
+import { SearchInputTabs, type SearchInputMode } from './SearchInputTabs'
+import { parseIds } from '../searchIds'
 import { PatternsBrowse } from './PatternsBrowse'
-import { CHECK_PATH } from './PatternPaintGrid'
+import { CHECKS_PATH } from '../checksArtJS'
 import {
   emptySearchFilters,
   hasActiveSearchFilters,
@@ -24,6 +25,7 @@ import { useBackgroundPermutations } from '../useBackgroundPermutations'
 import { isValidAddress } from '../utils'
 import { useSiweSession } from '../useSiweSession'
 import { chargeCredits } from '../chargeCredits'
+import { describeUnlockFailure, openRecipe } from '../recipes'
 import { useCreditBalance } from '../useCreditBalance'
 import { usePricing } from '../usePricing'
 import { useTransientMessage } from '../useTransientMessage'
@@ -58,7 +60,7 @@ function SkeletonChecksDefs() {
           {Array.from({ length: 20 }, (_, i) => (
             <path
               key={i}
-              d={CHECK_PATH}
+              d={CHECKS_PATH}
               fillRule="evenodd"
               transform={`translate(${196 + (i % 4) * 72}, ${160 + Math.floor(i / 4) * 72}) scale(2)`}
             />
@@ -388,11 +390,13 @@ export function SearchPage({ getLikeInfo }: SearchPageProps) {
     && resolvedWallet.toLowerCase() === address.toLowerCase()
 
   const recipeChargingRef = useRef(false)
-  const chargeForRecipeView = useCallback(async (): Promise<boolean> => {
+  const chargeForRecipeView = useCallback(async (perm: PermutationResult): Promise<boolean | PermutationResult> => {
     if (recipeChargingRef.current) return false
     recipeChargingRef.current = true
     try {
-      if (isOwnWalletResult) return true
+      // Own-wallet results are built in the browser from tokens it holds, so
+      // they are never locked.
+      if (isOwnWalletResult && !perm.locked) return true
 
       if (!isConnected || !address) {
         setSubmitError('Connect a wallet to view this recipe.')
@@ -402,6 +406,22 @@ export function SearchPage({ getLikeInfo }: SearchPageProps) {
       if (!sessionToken) {
         setSubmitError('Sign the wallet prompt to continue.')
         return false
+      }
+      // A trait-search result is a sealed handle: the server charges and
+      // returns the recipe in one call. ID and wallet results hold their
+      // tokens already, and are charged for here.
+      if (perm.locked) {
+        const opened = await openRecipe(perm, { walletAddress: address, sessionToken })
+        if (!opened.ok) {
+          if (opened.message === 'insufficient_balance') {
+            setFundingPrompt({ actionType: 'recipe_view', priceCredits: prices.recipe_view })
+          } else {
+            setSubmitError(describeUnlockFailure(opened.message))
+          }
+          return false
+        }
+        credits.refresh()
+        return opened.result
       }
       const idempotencyKey = crypto.randomUUID()
       const charge = await chargeCredits(address, sessionToken, 'recipe_view', idempotencyKey)
@@ -747,7 +767,6 @@ export function SearchPage({ getLikeInfo }: SearchPageProps) {
         </div>
       ) : (
         <div className="search-fixed-bar" ref={fixedBarRef}>
-          {/* LEFT: trait + price filters (desktop only) */}
           {/* LEFT: trait + price filters laid out horizontally (desktop only) */}
           <div className="search-fixed-bar__filters">
             {filterControls}

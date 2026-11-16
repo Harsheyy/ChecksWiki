@@ -4,7 +4,7 @@
  * Receives Alchemy "Address Activity" webhook payloads for the TokenStrategy wallet.
  * Tracks ERC-721 Checks tokens entering or leaving the wallet:
  *   - Token received → fetch from chain and upsert into all_checks
- *   - Token sent     → delete from all_checks and clean up permutations
+ *   - Token sent     → clear its vault flag and price, and drop its permutations
  *
  * Deploy: supabase functions deploy tokenstr-webhook
  *
@@ -27,6 +27,7 @@ const TOKEN_STRATEGY_ADDRESS = '0x2090dc81f42f6ddd8deace0d3c3339017417b0dc'
 
 // ERC-721 Transfer topic: keccak256("Transfer(address,address,uint256)")
 const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef'
+const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000'
 
 Deno.serve(async (req: Request) => {
   // Fail closed: without the signing key we cannot authenticate payloads,
@@ -77,19 +78,34 @@ async function handlePayload(payload: AlchemyWebhookPayload): Promise<Response> 
         await refetchAndUpsert(tokenId, alchemyKey, supabase)
         processed++
       } else if (from === TOKENSTR_WALLET) {
-        // Token left our wallet — delete and clean up permutations
-        console.log(`Token ${tokenId} left TokenStrategy wallet — deleting.`)
-        // permutations has FK constraints on all_checks — clean up first. One
-        // table since the merge (064); both feeds previously took this same
-        // all-positions delete, so no source scoping is needed.
+        // Token left our wallet. It still exists — someone bought it — so the
+        // row stays and only stops being a vault token. Deleting it dates from
+        // when this table held vault tokens and nothing else; now it holds
+        // every check, and a deleted row takes the token out of search and out
+        // of any curated output built on it until something re-adds it.
+        console.log(`Token ${tokenId} left TokenStrategy wallet — unmarking.`)
+        // Every permutation it appears in was priced and counted as a vault
+        // token, so those rows are stale whichever feed they are in. The
+        // nightly populate rebuilds them from the token's new state.
         await supabase
           .from('permutations')
           .delete()
           .or(`keeper_1_id.eq.${tokenId},burner_1_id.eq.${tokenId},keeper_2_id.eq.${tokenId},burner_2_id.eq.${tokenId}`)
 
+        // The vault price went with the vault. sync-market-prices picks the
+        // token up on its next run if the buyer lists it on OpenSea.
+        const burned = to === ZERO_ADDRESS
         await supabase
           .from('all_checks')
-          .delete()
+          .update({
+            is_tokenstr: false,
+            owner: to,
+            is_burned: burned,
+            eth_price: null,
+            is_listed: false,
+            price_source: null,
+            last_synced_at: new Date().toISOString(),
+          })
           .eq('token_id', tokenId)
 
         processed++

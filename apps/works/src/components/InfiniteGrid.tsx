@@ -42,13 +42,19 @@ interface Props {
   /** `true` opens the panel, `false` silently does nothing (the original
    *  contract, still used by Search and Patterns, which show their own
    *  banners), and a LockReason opens LockedRecipePanel instead. */
-  onBeforeSelect?: (perm: PermutationResult) => Promise<boolean | LockReason>
+  /** A locked card (one that holds a handle and not its tokens) cannot be
+   *  opened by this component at all: the gate has to return the recipe it
+   *  got from the server, and that is what the panel then shows. */
+  onBeforeSelect?: (perm: PermutationResult) => Promise<boolean | LockReason | PermutationResult>
   /** Required alongside a reason-returning onBeforeSelect. */
   lockedPanelProps?: {
     priceCredits: number
     errorMessage?: string
     onConnect: () => void
     onBuyCredits: (actionType: 'recipe_view', priceCredits: number) => void
+    /** The recipe behind a locked card, for buying the composite without
+     *  unlocking it. Omitted where locked cards cannot be minted blind. */
+    onMintUnlock?: (perm: PermutationResult) => Promise<PermutationResult | LockReason>
   }
 }
 
@@ -61,6 +67,8 @@ interface Props {
 // already uniquely encodes the index/token composition as a fallback for
 // chain mode where tokenIds may be absent.
 function permKey(p: PermutationResult): string {
+  // A locked card has no token ids; its handle is the recipe's identity.
+  if (p.locked && p.handle) return p.handle
   return p.def.tokenIds ? p.def.tokenIds.join(',') : p.def.label
 }
 
@@ -71,6 +79,25 @@ export function InfiniteGrid({ permutations, ids, showFlags, hasFilters, hasErro
   const rafRef                     = useRef(0)
   const prevTile                   = useRef({ w: 0, h: 0 })
 
+  // The scroll container's size, measured when it mounts and whenever it
+  // resizes. Held in state because the virtual window below is computed from
+  // it during render, and a ref read there would not re-render on resize.
+  const [viewport, setViewport] = useState<{ w: number; h: number } | null>(null)
+  const resizeObserver = useRef<ResizeObserver | null>(null)
+  const attachContainer = useCallback((el: HTMLDivElement | null) => {
+    resizeObserver.current?.disconnect()
+    resizeObserver.current = null
+    containerRef.current = el
+    if (!el) return
+    const measure = () => setViewport(prev =>
+      prev && prev.w === el.clientWidth && prev.h === el.clientHeight
+        ? prev
+        : { w: el.clientWidth, h: el.clientHeight })
+    measure()
+    resizeObserver.current = new ResizeObserver(measure)
+    resizeObserver.current.observe(el)
+  }, [])
+
   const visible = useMemo(
     () => permutations.filter((_, i) => showFlags[i]),
     [permutations, showFlags]
@@ -80,29 +107,38 @@ export function InfiniteGrid({ permutations, ids, showFlags, hasFilters, hasErro
   // ── Deep-link bridge: token-ID selection ⇄ key-based selection ───────────
   // Apply the initial ?recipe= selection exactly once, after the feed arrives.
   const [lock, setLock] = useState<{ reason: LockReason; perm: PermutationResult } | null>(null)
+  // Recipes the gate handed back for locked cards, by card key. The card in
+  // the grid stays locked; this is what its panel shows.
+  const [opened, setOpened] = useState<Map<string, PermutationResult>>(new Map())
   // Buying the composite from the locked panel, without unlocking the recipe.
   // Held separately from `selected` so the locked panel stays up behind the
   // mint modal — closing the modal must not reveal a recipe nobody paid for.
   const [buying, setBuying] = useState<PermutationResult | null>(null)
   const buyingKind = buying ? compositeMintKind(buying, { dbMode, hideBuy, marketBuy }) : null
 
-  const appliedInitial = useRef(!initialSelectedIds)
-  useEffect(() => {
-    if (appliedInitial.current || !initialSelectedIds || N === 0) return
-    appliedInitial.current = true
+  // Adjusted during render rather than in an effect: the selection is derived
+  // from props that have just arrived, and an effect would paint the grid once
+  // without it first.
+  const [appliedInitial, setAppliedInitial] = useState(!initialSelectedIds)
+  if (!appliedInitial && initialSelectedIds && N > 0) {
+    setAppliedInitial(true)
     const match = visible.find(p =>
       p.def.tokenIds && p.def.tokenIds.join(',') === initialSelectedIds.join(',')
     )
+    // No match means the recipe is gone from the feed. Nothing is selected, and
+    // the mirror below drops the param once `appliedInitial` flips.
     if (match) setSelected(permKey(match))
-    else onSelectedChange?.(null)  // recipe gone from feed — drop the param
-  }, [visible, N, initialSelectedIds, onSelectedChange])
+  }
+
+  // An empty feed has nothing to keep open.
+  if (N === 0 && selected !== null) setSelected(null)
 
   // Mirror open/close up for URL sync (skip while a deep link is still pending)
   const selectedPermForSync = selected !== null ? visible.find(p => permKey(p) === selected) ?? null : null
   useEffect(() => {
-    if (!onSelectedChange || !appliedInitial.current) return
+    if (!onSelectedChange || !appliedInitial) return
     onSelectedChange(selectedPermForSync?.def.tokenIds ?? null)
-  }, [selectedPermForSync, onSelectedChange])
+  }, [selectedPermForSync, onSelectedChange, appliedInitial])
 
   // Fixed-width grid capped at MAX_COLS — gives a ~50×50 layout for 2500 items
   const cols = N > 0 ? Math.min(MAX_COLS, Math.ceil(Math.sqrt(N))) : 1
@@ -134,7 +170,44 @@ export function InfiniteGrid({ permutations, ids, showFlags, hasFilters, hasErro
     })
   }, [shouldLoop, tileW, tileH, N])
 
-  useEffect(() => { if (N === 0) setSelected(null) }, [N])
+  // One path for a card click and for the locked panel's retry. `clicked` is
+  // captured by the caller: `visible` may be recomputed while the gate's
+  // signature or charge is pending, so an index could point elsewhere by the
+  // time it resolves. permKey(clicked) stays correct.
+  async function selectCard(clicked: PermutationResult, fromRetry = false) {
+    const key = permKey(clicked)
+    if (onBeforeSelect) {
+      const proceed = await onBeforeSelect(clicked)
+      if (typeof proceed === 'object') {
+        setOpened(prev => new Map(prev).set(key, proceed))
+      } else if (proceed !== true) {
+        // A reason means "explain why"; plain false keeps the original silent
+        // behaviour for callers with banners. A retry that fails silently
+        // leaves the panel as it was.
+        if (proceed !== false) setLock({ reason: proceed, perm: clicked })
+        else if (!fromRetry) setLock(null)
+        return
+      } else if (clicked.locked) {
+        // The gate said yes but returned no recipe. There is nothing to show.
+        return
+      }
+      setLock(null)
+    } else if (clicked.locked) {
+      return
+    }
+    setSelected(key)
+  }
+
+  // Buying the composite from the locked panel. A locked card's tokens come
+  // from the server; any other card already has them.
+  async function buyComposite(perm: PermutationResult) {
+    if (!perm.locked) { setBuying(perm); return }
+    const unlock = lockedPanelProps?.onMintUnlock
+    if (!unlock) return
+    const resolved = await unlock(perm)
+    if (typeof resolved === 'object') setBuying(resolved)
+    else setLock({ reason: resolved, perm })
+  }
 
   function handleBackdropClick(e: React.MouseEvent<HTMLDivElement>) {
     if (selected === null) return
@@ -162,7 +235,18 @@ export function InfiniteGrid({ permutations, ids, showFlags, hasFilters, hasErro
 
   if (N === 0) return null
 
-  const selectedPerm = selected !== null ? visible.find(p => permKey(p) === selected) ?? null : null
+  // The panel shows the card's recipe: the card itself when it holds its
+  // tokens, or what the gate returned for it when it is locked. A locked card
+  // with nothing returned has no panel.
+  const selectedCard = selected !== null ? visible.find(p => permKey(p) === selected) ?? null : null
+  const selectedPerm = selectedCard
+    ? opened.get(selected!) ?? (selectedCard.locked ? null : selectedCard)
+    : null
+
+  // No button for a mint that could not happen: a locked card also needs a way
+  // to fetch its tokens.
+  const canBuyComposite = (perm: PermutationResult) =>
+    !!compositeMintKind(perm, { dbMode, hideBuy, marketBuy }) && (!perm.locked || !!lockedPanelProps?.onMintUnlock)
 
   const viewportClass = `grid-viewport${
     hasFilters
@@ -179,7 +263,7 @@ export function InfiniteGrid({ permutations, ids, showFlags, hasFilters, hasErro
         <div
           className={viewportClass}
           style={topPx !== undefined ? { top: topPx } : undefined}
-          ref={containerRef}
+          ref={attachContainer}
           onClick={handleBackdropClick}
         >
           <div style={{
@@ -193,24 +277,7 @@ export function InfiniteGrid({ permutations, ids, showFlags, hasFilters, hasErro
                 key={perm.def.label + '-' + i}
                 result={perm}
                 visible={true}
-                onClick={async () => {
-                  // Capture the clicked permutation's identity now — `visible`
-                  // may be recomputed while onBeforeSelect's charge/signature
-                  // prompt is pending, so index `i` could point elsewhere by
-                  // the time this resolves. permKey(perm) stays correct.
-                  const clicked = perm
-                  if (onBeforeSelect) {
-                    const proceed = await onBeforeSelect(clicked)
-                    if (proceed !== true) {
-                      // A reason means "explain why"; plain false keeps the
-                      // original silent behaviour for callers with banners.
-                      setLock(proceed === false ? null : { reason: proceed, perm: clicked })
-                      return
-                    }
-                    setLock(null)
-                  }
-                  setSelected(permKey(clicked))
-                }}
+                onClick={() => { void selectCard(perm) }}
                 likeInfo={getLikeInfo?.(perm)}
               />
             ))}
@@ -223,17 +290,10 @@ export function InfiniteGrid({ permutations, ids, showFlags, hasFilters, hasErro
             errorMessage={lockedPanelProps.errorMessage}
             onConnect={lockedPanelProps.onConnect}
             onBuyCredits={lockedPanelProps.onBuyCredits}
-            onBuyComposite={compositeMintKind(lock.perm, { dbMode, hideBuy, marketBuy })
-              ? () => setBuying(lock.perm)
-              : undefined}
+            onBuyComposite={canBuyComposite(lock.perm) ? () => { void buyComposite(lock.perm) } : undefined}
             buyPriceEth={lock.perm.total_cost}
             dismissible={!buying}
-            onRetry={async () => {
-              if (!onBeforeSelect) return
-              const proceed = await onBeforeSelect(lock.perm)
-              if (proceed === true) { setLock(null); setSelected(permKey(lock.perm)) }
-              else if (proceed !== false) setLock({ reason: proceed, perm: lock.perm })
-            }}
+            onRetry={() => { void selectCard(lock.perm, true) }}
             onClose={() => setLock(null)}
           />
         )}
@@ -251,10 +311,10 @@ export function InfiniteGrid({ permutations, ids, showFlags, hasFilters, hasErro
   // Only cards whose absolute position falls within scroll + overscan are
   // mounted.  For a 2500-item 50×50 grid the viewport shows ~11×5 = ~55 cards
   // instead of the 22 500 that full DOM rendering would require.
-  const vpW = containerRef.current?.clientWidth  || window.innerWidth
+  const vpW = viewport?.w || window.innerWidth
   const errorOffset = hasError ? 32 : 0
   const defaultTop = topPx ?? (hasFilters ? (filtersTall ? 120 : 88) : 48)
-  const vpH = containerRef.current?.clientHeight || window.innerHeight - defaultTop - errorOffset
+  const vpH = viewport?.h || window.innerHeight - defaultTop - errorOffset
 
   const cards: React.ReactNode[] = []
   for (let tx = 0; tx < 3; tx++) {
@@ -288,22 +348,7 @@ export function InfiniteGrid({ permutations, ids, showFlags, hasFilters, hasErro
               <PermutationCard
                 result={perm}
                 visible={true}
-                onClick={async () => {
-                  // Same identity-capture as the small-grid branch above —
-                  // `visible` can shift during onBeforeSelect's await.
-                  const clicked = perm
-                  if (onBeforeSelect) {
-                    const proceed = await onBeforeSelect(clicked)
-                    if (proceed !== true) {
-                      // A reason means "explain why"; plain false keeps the
-                      // original silent behaviour for callers with banners.
-                      setLock(proceed === false ? null : { reason: proceed, perm: clicked })
-                      return
-                    }
-                    setLock(null)
-                  }
-                  setSelected(permKey(clicked))
-                }}
+                onClick={() => { void selectCard(perm) }}
                 likeInfo={getLikeInfo?.(perm)}
               />
             </div>
@@ -318,7 +363,7 @@ export function InfiniteGrid({ permutations, ids, showFlags, hasFilters, hasErro
       <div
         className={viewportClass}
         style={topPx !== undefined ? { top: topPx } : undefined}
-        ref={containerRef}
+        ref={attachContainer}
         onScroll={handleScroll}
         onClick={handleBackdropClick}
       >
@@ -333,22 +378,15 @@ export function InfiniteGrid({ permutations, ids, showFlags, hasFilters, hasErro
           errorMessage={lockedPanelProps.errorMessage}
           onConnect={lockedPanelProps.onConnect}
           onBuyCredits={lockedPanelProps.onBuyCredits}
-          onBuyComposite={compositeMintKind(lock.perm, { dbMode, hideBuy, marketBuy })
-            ? () => setBuying(lock.perm)
-            : undefined}
+          onBuyComposite={canBuyComposite(lock.perm) ? () => { void buyComposite(lock.perm) } : undefined}
           buyPriceEth={lock.perm.total_cost}
           dismissible={!buying}
-          onRetry={async () => {
-            if (!onBeforeSelect) return
-            const proceed = await onBeforeSelect(lock.perm)
-            if (proceed === true) { setLock(null); setSelected(permKey(lock.perm)) }
-            else if (proceed !== false) setLock({ reason: proceed, perm: lock.perm })
-          }}
+          onRetry={() => { void selectCard(lock.perm, true) }}
           onClose={() => setLock(null)}
         />
       )}
       {!lock && selectedPerm && (
-        <TreePanel result={selectedPerm} ids={ids} onClose={() => setSelected(null)} dbMode={dbMode} hideBuy={hideBuy} marketBuy={marketBuy} likeInfo={getLikeInfo?.(selectedPerm)} />
+        <TreePanel result={selectedPerm} ids={ids} onClose={() => setSelected(null)} dbMode={dbMode} hideBuy={hideBuy} marketBuy={marketBuy} likeInfo={getLikeInfo?.(selectedPerm)} tokenPriceMap={tokenPriceMap} />
       )}
       {buying && buyingKind && (
         <BlindMintFlow result={buying} ids={ids} kind={buyingKind} onClose={() => setBuying(null)} />
