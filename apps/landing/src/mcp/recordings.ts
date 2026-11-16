@@ -61,15 +61,34 @@ day         buy     compose  compose÷buy  sales
 2026-11-14    6.88     8.99         1.31      0`,
   },
   {
-    tool: 'get_check',
-    title: 'Look up a token',
+    tool: 'find_pattern',
+    title: 'Find a pattern by shape & colour',
     tier: 'free',
-    description: 'Traits, price and holder class for one Checks VV token.',
-    inputs: ['tokenId — 0 to 20000'],
-    prompt: "What's check #749?",
-    args: { tokenId: 749 },
-    output: `Checks VV #749 — 1 check · speed 2x, shift IR
-Listed on OpenSea for 6.880 ETH.`,
+    description: 'Searches 20-check composite layouts by the cells of a shape and the colour families of shape and background. Describe it in words — the assistant turns "a checkmark" into cells.',
+    inputs: ['cells — 0–19, row by row', 'majorityColors, minorityColors', 'minSize, maxSize, limit'],
+    prompt: 'Find me a composite with a checkmark in the middle.',
+    args: { cells: [7, 8, 10, 13], limit: 2 },
+    output: `2 layouts. ■ = the shape (minority colour), · = the background (majority colour).
+
+1. Layout 7,8,10,13 (exact match)
+\`\`\`
+· · · ·
+· · · ■
+■ · ■ ·
+· ■ · ·
+· · · ·
+\`\`\`
+4-check shape · 86 known recipes · 59 colour pairs: blue on red, yellow on orange, teal on orange, blue on orange, …
+
+2. Layout 7,8,10,13,16 (4/4 of your cells)
+\`\`\`
+· · · ·
+· · · ■
+■ · ■ ·
+· ■ · ·
+■ · · ·
+\`\`\`
+5-check shape · 127 known recipes · 52 colour pairs: red on red, yellow on red, green on red, teal on red, …`,
   },
   {
     tool: 'list_curated',
@@ -114,34 +133,15 @@ Colours: teal ×10, purple ×10
 See them, and open a recipe for credits, at https://checks.wiki/explore/curated`,
   },
   {
-    tool: 'find_pattern',
-    title: 'Find a pattern by shape & colour',
+    tool: 'get_check',
+    title: 'Look up a token',
     tier: 'free',
-    description: 'Searches 20-check composite layouts by the cells of a shape and the colour families of shape and background. Describe it in words — the assistant turns "a checkmark" into cells.',
-    inputs: ['cells — 0–19, row by row', 'majorityColors, minorityColors', 'minSize, maxSize, limit'],
-    prompt: 'Find me a composite with a checkmark in the middle.',
-    args: { cells: [7, 8, 10, 13], limit: 2 },
-    output: `2 layouts. ■ = the shape (minority colour), · = the background (majority colour).
-
-1. Layout 7,8,10,13 (exact match)
-\`\`\`
-· · · ·
-· · · ■
-■ · ■ ·
-· ■ · ·
-· · · ·
-\`\`\`
-4-check shape · 86 known recipes · 59 colour pairs: blue on red, yellow on orange, teal on orange, blue on orange, …
-
-2. Layout 7,8,10,13,16 (4/4 of your cells)
-\`\`\`
-· · · ·
-· · · ■
-■ · ■ ·
-· ■ · ·
-■ · · ·
-\`\`\`
-5-check shape · 127 known recipes · 52 colour pairs: red on red, yellow on red, green on red, teal on red, …`,
+    description: 'Traits, price and holder class for one Checks VV token.',
+    inputs: ['tokenId — 0 to 20000'],
+    prompt: "What's check #749?",
+    args: { tokenId: 749 },
+    output: `Checks VV #749 — 1 check · speed 2x, shift IR
+Listed on OpenSea for 6.880 ETH.`,
   },
   {
     tool: 'search_composites',
