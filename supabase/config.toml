@@ -56,3 +56,15 @@ verify_jwt = false
 
 [functions.mcp]
 verify_jwt = false
+
+# recipes is called from the browser, and the home page calls it with a plain
+# fetch carrying the publishable key, which is not a JWT. It authenticates
+# itself: the two actions that return token ids check a wallet session, and the
+# rest return only what a visitor may see without one.
+[functions.recipes]
+verify_jwt = false
+
+# blkchk-stats was deployed with --no-verify-jwt from the start; recorded here
+# so a plain deploy does not flip it.
+[functions.blkchk-stats]
+verify_jwt = false
