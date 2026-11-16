@@ -6,7 +6,7 @@ export default defineConfig({
   build: {
     rollupOptions: {
       // A second page, served at /mcp through the rewrite in vercel.json.
-      input: { main: 'index.html', mcp: 'mcp.html' },
+      input: { main: 'index.html', mcp: 'mcp.html', stats: 'stats.html' },
     },
   },
 })

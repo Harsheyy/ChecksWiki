@@ -74,3 +74,7 @@ verify_jwt = false
 # so a plain deploy does not flip it.
 [functions.blkchk-stats]
 verify_jwt = false
+
+# mcp-stats is called from the browser and checks the SIWE session itself.
+[functions.mcp-stats]
+verify_jwt = false

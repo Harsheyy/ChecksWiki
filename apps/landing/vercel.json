@@ -139,6 +139,10 @@
       "destination": "https://wfumeshdazbstfseytcf.supabase.co/functions/v1/mcp/site"
     },
     {
+      "source": "/mcp/stats",
+      "destination": "/stats.html"
+    },
+    {
       "source": "/mcp",
       "destination": "/mcp.html"
     },

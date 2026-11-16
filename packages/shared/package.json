@@ -14,6 +14,7 @@
     "./data/useWalletPath": "./src/data/useWalletPath.ts",
     "./data/useCredits": "./src/data/useCredits.ts",
     "./wallet/address": "./src/wallet/address.ts",
+    "./wallet/providers": "./src/wallet/WalletIsland.tsx",
     "./accelerator/*": "./src/accelerator/*.ts"
   },
   "dependencies": {
