@@ -43,6 +43,25 @@ export function gridArt(cells: number[]): string {
   return rows.join('\n')
 }
 
+/**
+ * A composite's own colours as text: one hex code per check, in the rows the
+ * art draws them (4 across for 20 checks, 2 for 10, 1 for 5). Rendered in a
+ * code block by the caller, and painted as swatches on checks.wiki/mcp.
+ */
+export function colourGridArt(hexes: string[]): string {
+  const perRow = hexes.length >= 20 ? 4 : hexes.length === 10 || hexes.length === 4 ? 2 : 1
+  const rows: string[] = []
+  for (let i = 0; i < hexes.length; i += perRow) rows.push(hexes.slice(i, i + perRow).join(' '))
+  return rows.join('\n')
+}
+
+/** "pink ×8, orange ×6, …": the families a composite is made of, most first. */
+export function familyMix(hexes: string[], familyOf: (hex: string) => string): string {
+  const n = new Map<string, number>()
+  for (const h of hexes) n.set(familyOf(h), (n.get(familyOf(h)) ?? 0) + 1)
+  return [...n.entries()].sort((a, b) => b[1] - a[1]).map(([f, c]) => `${f} ×${c}`).join(', ')
+}
+
 export interface HuePair { majority: HueFamily; minority: HueFamily }
 
 /** Decodes pattern_layouts.hue_pairs (signed 64-bit, as decimal text). */

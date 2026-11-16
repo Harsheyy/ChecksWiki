@@ -74,7 +74,7 @@
 .tool-card-desc { margin: 0; font-family: var(--sans); font-size: 0.84rem; line-height: 1.5; color: var(--text-dim); }
 .tool-card-inputs { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0.35rem; }
 .tool-card-inputs li { font-size: 0.66rem; padding: 0.15rem 0.45rem; border-radius: var(--radius); background: var(--surface-raised); color: var(--text-dim); }
-.tool-card .term { margin-top: auto; }
+.tool-card .term { flex: 1; margin-top: 0.4rem; }
 
 .mcp-faq-item { border-top: 1px solid var(--border); padding: 0.9rem 0; font-family: var(--sans); }
 .mcp-faq-item:last-child { border-bottom: 1px solid var(--border); }
