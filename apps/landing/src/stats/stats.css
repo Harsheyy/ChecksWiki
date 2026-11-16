@@ -1,0 +1,54 @@
+/* Owner-only MCP stats page. Monospace shell from index.css; sans for headings. */
+.st-main { max-width: 1040px; margin: 0 auto; padding: 80px 16px 4rem; display: grid; gap: 1.5rem; }
+.st-title { margin: 0; font-family: var(--sans); font-weight: 500; font-size: 1.8rem; letter-spacing: -0.03em; }
+
+.st-gate { display: grid; gap: 0.75rem; justify-items: start; font-family: var(--sans); color: var(--text-dim); }
+.st-gate p { margin: 0; }
+
+.st-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.25rem; }
+.st-seg { display: inline-flex; border: 1px solid var(--border-interactive); border-radius: var(--radius); overflow: hidden; }
+.st-seg button { padding: 0.4rem 0.8rem; border: 0; background: none; color: var(--text-dim); font: inherit; font-size: 0.72rem; cursor: pointer; }
+.st-seg button + button { border-left: 1px solid var(--border-interactive); }
+.st-seg button[aria-pressed='true'] { background: var(--surface-raised); color: var(--accent); }
+.st-check { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.72rem; color: var(--text-dim); cursor: pointer; }
+.st-btn {
+  min-height: 30px; padding: 0 0.85rem;
+  border: 1px solid var(--border-interactive); border-radius: var(--radius);
+  background: var(--surface-raised); color: var(--text);
+  font: inherit; font-size: 0.72rem; cursor: pointer;
+}
+.st-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.st-btn:disabled { opacity: 0.6; cursor: default; }
+
+.st-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.75rem; }
+.st-tile { display: grid; gap: 0.3rem; padding: 0.9rem 1rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); min-width: 0; }
+.st-k { font-size: 0.66rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-faint); }
+.st-v { font-family: var(--sans); font-size: 1.6rem; font-weight: 500; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.st-delta { font-size: 0.66rem; color: var(--text-dim); }
+
+.st-section { display: grid; gap: 0.6rem; min-width: 0; }
+.st-h { margin: 0; font-family: var(--sans); font-weight: 500; font-size: 1.05rem; }
+.st-empty { margin: 0; font-size: 0.74rem; color: var(--text-faint); }
+.st-err { color: var(--stale); font-size: 0.72rem; overflow-wrap: anywhere; }
+.st-foot { margin: 0; font-size: 0.66rem; color: var(--text-faint); }
+
+.st-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; }
+.st-table { width: 100%; border-collapse: collapse; font-size: 0.74rem; }
+.st-table th, .st-table td { padding: 0.5rem 0.75rem; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.st-table tr:last-child td { border-bottom: 0; }
+.st-table th { font-weight: 400; color: var(--text-faint); font-size: 0.66rem; letter-spacing: 0.06em; text-transform: uppercase; }
+.st-table .n { text-align: right; font-variant-numeric: tabular-nums; }
+.st-table td .st-err { white-space: normal; }
+.st-table code { color: var(--accent); }
+
+.st-chart { border: 1px solid var(--border); border-radius: 8px; background: var(--surface); padding: 0.75rem 1rem; }
+.st-chart svg { width: 100%; height: auto; display: block; }
+.st-legend { display: flex; gap: 1rem; font-size: 0.68rem; color: var(--text-dim); margin-bottom: 0.4rem; }
+.st-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 0.35rem; vertical-align: -1px; }
+.st-grid { stroke: var(--border); stroke-width: 1; }
+.st-axis { fill: var(--text-faint); font-size: 10px; font-family: inherit; }
+.st-tip { margin-top: 0.3rem; font-size: 0.68rem; color: var(--text-dim); min-height: 1.2em; }
+
+@media (max-width: 720px) {
+  .st-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
