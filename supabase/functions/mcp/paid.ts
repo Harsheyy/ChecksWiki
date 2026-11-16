@@ -176,22 +176,24 @@ async function searchComposites(ctx: Ctx, args: {
       f.priceMin === null && f.priceMax === null) return failure('Give at least one trait or price filter.')
 
   const searchKey = `mcp:search:${await filtersHash(f)}`
-  const { data: served, error: rollErr } = await ctx.user.rpc('mcp_search_roll', { p_search_key: searchKey, p_bump: false })
+  // Reserve this sample first: the bump is atomic, so concurrent asks each get
+  // their own slot instead of all reading the same count and riding one charge.
+  const { data: served, error: rollErr } = await ctx.user.rpc('mcp_search_roll', { p_search_key: searchKey, p_bump: true })
   if (rollErr) {
     console.error('mcp_search_roll', rollErr)
     return failure('Search is unavailable right now. Nothing was charged; try again shortly.')
   }
-  const { bucket, freeLeftAfter } = rerollBucket(Number(served ?? 0))
+  const release = () => ctx.user.rpc('mcp_search_unroll', { p_search_key: searchKey })
+  const { bucket, freeLeftAfter } = rerollBucket(Number(served) - 1)
   const charged = await charge(ctx, 'search_query', `${searchKey}:${utcDay()}${bucket ? `:${bucket}` : ''}`)
-  if (!charged.ok) return charged.reply
+  if (!charged.ok) { await release(); return charged.reply }
 
   let found
   try { found = await runTraitSearch(ctx.service, f, args.limit) } catch (e) {
     console.error(e)
+    await release()
     return failure('Search is unavailable right now. You were charged once; the same search again today is free.')
   }
-  // Counted only once a sample is actually served.
-  await ctx.user.rpc('mcp_search_roll', { p_search_key: searchKey, p_bump: true })
   const rerollNote = freeLeftAfter > 0
     ? `${freeLeftAfter} free re-roll${freeLeftAfter === 1 ? '' : 's'} of this search left today, each a new sample.`
     : `That was the last free re-roll; asking this search again today costs ${await price(ctx, 'search_query') ?? 'the search price in'} credits.`
