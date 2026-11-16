@@ -47,6 +47,7 @@ interface EdgeResponse {
   message: string
   charged?: boolean
   total?: number
+  freeShufflesLeft?: number
   rows?: SearchRow[]
 }
 
@@ -56,6 +57,8 @@ export interface GlobalTraitSearchState {
   permutations: PermutationResult[]
   totalMatches: number      // 0 until the count query resolves
   capped: boolean           // true iff totalMatches > GLOBAL_TRAIT_LIMIT
+  /** Shuffles of this search left before the next one is charged; null if unknown. */
+  freeShufflesLeft: number | null
   loading: boolean
   error: string
 }
@@ -76,7 +79,7 @@ function toResult(row: SearchRow): PermutationResult {
 
 export function useGlobalTraitSearch() {
   const [state, setState] = useState<GlobalTraitSearchState>({
-    permutations: [], totalMatches: 0, capped: false, loading: false, error: '',
+    permutations: [], totalMatches: 0, capped: false, freeShufflesLeft: null, loading: false, error: '',
   })
 
   const run = useCallback(async (filters: SearchFilters, auth: TraitSearchAuth): Promise<TraitSearchOutcome> => {
@@ -107,19 +110,20 @@ export function useGlobalTraitSearch() {
         permutations: (res.rows ?? []).map(toResult),
         totalMatches: total,
         capped: total > GLOBAL_TRAIT_LIMIT,
+        freeShufflesLeft: res.freeShufflesLeft ?? null,
         loading: false,
         error: '',
       })
       return { ok: true, message: 'ok', newBalance: res.newBalance }
     } catch (e) {
       const msg = (e as { message?: string })?.message ?? String(e)
-      setState({ permutations: [], totalMatches: 0, capped: false, loading: false, error: msg })
+      setState({ permutations: [], totalMatches: 0, capped: false, freeShufflesLeft: null, loading: false, error: msg })
       return { ok: false, message: msg, newBalance: null }
     }
   }, [])
 
   const reset = useCallback(() => {
-    setState({ permutations: [], totalMatches: 0, capped: false, loading: false, error: '' })
+    setState({ permutations: [], totalMatches: 0, capped: false, freeShufflesLeft: null, loading: false, error: '' })
   }, [])
 
   return { ...state, run, reset }

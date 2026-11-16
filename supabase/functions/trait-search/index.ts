@@ -11,10 +11,12 @@
 //   With v: 2 each row carries a recipe handle instead of token ids.
 //
 // Idempotency: the charge key is namespaced by a hash of the filters. Reusing
-// a key with the SAME filters replays the charge and returns a fresh random
-// window — that is the site's free "shuffle" of a global search, and what
-// makes a lost response safe to retry. A different filter set is a new search
-// and is charged, whatever key the client sends.
+// a key with the SAME filters returns a fresh random window — the site's
+// "shuffle" of a global search, and what makes a lost response safe to retry.
+// A charge covers the first sample plus FREE_SHUFFLES shuffles; after that the
+// key moves to a new bucket and the next shuffle is charged again
+// (site_search_rolls, 098). A different filter set is a new search and is
+// charged, whatever key the client sends.
 //
 // Deploy: supabase functions deploy trait-search
 
@@ -34,6 +36,9 @@ function json(body: unknown, status = 200) {
   })
 }
 
+/** Free shuffles per charge. Mirrors the MCP's FREE_REROLLS. */
+const FREE_SHUFFLES = 3
+
 const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
 
 Deno.serve(async (req: Request) => {
@@ -50,20 +55,40 @@ Deno.serve(async (req: Request) => {
     return json({ success: false, message: 'bad_request' }, 400)
   }
 
+  const wallet = walletAddress.toLowerCase()
+  const searchKey = `search:${await filtersHash(filters)}:${idempotencyKey}`
+  // Reserve this sample before charging: the bump is atomic, so concurrent
+  // shuffles each take their own slot rather than all riding one charge.
+  const { data: served, error: rollErr } = await supabase
+    .rpc('site_search_roll', { p_wallet: wallet, p_search_key: searchKey })
+  if (rollErr || typeof served !== 'number') {
+    console.error(rollErr)
+    return json({ success: false, newBalance: null, message: 'charge_failed' }, 500)
+  }
+  const release = () => supabase.rpc('site_search_unroll', { p_wallet: wallet, p_search_key: searchKey })
+  const per = FREE_SHUFFLES + 1
+  const bucket = Math.floor((served - 1) / per)
+  const freeShufflesLeft = FREE_SHUFFLES - ((served - 1) % per)
+
   const { data: charge, error: chargeErr } = await supabase
     .rpc('charge_credits', {
-      p_wallet_address: walletAddress.toLowerCase(),
+      p_wallet_address: wallet,
       p_action_type: 'search_query',
       p_session_token: sessionToken,
-      p_idempotency_key: `search:${await filtersHash(filters)}:${idempotencyKey}`,
+      // Bucket 0 keeps the original key, so searches already paid still count.
+      p_idempotency_key: bucket ? `${searchKey}:${bucket}` : searchKey,
     })
     .single()
   if (chargeErr || !charge) {
     console.error(chargeErr)
+    await release()
     return json({ success: false, newBalance: null, message: 'charge_failed' }, 500)
   }
   const c = charge as { success: boolean; new_balance: number | null; message: string }
-  if (!c.success) return json({ success: false, newBalance: c.new_balance, message: c.message })
+  if (!c.success) {
+    await release()
+    return json({ success: false, newBalance: c.new_balance, message: c.message })
+  }
 
   try {
     const { total, rows } = await runTraitSearch(supabase, filters)
@@ -74,7 +99,7 @@ Deno.serve(async (req: Request) => {
     if (body.v === 2) {
       const handles = await sealAll(rows.map(r => [r.keeper_1_id, r.burner_1_id, r.keeper_2_id, r.burner_2_id]))
       return json({
-        success: true, newBalance: c.new_balance, message: 'ok', total,
+        success: true, newBalance: c.new_balance, message: 'ok', total, freeShufflesLeft,
         rows: rows.map((r, i) => ({
           handle: handles[i],
           checks: r.abcd_checks, colorBand: r.abcd_color_band, gradient: r.abcd_gradient,
@@ -82,10 +107,12 @@ Deno.serve(async (req: Request) => {
         })),
       })
     }
-    return json({ success: true, newBalance: c.new_balance, message: 'ok', total, rows })
+    return json({ success: true, newBalance: c.new_balance, message: 'ok', total, freeShufflesLeft, rows })
   } catch (e) {
-    // Charged but not served: a retry with the same key replays the charge.
+    // Charged but not served: a retry with the same key replays the charge,
+    // and the slot is given back so the failure doesn't use up a shuffle.
     console.error(e)
+    await release()
     return json({ success: false, newBalance: c.new_balance, message: 'search_unavailable', charged: true }, 503)
   }
 })
