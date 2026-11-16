@@ -74,44 +74,46 @@ Listed on OpenSea for 6.880 ETH.`,
     tool: 'list_curated',
     title: 'Community picks',
     tier: 'free',
-    description: 'Composites the community has hearted, each a four-token recipe. Filter by checks count, colour band or gradient.',
+    description: 'Composites the community has hearted: what each looks like, its likes and who found it. Opening the recipe behind one costs credits on the site. Filter by checks count, colour band or gradient.',
     inputs: ['checks', 'colorBand — "Eighty" … "One"', 'gradient — "None", "Linear", …', 'limit, offset'],
     prompt: 'Show me the most-liked curated composites.',
     args: { limit: 3 },
-    output: `3 curated composites. Each recipe is (keeper 1 + burner 1) + (keeper 2 + burner 2):
-  1. (#2738 + #150) + (#4236 + #15106) · 20 checks, One, None gradient · ♥ 3
-  2. (#5533 + #3351) + (#4729 + #2877) · 20 checks, Five, Reflected gradient · ♥ 2
-  3. (#9008 + #13220) + (#2877 + #4729) · 20 checks, Ten, None gradient · ♥ 2`,
+    output: `3 curated composites:
+  1. 20 checks, One, None gradient · ♥ 3 · curated by 0x6ab9…d3e4
+  2. 20 checks, Five, Reflected gradient · ♥ 2 · curated by 0x1002…3063
+  3. 20 checks, Ten, None gradient · ♥ 2 · curated by 0x1002…3063
+
+See them, and open a recipe for credits, at https://checks.wiki/explore/curated`,
   },
   {
     tool: 'find_pattern',
     title: 'Find a pattern by shape & colour',
     tier: 'free',
-    description: 'Searches 20-check composite layouts by the cells of a shape and the colour families of shape and background. Describe it in words — the assistant turns "a cross" into cells.',
+    description: 'Searches 20-check composite layouts by the cells of a shape and the colour families of shape and background. Describe it in words — the assistant turns "a checkmark" into cells.',
     inputs: ['cells — 0–19, row by row', 'majorityColors, minorityColors', 'minSize, maxSize, limit'],
-    prompt: 'Find me a composite with a cross in the middle.',
-    args: { cells: [1, 5, 9, 13, 17, 8, 10], limit: 2 },
+    prompt: 'Find me a composite with a checkmark in the middle.',
+    args: { cells: [7, 8, 10, 13], limit: 2 },
     output: `2 layouts. ■ = the shape (minority colour), · = the background (majority colour).
 
-1. Layout 1,3,5,8,9,10,13,17 (7/7 of your cells)
+1. Layout 7,8,10,13 (exact match)
 \`\`\`
-· ■ · ■
+· · · ·
+· · · ■
+■ · ■ ·
 · ■ · ·
-■ ■ ■ ·
-· ■ · ·
-· ■ · ·
+· · · ·
 \`\`\`
-8-check shape · 4 known recipes · 4 colour pairs: teal on orange, blue on orange, blue on blue
+4-check shape · 86 known recipes · 59 colour pairs: blue on red, yellow on orange, teal on orange, blue on orange, …
 
-2. Layout 1,5,8,9,10,13,14,17 (7/7 of your cells)
+2. Layout 7,8,10,13,16 (4/4 of your cells)
 \`\`\`
+· · · ·
+· · · ■
+■ · ■ ·
 · ■ · ·
-· ■ · ·
-■ ■ ■ ·
-· ■ ■ ·
-· ■ · ·
+■ · · ·
 \`\`\`
-8-check shape · 4 known recipes · 2 colour pairs: blue on red, yellow on purple`,
+5-check shape · 127 known recipes · 52 colour pairs: red on red, yellow on red, green on red, teal on red, …`,
   },
   {
     tool: 'search_composites',
@@ -158,17 +160,17 @@ Charged 0.25 credits · 41.25 left.`,
     price: '0.5 credits',
     description: 'The four-token recipes known to produce a layout from find_pattern, best colour pair first, 10 per page. Further pages of the same layout that day are free.',
     inputs: ['cellsKey — from find_pattern', 'page'],
-    prompt: 'Get me recipes for that cross layout.',
-    args: { cellsKey: '1,3,5,8,9,10,13,17' },
+    prompt: 'Get me recipes for that checkmark.',
+    args: { cellsKey: '7,8,10,13' },
     example: true,
-    output: `Layout 1,3,5,8,9,10,13,17 · 8-check shape · 4 colour pairs · 4 recipes
+    output: `Layout 7,8,10,13 · 4-check shape · 59 colour pairs · 86 recipes
 Charged 0.5 credits for this layout · 40.75 left. Its other pages are free until midnight UTC.
 
-  1. #2214 + #9087, #611 + #13002 · teal on orange · 3 of 4 listed, 0.62 ETH
-  2. #7730 + #145, #5021 + #8890 · blue on orange · 4 of 4 listed, 0.79 ETH
+  1. #2214 + #9087, #611 + #13002 · blue on red · 3 of 4 listed, 0.62 ETH
+  2. #7730 + #145, #5021 + #8890 · yellow on orange · 4 of 4 listed, 0.79 ETH
   …
 
-Page 1 of 1.`,
+Page 1 of 9.`,
   },
   {
     tool: 'my_credits',
