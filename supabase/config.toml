@@ -64,6 +64,12 @@ verify_jwt = false
 [functions.recipes]
 verify_jwt = false
 
+# trait-search is called from the browser and checks the wallet session itself
+# (charge_credits). Deployed with --no-verify-jwt; pinned so a plain deploy
+# can't flip it (one did on 2026-11-16 and 401'd site search for ~2 minutes).
+[functions.trait-search]
+verify_jwt = false
+
 # blkchk-stats was deployed with --no-verify-jwt from the start; recorded here
 # so a plain deploy does not flip it.
 [functions.blkchk-stats]

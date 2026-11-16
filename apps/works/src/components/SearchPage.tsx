@@ -527,6 +527,8 @@ export function SearchPage({ getLikeInfo }: SearchPageProps) {
 
   // ── Choose results source ──────────────────────────────────────────────
   const isGlobalActive = submitted && activeMode === null
+  // The server says how many free shuffles this global search has left.
+  const globalShufflesLeft = isGlobalActive ? global.freeShufflesLeft : null
   const isIdsActive    = submitted && activeMode === 'ids'
   const isWalletActive = submitted && activeMode === 'wallet'
 
@@ -818,9 +820,16 @@ export function SearchPage({ getLikeInfo }: SearchPageProps) {
             // Says the price before the click rather than after the charge.
             title={shuffleCosts && prices.shuffle > 0
               ? `Shuffling costs ${prices.shuffle} credits`
-              : undefined}
+              : globalShufflesLeft === 0
+                ? `Free shuffles used; the next one costs ${prices.search_query} credits`
+                : globalShufflesLeft !== null
+                  ? `${globalShufflesLeft} free shuffle${globalShufflesLeft === 1 ? '' : 's'} left for this search`
+                  : undefined}
           >
-            {shuffleCharging ? '↻ …' : shuffleCooldown > 0 ? `↻ ${shuffleCooldown}s` : '↻ Shuffle'}
+            {shuffleCharging ? '↻ …' : shuffleCooldown > 0 ? `↻ ${shuffleCooldown}s`
+              : globalShufflesLeft === 0 ? `↻ Shuffle · ${prices.search_query} cr`
+              : globalShufflesLeft !== null ? `↻ Shuffle (${globalShufflesLeft} free)`
+              : '↻ Shuffle'}
           </button>
         </div>
       )}
