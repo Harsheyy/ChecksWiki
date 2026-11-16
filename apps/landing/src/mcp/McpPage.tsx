@@ -60,7 +60,6 @@ export function McpPage() {
   const active = CLIENTS.find(c => c.id === client)!
   const free = RECORDINGS.filter(r => r.tier === 'free')
   const paid = RECORDINGS.filter(r => r.tier === 'paid')
-  const hero = RECORDINGS[0]
 
   return (
     <div className="landing mcp">
@@ -105,9 +104,6 @@ export function McpPage() {
             </p>
           </div>
 
-          <div className="mcp-hero-replay">
-            <TerminalReplay prompt={hero.prompt} tool={hero.tool} args={hero.args} output={hero.output} label="recorded output" />
-          </div>
         </section>
 
         <section className="mcp-tiers" aria-label="Free and signed-in">
