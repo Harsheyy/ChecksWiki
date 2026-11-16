@@ -637,6 +637,25 @@
 .row-art-link { flex: none; display: block; width: 82px; padding-top: 0.2rem; color: inherit; }
 .row-name { text-decoration: none; }
 .row-name:hover, .row-name:focus-visible { color: var(--accent); }
+
+/* The whole row is the link. The name's link stretches an invisible layer over
+ * the row rather than the row being wrapped in an <a>: rows hold their own
+ * controls (the MCP install box and its Copy button, the accelerator's Join
+ * link), and a link cannot contain those. They sit above the layer, so they
+ * still do their own thing; a click anywhere else goes where the name goes. */
+.row { position: relative; }
+.row-name::after { content: ''; position: absolute; inset: 0; z-index: 1; }
+.row-live-area a,
+.row-live-area button,
+.row-install { position: relative; z-index: 2; }
+
+/* The keyboard path through the rows looks like the pointer path. */
+.row:has(.row-name:focus-visible) {
+  background: rgba(255, 255, 255, 0.022);
+  box-shadow: -0.75rem 0 0 rgba(255, 255, 255, 0.022), 0.75rem 0 0 rgba(255, 255, 255, 0.022);
+  border-bottom-color: #333;
+}
+.row-name:focus-visible { outline: none; }
 .row-answers {
   font-family: var(--sans);
   font-size: 0.9rem;
