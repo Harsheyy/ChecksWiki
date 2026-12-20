@@ -5,7 +5,7 @@
 //   /explore   apps/works         (vite base /explore/)
 //   /calc      apps/checkmath     (vite base /calc/)
 //
-// apps/accelerator is left out on purpose: it was taken off the site in
+// archive/accelerator is left out on purpose: it was taken off the site in
 // December 2026 after the contract exploit. Do not add it back here.
 //
 // Each app already builds with its path as `base`, so its dist drops into

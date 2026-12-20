@@ -12,9 +12,10 @@ SVG rendering is done entirely client-side via a JS port of `ChecksArt.sol`, pro
 The repo also holds the source of the **Black Check Accelerator** — a pool that
 bought Checks together, composited them into one single check, and minted `$BLKCHK`
 against it. It was **taken off the site in December 2026 after the contract
-exploit**. The source is kept out of the build, because it may be needed for
-claims or refunds. Its contract was deployed to mainnet on 2026-09-22 and is
-**unaudited**; see [`contracts/docs/AUDIT-NOTES.md`](contracts/docs/AUDIT-NOTES.md).
+exploit**. The source is kept in [`archive/accelerator`](archive/accelerator),
+out of the workspaces and the build, as an archive for reference only. Its
+contract was deployed to mainnet on 2026-09-22 and is **unaudited**; see
+[`contracts/docs/AUDIT-NOTES.md`](contracts/docs/AUDIT-NOTES.md).
 
 There is also a remote **MCP server** at `https://checks.wiki/api/mcp`, so AI
 assistants can query the same data the site shows. See *MCP server* below.
@@ -49,14 +50,14 @@ landing page. The features below are the browser's unless noted.
   handles from the `recipes` function, never as raw token IDs
 - **Responsive** — inline filter bar on desktop, collapsible side panel on mobile
 
-### Black Check Accelerator (`apps/accelerator`, not deployed)
+### Black Check Accelerator (`archive/accelerator`, not deployed)
 
 Taken off the site in December 2026 after the contract exploit. It pooled ETH
 toward the cheapest way to hold one single Check. `build-site.mjs` does not build
 it, and the `sync-accelerator`, `sweep-accelerator` and `blkchk-stats` functions
-are removed, along with their cron jobs (migration 100). The app's source stays
-because it may be needed for claims or refunds. Do not point it at mainnet or
-deploy it without a deliberate decision to do so.
+are removed, along with their cron jobs (migration 100). The app's source is
+archived for reference only and does not build from there. Do not point it at mainnet
+or deploy it without a deliberate decision to do so.
 
 ### MCP server (`supabase/functions/mcp`, checks.wiki/mcp)
 
@@ -117,15 +118,8 @@ apps/landing/      React + Vite landing page — checks.wiki
     mcp/                          The MCP page (checks.wiki/mcp), with terminal replays
     stats/                        Owner-only MCP stats (checks.wiki/mcp/stats)
 
-apps/accelerator/  React + Vite UI (Black Check Accelerator) — not built or deployed
-  src/
-    data/useAccelerator.ts        The single data seam: mock store or chain, one shape
-    data/useChainAccelerator.ts   Contract reads and writes (wagmi)
-    data/useSweep.ts              Seaport calldata + vault prices, then execute()
-    data/market.ts                Imports sync-checkmath's DP rather than mirroring it
-    data/compose.ts               The deterministic merge ladder
-    mock/                         Seeded pools, dev strip, optional shared state
-    components/                   PoolCard, PlanViews, Deposit, SweepStatus, CheckCard
+archive/accelerator/  Black Check Accelerator source — not a workspace, not built
+                      or deployed. See its README
 
 contracts/         Foundry — Solidity sources, fork tests, deploy scripts
   src/BlackCheckAccelerator.sol   Deployed 2026-09-22, unaudited. Start at docs/AUDIT-NOTES.md
@@ -271,12 +265,7 @@ cp apps/works/.env.example apps/works/.env
 npm run dev -w apps/works         # permutation browser  — checks.wiki/explore
 npm run dev -w apps/checkmath     # Buy vs. Compose calc — checks.wiki/calc
 npm run dev -w apps/landing       # landing page         — checks.wiki
-npm run dev -w apps/accelerator   # Black Check Accelerator — local only, not deployed
 ```
-
-The accelerator runs its mock with no configuration. To point it at a local fork
-instead, see *Contracts* below and set `VITE_CHAIN_MODE=1` plus
-`VITE_ACCELERATOR_ADDRESS` in `apps/accelerator/.env`.
 
 ---
 
