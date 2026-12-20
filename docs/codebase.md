@@ -75,14 +75,14 @@ apps/
   works/         checks.wiki/explore  — permutation browser (the big one)
   checkmath/     checks.wiki/calc     — buy-vs-compose calculator
   landing/       checks.wiki          — landing page
-  accelerator/   checks.wiki/blkchk   — Black Check Accelerator (mock; unlinked, noindex)
+  accelerator/   NOT DEPLOYED         — Black Check Accelerator (off the site since December 2026)
   reroll/        LOCAL ONLY           — gitignored, never deployed (see §9)
 packages/
   shared/        Supabase client, Footer, design tokens
 backend/         Node data pipeline (tsx + viem)
 supabase/
-  functions/     17 Deno edge functions
-  migrations/    001–090
+  functions/     16 Deno edge functions
+  migrations/    001–100
 contracts/       Foundry — ChecksRecipeMinter + ChecksMarketMinter (deployed),
                  BlackCheckAccelerator (deployed 2026-09-22, unaudited)
 Source/          Checks VV Solidity, reference only (gitignored, not compiled here)
@@ -253,10 +253,10 @@ the glyph occupies 8→28 inside a 36px frame, and a `clipPath` can't reference 
 
 A pool that collects ETH, buys the cheapest route to one single Check, composes it,
 sends it to the Black Check contract and splits the resulting $BLKCHK pro-rata.
-Deployed at **checks.wiki/blkchk**, running the **mock** — the contract exists in
-`contracts/src/` but has not been audited or deployed. The site is unlinked from the
-landing page and served `noindex`; it is not access-controlled (Vercel Hobby cannot
-gate production deployments).
+**Taken off the site in December 2026 after the contract exploit.** It is not built
+or deployed, and its edge functions (`sweep-accelerator`, `sync-accelerator`,
+`blkchk-stats`) and cron jobs are removed. The source is kept because it may be
+needed for claims or refunds; the rest of this section describes that source.
 
 Routes: `/` live pool · `/history` · `/history/:id` · `/me` (reached from the wallet
 menu as "Your pools") · `/operator` (unlinked diagnostics: which mode, which
@@ -311,7 +311,7 @@ network (offering a switch button) and an amount larger than the wallet holds. G
 is deliberately not subtracted from that check — the wallet knows the gas price and
 the page does not.
 
-### To go live
+### To go live (as written before the removal; do not follow)
 
 1. Audit and deploy the contract; set `VITE_ACCELERATOR_ADDRESS` and
    `VITE_CHAIN_MODE=1` (both are build-time, so redeploy after setting them).
@@ -512,8 +512,7 @@ Two concurrency patterns worth copying:
 | `credits-webhook` | Alchemy | Inbound ETH → credits |
 | `market-minter-webhook` | Alchemy | `RecipeMinted` → per-wallet check spend |
 | `siwe-nonce` / `siwe-verify` | browser | Sign-In With Ethereum |
-| `market-fulfillment` | browser | Seaport calldata for an allow-listed fulfiller |
-| `blkchk-stats` | browser | $BLKCHK holder count, derived from Transfer logs |
+| `market-fulfillment` | browser | Seaport calldata for ChecksMarketMinter |
 | `recipes` | browser | Paid recipes as sealed handles: feed, curated, art, likes, and the one paid call that opens a recipe |
 | `trait-search` | browser | Charges `search_query`, returns matches as handles |
 | `pattern-recipes` | browser | Charges `pattern_query`, returns a layout's recipes as handles |
@@ -563,7 +562,7 @@ economic equivalent but keep a `collection` tag so the UI never implies they can
 composited with Checks VV. Since migration 071 it runs the DP **twice** and stores
 both variants — `optimal_combination` (with Editions) and
 `optimal_combination_no_editions`, the executable one, which is what the accelerator
-sweeps. The DP deliberately excludes existing single checks from
+swept. The DP deliberately excludes existing single checks from
 its own candidate pool: if "compose" were allowed to answer "just buy one", the
 buy-vs-compose comparison would stop being a comparison.
 
@@ -593,7 +592,7 @@ The 73 migrations read as an incident log. The ones that will bite you if unknow
   redeployed is what caused a production incident.
 - **072** — `accelerator_mock_state`, the world-writable mock row. Dropped in 093.
 - **091** — the two accelerator cron jobs now send the cron secret. Apply before
-  deploying the functions that check it.
+  deploying the functions that check it. Both jobs are unscheduled by 100.
 - **092** — `uncredited_payments`, and a daily prune of expired sign-in rows.
 - **093** — drops four functions nothing calls and `accelerator_mock_state`.
 - **094** — `recipe_mint_unlocks`, the daily cap on blind mints. Apply before
@@ -601,6 +600,7 @@ The 73 migrations read as an incident log. The ones that will bite you if unknow
 - **095** — closes every anonymous path to a paid recipe's token ids: the market
   branch of `get_feed_page`, the curated and like functions, and the two curated
   tables. Apply **last**, after the functions and both frontends are live.
+- **100** — unschedules every cron job that calls an accelerator function.
 
 ---
 
@@ -709,7 +709,7 @@ GitHub Actions 2AM UTC → populate-ranked-permutations.ts
                          → record sales/composites → rollup_checkmath_day(today)
 ```
 
-**An accelerator sweep** (chain mode)
+**An accelerator sweep** (chain mode; no longer running)
 ```
 :30 sync-checkmath → checkmath_snapshots.optimal_combination_no_editions
   → page adopts that basket as the pool's plan (refreshed every 3 min / on focus)
@@ -739,8 +739,8 @@ action → ref guard → ensureSignedIn() → charge_credits(wallet, action, tok
 
 **`apps/accelerator/.env`** — Supabase URL + anon key, `VITE_ACCELERATOR_DB` (1 =
 share mock state through Supabase), `VITE_CHAIN_MODE` (1 = read the contract),
-`VITE_ACCELERATOR_ADDRESS` (written by the deploy script). The deployed site sets
-the first three only; chain mode is local-fork work.
+`VITE_ACCELERATOR_ADDRESS` (written by the deploy script). The app is not
+deployed; chain mode is local-fork work.
 
 **`backend/.env`** — `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `ALCHEMY_API_KEY`,
 `OPENSEA_API_KEY`.
@@ -802,7 +802,6 @@ nothing until the next build.
    new schema; applying 071 before redeploying `sync-checkmath` caused an incident.
 8. **anvil default accounts carry EIP-7702 delegations** on a mainnet fork. Clear
    them or payouts vanish without an error.
-9. **`checks.wiki/blkchk` is a mock, publicly reachable and world-writable.** It is
-   unlinked and `noindex`, not private, and anyone with the link can reset the pool
-   everyone else is looking at.
+9. **The accelerator is off the site on purpose.** Do not add `apps/accelerator` back
+   to `build-site.mjs` or redeploy its functions; `/blkchk` redirects to the home page.
 10. **Never auto-push.** Push only when explicitly asked.

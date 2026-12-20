@@ -4,8 +4,7 @@
 import { Footer } from '@checks-wiki/shared/Footer'
 import { CheckDefs } from './CheckGlyph'
 import { Navbar } from './Navbar'
-import { AcceleratorArt, CalculatorArt, PermutationArt } from './toolArt'
-import { ART_CLIPS } from './toolArtClips'
+import { CalculatorArt, PermutationArt } from './toolArt'
 import { useCuratedRenders, type CuratedState } from './useCuratedRenders'
 import { useLivePrices, type LivePrices } from './useLivePrices'
 import { useState } from 'react'
@@ -15,13 +14,12 @@ import { useWalletPath } from '@checks-wiki/shared/data/useWalletPath'
 import { CuratedBoard } from './Curated'
 import { WalletStrip } from './WalletStrip'
 import { pathSentence } from './stripContent'
-import { BlackCheckCard } from './BlackCheckCard'
 import { CollectionLinks } from './CollectionLinks'
 import { CopyButton } from './mcp/CopyButton'
 import { PAID_URL } from './mcp/recordings'
 
 interface Tool {
-  id: 'calc' | 'explore' | 'accelerator' | 'mcp'
+  id: 'calc' | 'explore' | 'mcp'
   name: string
   /** The question the tool answers, in the reader's words. */
   answers: string
@@ -52,16 +50,6 @@ const TOOLS: Tool[] = [
     usefulWhen: "When you're chasing a look — a colour band, a gradient — and want the exact recipe and its price.",
     href: '/explore',
     label: 'explore ›',
-  },
-  {
-    id: 'accelerator',
-    name: 'Black Check Accelerator',
-    answers: 'How do I get a piece of a Black Check without owning 64 singles?',
-    description:
-      'Pool ETH with anyone to buy and compose a single check into the Black Check contract. Join from 0.05 ETH instead of owning eighty.',
-    usefulWhen: 'When a single is out of reach alone.',
-    href: '/blkchk',
-    label: 'blkchk ›',
   },
   {
     id: 'mcp',
@@ -101,7 +89,6 @@ const ART: Record<Tool['id'], (ctx: ArtContext) => ReactNode> = {
       active={engaged === 'explore'}
     />
   ),
-  accelerator: () => <AcceleratorArt />,
 }
 
 /**
@@ -172,7 +159,6 @@ export default function App() {
         </>
       )
     }
-    if (tool.id === 'accelerator') return <BlackCheckCard cheapestSingle={prices.buy} />
     if (tool.id === 'mcp') {
       return <McpInstall />
     }
@@ -229,7 +215,7 @@ export default function App() {
 
   return (
     <div className="landing landing--c">
-      <CheckDefs clips={ART_CLIPS} />
+      <CheckDefs />
       <Navbar />
 
       <main className="landing-page landing-page--wide">

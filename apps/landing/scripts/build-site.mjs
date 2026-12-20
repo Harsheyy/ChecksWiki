@@ -4,7 +4,9 @@
 //   /          apps/landing       (home, /mcp)
 //   /explore   apps/works         (vite base /explore/)
 //   /calc      apps/checkmath     (vite base /calc/)
-//   /blkchk    apps/accelerator   (vite base /blkchk/)
+//
+// apps/accelerator is left out on purpose: it was taken off the site in
+// December 2026 after the contract exploit. Do not add it back here.
 //
 // Each app already builds with its path as `base`, so its dist drops into
 // the matching folder unchanged. SPA fallbacks live in apps/landing/vercel.json.
@@ -19,7 +21,6 @@ const out = join(root, 'apps/landing/dist')
 const APPS = [
   { workspace: 'apps/works', path: 'explore' },
   { workspace: 'apps/checkmath', path: 'calc' },
-  { workspace: 'apps/accelerator', path: 'blkchk' },
 ]
 
 function run(cmd) {

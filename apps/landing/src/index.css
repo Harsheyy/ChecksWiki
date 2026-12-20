@@ -381,7 +381,7 @@
 
 /* ─── tool art ─────────────────────────────────────────────── */
 
-/* One column width for all three figures, so the tool names line up down the
+/* One column width for every figure, so the tool names line up down the
  * table. The figures themselves are different shapes — a 140:96 balance, two
  * squares, a fanned pair — and an SVG sized wider than its viewBox just centres
  * its content, so a shared box costs the square figures nothing and saves the
@@ -531,39 +531,6 @@
   100% { color: var(--check-1); }
 }
 
-/* — accelerator — */
-
-.art-vessel { color: #222; }
-.art-level { fill: var(--accent); transform-origin: 26px 42px; animation: rise 4.8s cubic-bezier(0.4, 0, 0.3, 1) infinite; }
-.art-drop { fill: var(--accent); animation: fall 4.8s cubic-bezier(0.5, 0, 0.75, 0.4) infinite; }
-.art-drop-2 { animation-delay: 0.6s; }
-.art-drop-3 { animation-delay: 1.2s; }
-.art-black { opacity: 0; animation: blacken 4.8s var(--ease-out) infinite; }
-.art-black rect { fill: #000; }
-.art-black use { color: #0b0b0b; }
-.art-ring { fill: none; stroke: var(--accent); opacity: 0; transform-origin: 26px 26px; animation: ring 4.8s var(--ease-out) infinite; }
-
-@keyframes rise {
-  0% { transform: scaleY(0); }
-  60%, 82% { transform: scaleY(1); }
-  100% { transform: scaleY(0); }
-}
-@keyframes fall {
-  0% { opacity: 0; transform: translateY(-3px); }
-  12% { opacity: 1; }
-  42%, 100% { opacity: 0; transform: translateY(var(--ty)); }
-}
-@keyframes blacken {
-  0%, 64% { opacity: 0; }
-  74%, 92% { opacity: 1; }
-  100% { opacity: 0; }
-}
-@keyframes ring {
-  0%, 64% { opacity: 0; transform: scale(0.92); }
-  76% { opacity: 0.5; transform: scale(1.05); }
-  90%, 100% { opacity: 0; transform: scale(1.12); }
-}
-
 /* ─── responsive ───────────────────────────────────────────── */
 
 @media (max-width: 34rem) {
@@ -599,21 +566,18 @@
 /* Every loop above is decorative. At rest each figure still reads: the balance
  * sits level with both pans labelled — the real cheapest check on one side and
  * the full heap on the other, which is the comparison the row is about — the
- * permutation stack keeps its two composites, and the pool sits part-filled
- * with the glyph visible. The verdict is carried in words by the row itself,
- * so nothing is lost by holding still. */
+ * permutation stack keeps its two composites. The verdict is carried in words
+ * by the row itself, so nothing is lost by holding still. */
 @media (prefers-reduced-motion: reduce) {
   .art-calc .art-beam, .art-calc .art-pan-buy, .art-calc .art-pan-build,
   .art-calc--build-wins .art-merged use,
   .art-calc--build-wins .art-pan-build .art-label, .art-calc--buy-wins .art-pan-buy .art-label,
   .art-heap, .art-stage2, .art-merged,
-  .art-perm use,
-  .art-level, .art-drop, .art-black, .art-ring {
+  .art-perm use {
     animation: none;
   }
   .perm-card--skeleton { animation: none; opacity: 0.75; }
-  .art-merged, .art-stage2, .art-black, .art-ring { opacity: 0; }
-  .art-level { transform: scaleY(0.55); }
+  .art-merged, .art-stage2 { opacity: 0; }
 }
 
 /* ── Collection links (moved out of the nav) ─────────────────────────────── */
@@ -640,9 +604,9 @@
 
 /* The whole row is the link. The name's link stretches an invisible layer over
  * the row rather than the row being wrapped in an <a>: rows hold their own
- * controls (the MCP install box and its Copy button, the accelerator's Join
- * link), and a link cannot contain those. They sit above the layer, so they
- * still do their own thing; a click anywhere else goes where the name goes. */
+ * controls (the MCP install box and its Copy button), and a link cannot
+ * contain those. They sit above the layer, so they still do their own thing; a
+ * click anywhere else goes where the name goes. */
 .row { position: relative; }
 .row-name::after { content: ''; position: absolute; inset: 0; z-index: 1; }
 .row-live-area a,
@@ -699,36 +663,16 @@
 /* ── Wallet ──────────────────────────────────────────────────────────────── */
 @keyframes strip-in { from { opacity: 0; transform: translateY(-4px); } }
 
-/* ── Black Check card ────────────────────────────────────────────────────── */
-
-.bc { display: grid; gap: 0.9rem; margin-top: 0.8rem; max-width: 560px; font-family: var(--sans); }
-.bc-count, .bc-cheapest { margin: 0; font-size: 0.78rem; color: #8a8a8a; }
-.bc-count b, .bc-cheapest b { font-weight: 500; color: var(--text); }
-.cells { display: grid; grid-template-columns: repeat(32, 1fr); gap: 2px; margin: 0.45rem 0; max-width: 420px; }
-.cells span { aspect-ratio: 1; border-radius: 1px; background: #1d1d1d; }
-.cells span.on { background: var(--accent); box-shadow: 0 0 6px color-mix(in srgb, var(--accent) 45%, transparent); }
-.pool { padding: 0.75rem 0.85rem; border: 1px solid var(--border); border-radius: 6px; }
-.pool--live { border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }
-.pool-head { display: flex; align-items: center; gap: 0.45rem; margin: 0 0 0.55rem; font-size: 0.8rem; color: var(--text); }
-.pool-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: pool-pulse 1.6s ease-in-out infinite; }
-@keyframes pool-pulse { 50% { opacity: 0.35; } }
-.pool-clock { margin-left: auto; font-family: var(--mono, ui-monospace, monospace); font-size: 0.72rem; color: var(--accent); font-variant-numeric: tabular-nums; }
-.pool-sub { margin: 0; font-size: 0.76rem; line-height: 1.5; color: #8a8a8a; }
-.pool-sub a { color: var(--accent); text-decoration: none; }
-.bar { height: 6px; border-radius: 3px; background: #1d1d1d; overflow: hidden; margin-bottom: 0.45rem; }
-.bar span { display: block; height: 100%; background: var(--accent); border-radius: 3px; transition: width 0.6s var(--ease-out); }
-
 .collection-links { margin-top: 3rem; }
 
 @media (max-width: 600px) {
   .row { flex-wrap: wrap; gap: 0.9rem 1.2rem; }
   .row-body { flex: 1 1 calc(100% - 82px - 1.2rem); }
   .row-status { display: none; }
-  .cells { grid-template-columns: repeat(16, 1fr); max-width: 260px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pool-dot, .ws { animation: none; }
+  .ws { animation: none; }
 }
 
 
@@ -799,7 +743,3 @@
 .ws-c-sub { font-size: 0.68rem; color: var(--accent); }
 .ws-c-bar { display: block; height: 3px; border-radius: 2px; background: #2a2a2a; overflow: hidden; margin: 0.15rem 0 0.1rem; }
 .ws-c-bar span { display: block; height: 100%; background: var(--accent); }
-
-
-.ws-c-tile--wide { grid-column: 1 / -1; }
-.ws-c-row { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }

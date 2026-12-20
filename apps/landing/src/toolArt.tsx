@@ -308,32 +308,3 @@ function PermutationGlyphArt() {
     </svg>
   )
 }
-
-/**
- * The pool. Contributions fall in, the level climbs the glyph's real silhouette
- * — the tick stays hollow, so the fill flows around it — and at full the tile
- * resolves to the Black Check.
- */
-export function AcceleratorArt() {
-  return (
-    <svg className="art art-accel" viewBox="0 0 52 52" aria-hidden="true" focusable="false">
-      <rect className="art-tile" x="2" y="2" width="48" height="48" rx="1" />
-      <use className="art-vessel" href="#check-glyph" x="10" y="10" width="32" height="32" />
-
-      <g clipPath="url(#clip-pool)">
-        <rect className="art-level" x="8" y="10" width="36" height="32" />
-      </g>
-
-      <circle className="art-drop" style={{ '--ty': '16px' } as CSSProperties} cx="18" cy="6" r="1.5" />
-      <circle className="art-drop art-drop-2" style={{ '--ty': '18px' } as CSSProperties} cx="26" cy="4" r="1.5" />
-      <circle className="art-drop art-drop-3" style={{ '--ty': '16px' } as CSSProperties} cx="34" cy="6" r="1.5" />
-
-      {/* the ending: black fill, accent outline */}
-      <g className="art-black">
-        <rect x="2" y="2" width="48" height="48" rx="1" />
-        <use href="#check-glyph" x="10" y="10" width="32" height="32" />
-      </g>
-      <rect className="art-ring" x="2" y="2" width="48" height="48" rx="1" />
-    </svg>
-  )
-}

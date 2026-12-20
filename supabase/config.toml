@@ -40,20 +40,6 @@ verify_jwt = false
 [functions.sync-checkmath]
 verify_jwt = false
 
-# sync-accelerator is called by pg_net from inside the database on the hourly
-# cron (migration 079), same as the sync-* functions above — no Authorization
-# header, so the platform's JWT gate must be off. It uses the service-role key
-# internally and writes only accelerator_pools and accelerator_pool_holders.
-[functions.sync-accelerator]
-verify_jwt = false
-
-# sweep-accelerator is called by pg_net from inside the database on a
-# five-minute cron (migration 080) — no Authorization header, so the platform's
-# JWT gate must be off. It holds a hot wallet key and sends transactions, so it
-# simulates every execute before sending and refuses above a basefee ceiling.
-[functions.sweep-accelerator]
-verify_jwt = false
-
 [functions.mcp]
 verify_jwt = false
 
@@ -68,11 +54,6 @@ verify_jwt = false
 # (charge_credits). Deployed with --no-verify-jwt; pinned so a plain deploy
 # can't flip it (one did on 2026-11-16 and 401'd site search for ~2 minutes).
 [functions.trait-search]
-verify_jwt = false
-
-# blkchk-stats was deployed with --no-verify-jwt from the start; recorded here
-# so a plain deploy does not flip it.
-[functions.blkchk-stats]
 verify_jwt = false
 
 # mcp-stats is called from the browser and checks the SIWE session itself.

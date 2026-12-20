@@ -13,11 +13,10 @@
 // it through untouched would fail. We ABI-encode it against the Seaport ABI
 // here, which is the step the contract's `bytes[] seaportCalls` expects.
 //
-// The `fulfiller` is chosen server-side from an allowlist. Fulfilment data is
-// generated FOR a specific fulfiller, so it has to be named — but letting a
-// caller name ANY address would turn this into a free OpenSea proxy running on
-// our API key. The allowlist is our own contracts: the recipe minter, and the
-// accelerator, which sweeps up to 64 listings in one transaction.
+// The `fulfiller` is fixed server-side. Fulfilment data is generated FOR a
+// specific fulfiller, so it has to be named — but letting a caller name ANY
+// address would turn this into a free OpenSea proxy running on our API key.
+// Only our own recipe minter is accepted.
 //
 // Callers that send no fulfiller get the minter, which is what the works app
 // has always received.
@@ -199,8 +198,8 @@ Deno.serve(async (req: Request) => {
       fulfiller?: unknown
     }
 
-    // One to sixty-four. A recipe is four; an accelerator sweep is however
-    // many weight-64 needs, which tops out at sixty-four tier-80 checks.
+    // One to sixty-four. A recipe is four; sixty-four tier-80 checks is the
+    // most any single check can need.
     if (!Array.isArray(tokenIds) || tokenIds.length < 1 || tokenIds.length > 64) {
       return json({ error: 'expected_one_to_sixty_four_token_ids' }, 400)
     }
@@ -212,15 +211,11 @@ Deno.serve(async (req: Request) => {
       return json({ error: 'token_ids_must_be_distinct' }, 400)
     }
 
-    // Allowlisted fulfillers only. An address off the list is refused rather
-    // than served, because generating data for someone else's contract is the
-    // proxy this function must not become.
-    const allowed = [minter, ...(Deno.env.get('FULFILLMENT_ALLOWED_FULFILLERS') ?? '')
-      .split(',')
-      .map((a) => a.trim())
-      .filter(Boolean)]
+    // The minter only. Any other address is refused rather than served, because
+    // generating data for someone else's contract is the proxy this function
+    // must not become.
     const fulfiller = requested === undefined ? minter : String(requested)
-    if (!allowed.some((a) => a.toLowerCase() === fulfiller.toLowerCase())) {
+    if (fulfiller.toLowerCase() !== minter.toLowerCase()) {
       return json({ error: 'fulfiller_not_allowed', fulfiller }, 403)
     }
 
