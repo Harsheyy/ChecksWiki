@@ -1,35 +1,31 @@
 # Black Check Accelerator
 
+> **Archived December 2026.** This app is not built or deployed, and it is not an npm
+> workspace. The third-party BLKCHK contract it depended on was exploited. Do not
+> redeploy it as is.
+>
+> The contract source is in [`contracts/`](../../contracts). The code here is kept as it
+> was, so it does not build from this folder: its imports still use the old paths.
+>
+> | Here | Came from |
+> |---|---|
+> | everything else | `apps/accelerator/` |
+> | `shared/` | `packages/shared/src/accelerator/` |
+> | `functions/plan.ts` | `supabase/functions/_shared/plan.ts` |
+> | `tests/pool-summary.test.ts` | `tests/pool-summary.test.ts` |
+
 The frontend for the Black Check Accelerator: a pool that collects ETH, buys the cheapest route
 to one single Check, composites it, deposits it into the Black Check contract, and splits the
 minted `$BLKCHK` pro-rata by wei contributed.
 
 It runs in one of two modes. **Chain** (`VITE_CHAIN_MODE=1`) reads and writes the real
-`BlackCheckAccelerator` and is what checks.wiki/blkchk serves. **Mock** is the default for
+`BlackCheckAccelerator` and is what checks.wiki/blkchk served. **Mock** is the default for
 local development — no chain, no wallet, no contract.
 
 > The contract (`contracts/src/BlackCheckAccelerator.sol`) was deployed to mainnet on
 > 2026-09-22 at `0xA31Ad08dc8362eD2eB9Dd15C98f707A19b8aA145`
 > (`contracts/deployments/mainnet.json`). It is **unaudited**; see
 > `contracts/docs/AUDIT-NOTES.md`.
-
-## Run
-
-```bash
-npm install          # from the repo root
-cd apps/accelerator
-npm run dev          # mock mode
-```
-
-To rehearse chain mode against a local fork, bring the fork up first — it deploys the
-contract and prints its address:
-
-```bash
-cd ../../contracts && ./script/fork-setup.sh
-```
-
-Then set `VITE_CHAIN_MODE=1`, `VITE_ACCELERATOR_ADDRESS=<printed address>` and
-`VITE_RPC_URL=http://127.0.0.1:8545` in `.env` and restart the dev server. `.env.example` documents every flag.
 
 ## Routes
 
@@ -96,10 +92,6 @@ someone has to actually send it.
 - Editions are excluded from the route calculation.
 
 ## Tests
-
-```bash
-npm test             # from this directory
-```
 
 117 tests: the contract-mirroring arithmetic, the composite ladder, the market DP, wallet error
 mapping, and the mock store's own state machine.

@@ -5,8 +5,7 @@
 // and AppKit keep their state in the same localStorage: a wallet connected
 // here is already connected on /explore, and the other way round.
 // That only holds while every app uses the same Reown project and network
-// list, so keep this in step with apps/works/src/wagmiConfig.ts and
-// apps/accelerator/src/data/chain.ts.
+// list, so keep this in step with apps/works/src/wagmiConfig.ts.
 //
 // No sign-in (SIWE) here on purpose: credits belong to /explore, which runs
 // its own sign-in when it needs one.

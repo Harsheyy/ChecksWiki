@@ -267,7 +267,7 @@ export function colorIndexes(
 /**
  * The check mark, straight from the contract (Source/ChecksArt.sol).
  *
- * Exported because it was being hand-copied: apps/accelerator/src/checksPath.ts
+ * Exported because it was being hand-copied: archive/accelerator/src/checksPath.ts
  * and apps/landing/src/CheckGlyph.tsx each carry their own transcription. Any
  * new consumer should import this one.
  *

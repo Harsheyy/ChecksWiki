@@ -75,10 +75,12 @@ apps/
   works/         checks.wiki/explore  — permutation browser (the big one)
   checkmath/     checks.wiki/calc     — buy-vs-compose calculator
   landing/       checks.wiki          — landing page
-  accelerator/   NOT DEPLOYED         — Black Check Accelerator (off the site since December 2026)
   reroll/        LOCAL ONLY           — gitignored, never deployed (see §9)
 packages/
   shared/        Supabase client, Footer, design tokens
+archive/
+  accelerator/   Black Check Accelerator (off the site since December 2026);
+                 not a workspace, not built or deployed
 backend/         Node data pipeline (tsx + viem)
 supabase/
   functions/     16 Deno edge functions
@@ -249,14 +251,17 @@ the glyph occupies 8→28 inside a 36px frame, and a `clipPath` can't reference 
 
 ---
 
-## 7. `apps/accelerator` — the Black Check Accelerator
+## 7. `archive/accelerator` — the Black Check Accelerator
 
 A pool that collects ETH, buys the cheapest route to one single Check, composes it,
 sends it to the Black Check contract and splits the resulting $BLKCHK pro-rata.
 **Taken off the site in December 2026 after the contract exploit.** It is not built
 or deployed, and its edge functions (`sweep-accelerator`, `sync-accelerator`,
 `blkchk-stats`) and cron jobs are removed. The source is kept because it may be
-needed for claims or refunds; the rest of this section describes that source.
+needed for claims or refunds; the rest of this section describes that source as it
+was in `apps/accelerator`. It does not build from the archive. The modules it shared
+with the landing page, the edge function's `plan.ts` and a root test moved with it,
+to `shared/`, `functions/` and `tests/`.
 
 Routes: `/` live pool · `/history` · `/history/:id` · `/me` (reached from the wallet
 menu as "Your pools") · `/operator` (unlinked diagnostics: which mode, which
@@ -299,7 +304,7 @@ and minted 0.015625 $BLKCHK.
   nothing rather than a partial result — a missing burner changes the genes of
   everything above it.
 
-Tests run under vitest (`npm test -w accelerator`), 81 of them.
+It had 113 vitest tests when it was archived. They no longer run.
 
 ### Wallet failures
 
@@ -737,10 +742,10 @@ action → ref guard → ensureSignedIn() → charge_credits(wallet, action, tok
 
 **`apps/checkmath/.env`, `apps/landing/.env`** — Supabase URL + anon key only.
 
-**`apps/accelerator/.env`** — Supabase URL + anon key, `VITE_ACCELERATOR_DB` (1 =
-share mock state through Supabase), `VITE_CHAIN_MODE` (1 = read the contract),
-`VITE_ACCELERATOR_ADDRESS` (written by the deploy script). The app is not
-deployed; chain mode is local-fork work.
+**`archive/accelerator/.env`** (no longer read by anything) — Supabase URL + anon
+key, `VITE_ACCELERATOR_DB` (1 = share mock state through Supabase),
+`VITE_CHAIN_MODE` (1 = read the contract), `VITE_ACCELERATOR_ADDRESS` (written by
+the deploy script). The app is archived and does not build.
 
 **`backend/.env`** — `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `ALCHEMY_API_KEY`,
 `OPENSEA_API_KEY`.
@@ -802,6 +807,6 @@ nothing until the next build.
    new schema; applying 071 before redeploying `sync-checkmath` caused an incident.
 8. **anvil default accounts carry EIP-7702 delegations** on a mainnet fork. Clear
    them or payouts vanish without an error.
-9. **The accelerator is off the site on purpose.** Do not add `apps/accelerator` back
+9. **The accelerator is off the site on purpose.** Do not add `archive/accelerator`
    to `build-site.mjs` or redeploy its functions; `/blkchk` redirects to the home page.
 10. **Never auto-push.** Push only when explicitly asked.
