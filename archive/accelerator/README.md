@@ -93,8 +93,8 @@ someone has to actually send it.
 
 ## Tests
 
-117 tests: the contract-mirroring arithmetic, the composite ladder, the market DP, wallet error
-mapping, and the mock store's own state machine.
+The tests covered: the contract-mirroring arithmetic, the composite ladder, the market DP, wallet
+error mapping, and the mock store's own state machine.
 
 Design: `docs/plans/upcoming/2026-08-12-black-check-accelerator-frontend-design.md`
 Reference: `docs/codebase.md` §7

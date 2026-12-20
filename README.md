@@ -13,8 +13,9 @@ The repo also holds the source of the **Black Check Accelerator** — a pool tha
 bought Checks together, composited them into one single check, and minted `$BLKCHK`
 against it. It was **taken off the site in December 2026 after the contract
 exploit**. The source is kept in [`archive/accelerator`](archive/accelerator),
-out of the workspaces and the build, because it may be needed for claims or
-refunds. Its contract was deployed to mainnet on 2026-09-22 and is **unaudited**; see [`contracts/docs/AUDIT-NOTES.md`](contracts/docs/AUDIT-NOTES.md).
+out of the workspaces and the build, as an archive for reference only. Its
+contract was deployed to mainnet on 2026-09-22 and is **unaudited**; see
+[`contracts/docs/AUDIT-NOTES.md`](contracts/docs/AUDIT-NOTES.md).
 
 There is also a remote **MCP server** at `https://checks.wiki/api/mcp`, so AI
 assistants can query the same data the site shows. See *MCP server* below.
@@ -55,9 +56,8 @@ Taken off the site in December 2026 after the contract exploit. It pooled ETH
 toward the cheapest way to hold one single Check. `build-site.mjs` does not build
 it, and the `sync-accelerator`, `sweep-accelerator` and `blkchk-stats` functions
 are removed, along with their cron jobs (migration 100). The app's source is
-archived and does not build from there. It stays because it may be needed for
-claims or refunds. Do not point it at mainnet or deploy it without a deliberate
-decision to do so.
+archived for reference only and does not build from there. Do not point it at mainnet
+or deploy it without a deliberate decision to do so.
 
 ### MCP server (`supabase/functions/mcp`, checks.wiki/mcp)
 

@@ -257,11 +257,11 @@ A pool that collects ETH, buys the cheapest route to one single Check, composes 
 sends it to the Black Check contract and splits the resulting $BLKCHK pro-rata.
 **Taken off the site in December 2026 after the contract exploit.** It is not built
 or deployed, and its edge functions (`sweep-accelerator`, `sync-accelerator`,
-`blkchk-stats`) and cron jobs are removed. The source is kept because it may be
-needed for claims or refunds; the rest of this section describes that source as it
-was in `apps/accelerator`. It does not build from the archive. The modules it shared
-with the landing page, the edge function's `plan.ts` and a root test moved with it,
-to `shared/`, `functions/` and `tests/`.
+`blkchk-stats`) and cron jobs are removed. The source is kept as an archive, for
+reference only; the rest of this section describes that source as it was in
+`apps/accelerator`. It does not build from the archive. The modules it shared with
+the landing page, the edge function's `plan.ts` and a root test moved with it, to
+`shared/`, `functions/` and `tests/`.
 
 Routes: `/` live pool · `/history` · `/history/:id` · `/me` (reached from the wallet
 menu as "Your pools") · `/operator` (unlinked diagnostics: which mode, which
