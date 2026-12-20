@@ -54,7 +54,7 @@
           "value": "blkchk.checks.wiki"
         }
       ],
-      "destination": "https://checks.wiki/blkchk",
+      "destination": "https://checks.wiki/",
       "permanent": false
     },
     {
@@ -65,7 +65,22 @@
           "value": "blkchk.checks.wiki"
         }
       ],
-      "destination": "https://checks.wiki/blkchk/:path*",
+      "destination": "https://checks.wiki/",
+      "permanent": false
+    },
+    {
+      "source": "/blkchk",
+      "destination": "https://checks.wiki/",
+      "permanent": false
+    },
+    {
+      "source": "/blkchk/",
+      "destination": "https://checks.wiki/",
+      "permanent": false
+    },
+    {
+      "source": "/blkchk/:path*",
+      "destination": "https://checks.wiki/",
       "permanent": false
     },
     {
@@ -161,14 +176,6 @@
     {
       "source": "/calc/:path*",
       "destination": "/calc/index.html"
-    },
-    {
-      "source": "/blkchk",
-      "destination": "/blkchk/index.html"
-    },
-    {
-      "source": "/blkchk/:path*",
-      "destination": "/blkchk/index.html"
     }
   ],
   "headers": [

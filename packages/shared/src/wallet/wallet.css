@@ -1,4 +1,4 @@
-/* The navbar wallet control. Matches the one on /explore and /blkchk so every
+/* The navbar wallet control. Matches the one on /explore so every
  * page of checks.wiki carries the same button in the same place. */
 .nav-wallet-wrap { position: relative; flex-shrink: 0; }
 .nav-wallet {

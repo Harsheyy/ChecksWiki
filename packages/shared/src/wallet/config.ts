@@ -3,7 +3,7 @@
 // The wallet connection for apps that only need "who is connected" — the
 // landing page and Checkmath. Every app is served from checks.wiki, so wagmi
 // and AppKit keep their state in the same localStorage: a wallet connected
-// here is already connected on /explore and /blkchk, and the other way round.
+// here is already connected on /explore, and the other way round.
 // That only holds while every app uses the same Reown project and network
 // list, so keep this in step with apps/works/src/wagmiConfig.ts and
 // apps/accelerator/src/data/chain.ts.
